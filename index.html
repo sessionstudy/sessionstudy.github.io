@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Balázs Nagy · iOS developer</title>
+  <meta name="description" content="Student iOS developer from Hungary. I make Session, a study app built around the hardest part of studying: the first two minutes.">
+  <meta name="theme-color" content="#080720">
+  <meta property="og:title" content="Balázs Nagy · iOS developer">
+  <meta property="og:description" content="Maker of Session, a study app built around the first two minutes.">
+  <meta property="og:url" content="https://sessionstudy.github.io/">
+  <meta property="og:image" content="https://sessionstudy.github.io/assets/session-icon.png">
+  <link rel="canonical" href="https://sessionstudy.github.io/">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- Moving background, like the MeshGradient mood background in Session -->
+  <div class="mesh" aria-hidden="true">
+    <span class="blob b1"></span>
+    <span class="blob b2"></span>
+    <span class="blob b3"></span>
+    <span class="blob b4"></span>
+  </div>
+
+  <header class="nav-wrap">
+    <nav class="nav glass" aria-label="Main">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">B</span>
+        <span>Balázs Nagy</span>
+      </a>
+      <div class="nav-links">
+        <a href="#session">Session</a>
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#about">About</a>
+      </div>
+      <a class="btn btn-small btn-primary" href="#contact">Say hi</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow reveal"><span class="dot"></span> Student iOS developer · Hungary</p>
+        <h1 class="reveal">I build apps that make the first step feel <span class="shine">small</span>.</h1>
+        <p class="lead reveal">
+          Right now that's <strong>Session</strong>, a study app for anyone who has stared at a page
+          for too long without starting. It turns a page of notes into one two&#8209;minute step,
+          and it all happens on the device.
+        </p>
+        <div class="cta reveal">
+          <a class="btn btn-primary" href="#how">See how it works
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10m-4-4 4 4-4 4"/></svg>
+          </a>
+          <a class="btn btn-glass" href="#contact">Get in touch</a>
+        </div>
+        <ul class="hero-facts reveal" aria-label="Quick facts">
+          <li><strong>Swift</strong><span>SwiftUI · Vision · Apple Intelligence</span></li>
+          <li><strong>2027</strong><span>Swift Student Challenge entry</span></li>
+        </ul>
+      </div>
+
+      <div class="hero-visual reveal" aria-hidden="true">
+        <div class="phone tilt">
+          <div class="phone-screen mood">
+            <div class="island"></div>
+            <div class="screen is-active screen-hook">
+              <p class="s-caps">The First Two Minutes</p>
+              <p class="s-big">This page has been open for <span class="count">47</span> minutes.</p>
+              <p class="s-text">You haven’t started. Not because you’re lazy. It just looks too big to begin.</p>
+              <div class="s-spacer"></div>
+              <span class="s-btn">Start my two minutes</span>
+              <span class="s-link">Use my own notes</span>
+            </div>
+          </div>
+        </div>
+        <div class="float-chip glass chip-a"><span class="chip-ico">✦</span> 3 key ideas found</div>
+        <div class="float-chip glass chip-b"><span class="chip-ico">⏱</span> 2 minutes at most</div>
+      </div>
+    </section>
+
+    <!-- SESSION PROJECT CARD -->
+    <section class="section" id="session">
+      <article class="project glass reveal">
+        <div class="project-head">
+          <img class="app-icon" src="assets/session-icon.png" width="96" height="96" alt="Session app icon">
+          <div>
+            <p class="eyebrow">Featured project</p>
+            <h2>Session</h2>
+            <p class="project-tag">A study app built around the hardest part of studying: getting started.</p>
+          </div>
+        </div>
+
+        <p class="project-body">
+          Most study apps help you plan. Session helps you <em>begin</em>. Scan a page of your notes and Session
+          reads it, finds the three ideas that matter, and turns them into one tiny step you can finish in under
+          two minutes. Then it checks what stuck and brings your cards back right before you’d forget them.
+        </p>
+
+        <dl class="stats">
+          <div><dt>33k+</dt><dd>lines of Swift</dd></div>
+          <div><dt>0</dt><dd>servers. Fully on-device</dd></div>
+          <div><dt>~2 min</dt><dd>to try the whole idea</dd></div>
+          <div><dt>iPhone · iPad</dt><dd>with Apple Pencil support</dd></div>
+        </dl>
+
+        <ul class="chips" aria-label="Technologies">
+          <li>SwiftUI</li><li>Vision</li><li>NaturalLanguage</li><li>Foundation Models</li>
+          <li>PencilKit</li><li>Speech</li><li>AVFoundation</li><li>ActivityKit</li>
+          <li>App Intents</li><li>Swift Charts</li>
+        </ul>
+      </article>
+    </section>
+
+    <!-- HOW IT WORKS -->
+    <section class="section flow" id="how">
+      <header class="section-head reveal">
+        <p class="eyebrow">How it works</p>
+        <h2>The First Two Minutes</h2>
+        <p class="section-sub">The first thing you see when you open Session. One page of notes, five calm steps, about two minutes.</p>
+      </header>
+
+      <div class="flow-grid">
+        <div class="flow-phone reveal" aria-hidden="true">
+          <div class="phone">
+            <div class="phone-screen mood">
+              <div class="island"></div>
+
+              <!-- 1. Scan -->
+              <div class="screen screen-scan is-active" data-screen="0">
+                <p class="s-caps">Reading your page</p>
+                <div class="paper">
+                  <div class="scanline"></div>
+                  <p class="paper-title">Forces and motion <span>(test Friday!!)</span></p>
+                  <p>Newton found three rules for how things move.</p>
+                  <p class="hl" style="--i:0"><b>1</b>First law: inertia keeps an object still or in motion.</p>
+                  <p>A ball on the floor stays still until you kick it.</p>
+                  <p class="hl" style="--i:1"><b>2</b>Second law: force equals mass times acceleration.</p>
+                  <p>Force is measured in newtons, mass in kilograms.</p>
+                  <p class="hl" style="--i:2"><b>3</b>Third law: every action has an equal and opposite reaction.</p>
+                  <p>Friction slows down anything that slides.</p>
+                </div>
+                <p class="s-note"><span class="lock">●</span> Read, ranked and checked entirely on this device.</p>
+              </div>
+
+              <!-- 2. Step -->
+              <div class="screen screen-step" data-screen="1">
+                <p class="s-caps">Your only job right now</p>
+                <div class="step-card">
+                  <p class="s-mid">Read the three highlighted ideas, once.</p>
+                  <ol class="mini-ideas">
+                    <li>Inertia keeps things still or moving</li>
+                    <li>F = m × a</li>
+                    <li>Action = reaction</li>
+                  </ol>
+                </div>
+                <div class="s-spacer"></div>
+                <span class="s-btn">Start my two minutes</span>
+                <span class="s-link">Make it smaller</span>
+              </div>
+
+              <!-- 3. Focus -->
+              <div class="screen screen-focus" data-screen="2">
+                <p class="s-caps">One slow breath first</p>
+                <div class="ring">
+                  <svg viewBox="0 0 120 120">
+                    <circle class="ring-track" cx="60" cy="60" r="52"/>
+                    <circle class="ring-fill" cx="60" cy="60" r="52"/>
+                  </svg>
+                  <span class="ring-time">2:00</span>
+                </div>
+                <p class="s-text center">Two minutes at most. Finish sooner and you’re done.</p>
+                <div class="parked">
+                  <span class="parked-tag">Parked</span>
+                  <span>Check the group chat</span>
+                  <small>It comes back in a moment.</small>
+                </div>
+              </div>
+
+              <!-- 4. Recall -->
+              <div class="screen screen-recall" data-screen="3">
+                <p class="s-caps">Now, without looking.</p>
+                <div class="cloze">
+                  <p>First law: <span class="blank">______</span> keeps an object still or in motion.</p>
+                </div>
+                <div class="pad">
+                  <span class="pad-label">Use your finger or Apple Pencil.</span>
+                  <span class="ink">inertia</span>
+                </div>
+                <div class="checked"><span>✓</span> Vision read “inertia”. You had it.</div>
+              </div>
+
+              <!-- 5. Proof -->
+              <div class="screen screen-proof" data-screen="4">
+                <p class="s-big">That was the hardest part, and you just did it.</p>
+                <div class="curve">
+                  <span class="curve-label">Back tomorrow</span>
+                  <svg viewBox="0 0 220 110" preserveAspectRatio="none">
+                    <path class="curve-fade" d="M6 14 C 50 70, 110 92, 214 100"/>
+                    <path class="curve-review" d="M6 14 C 40 50, 70 62, 92 66 L 92 18 C 130 34, 170 42, 214 46"/>
+                    <circle class="curve-dot" cx="92" cy="18" r="4.5"/>
+                  </svg>
+                </div>
+                <p class="s-text">Your cards come back tomorrow, just before you’d forget them.</p>
+                <div class="s-spacer"></div>
+                <span class="s-btn">Save my cards</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <ol class="steps" aria-label="Steps of The First Two Minutes">
+          <li><button class="step is-active" type="button" aria-pressed="true" data-step="0">
+            <span class="step-num">1</span>
+            <span class="step-text"><strong>Scan a page</strong>
+              <span>Vision reads your handwritten or printed notes. A ranking engine (TextRank + MMR, or Apple Intelligence when it’s there) picks the three ideas that matter.</span></span>
+            <span class="step-bar"></span>
+          </button></li>
+          <li><button class="step" type="button" aria-pressed="false" data-step="1">
+            <span class="step-num">2</span>
+            <span class="step-text"><strong>Shrink it to one step</strong>
+              <span>No plan, no schedule. Just one job you can do right now. Still too big? Tap “Make it smaller”.</span></span>
+            <span class="step-bar"></span>
+          </button></li>
+          <li><button class="step" type="button" aria-pressed="false" data-step="2">
+            <span class="step-num">3</span>
+            <span class="step-text"><strong>Breathe, then two minutes</strong>
+              <span>A short focus timer. When a distraction pops up, you park it instead of following it.</span></span>
+            <span class="step-bar"></span>
+          </button></li>
+          <li><button class="step" type="button" aria-pressed="false" data-step="3">
+            <span class="step-num">4</span>
+            <span class="step-text"><strong>Recall without looking</strong>
+              <span>Write the missing word with Apple Pencil or type it. Vision reads your handwriting and small typos are forgiven.</span></span>
+            <span class="step-bar"></span>
+          </button></li>
+          <li><button class="step" type="button" aria-pressed="false" data-step="4">
+            <span class="step-num">5</span>
+            <span class="step-text"><strong>See the proof</strong>
+              <span>Your cards are saved and come back right before the forgetting curve would take them.</span></span>
+            <span class="step-bar"></span>
+          </button></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- FEATURES -->
+    <section class="section" id="features">
+      <header class="section-head reveal">
+        <p class="eyebrow">Beyond the first two minutes</p>
+        <h2>Made for everyone who studies</h2>
+      </header>
+
+      <div class="grid">
+        <article class="card glass reveal">
+          <span class="card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-1.5v-2a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.6 15a1.6 1.6 0 0 1 2.6-1.9L8 15"/></svg>
+          </span>
+          <h3>Feel the page</h3>
+          <p>Can’t see the page well? Move a finger down it to hear each line, feel a tick at every line and a pulse on the key ideas. It works with VoiceOver.</p>
+        </article>
+
+        <article class="card glass reveal">
+          <span class="card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm16 4a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-4-3h-4"/></svg>
+          </span>
+          <h3>Talk it through</h3>
+          <p>An on-device study buddy asks about each idea, and you answer out loud or by typing. It uses Apple Intelligence when the device has it, and it always says which engine answered.</p>
+        </article>
+
+        <article class="card glass reveal">
+          <span class="card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5-.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+          </span>
+          <h3>Read to me</h3>
+          <p>Notes, pages and coach answers are read aloud, and each word lights up as it’s spoken.</p>
+        </article>
+
+        <article class="card glass reveal">
+          <span class="card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>
+          </span>
+          <h3>Focus on the Lock Screen</h3>
+          <p>A Live Activity keeps your focus timer on the Lock Screen and in the Dynamic Island, so you don’t need to open the app to check it.</p>
+        </article>
+
+        <article class="card glass reveal">
+          <span class="card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h10M19 2l.7 1.6L21.3 4l-1.6.7L19 6.3l-.7-1.6L16.7 4l1.6-.4L19 2Z"/></svg>
+          </span>
+          <h3>Your week, as a story</h3>
+          <p>A short recap of what you studied and what stuck, told like a story you can tap through instead of a chart.</p>
+        </article>
+
+        <article class="card glass reveal">
+          <span class="card-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10m-4 4v2.5"/></svg>
+          </span>
+          <h3>Private by design</h3>
+          <p>Every page is read, ranked and checked on the device. Nothing is uploaded, there’s no account, and it works offline.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="section" id="about">
+      <div class="about glass reveal">
+        <div class="about-text">
+          <p class="eyebrow">About me</p>
+          <h2>Why I built it</h2>
+          <p>
+            I know the feeling of a page that has been open for 47 minutes. The problem usually isn’t laziness.
+            The task just looks too big to start. So instead of another planner, I built the first two minutes:
+            one page, three ideas, one tiny step.
+          </p>
+          <p>
+            I’m a student from Hungary who builds for iPhone and iPad with Swift and SwiftUI. I care most about
+            apps that feel calm, quick and private, and about the details people notice in the first minute.
+          </p>
+        </div>
+        <ul class="toolbox" aria-label="Tools I use">
+          <li><span>Languages</span>Swift · HTML · CSS · JavaScript</li>
+          <li><span>Apple frameworks</span>SwiftUI · Vision · Foundation Models · ActivityKit · PencilKit</li>
+          <li><span>Tools</span>Xcode · Swift Playgrounds · Git · Claude as a coding partner</li>
+          <li><span>Right now</span>Getting Session ready for the Swift Student Challenge 2027</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- CONTACT -->
+    <section class="section" id="contact">
+      <div class="contact glass reveal">
+        <img class="app-icon small" src="assets/session-icon.png" width="64" height="64" alt="">
+        <h2>Want to try Session?</h2>
+        <p>
+          It isn’t on the App Store yet, because it’s my entry for the Swift Student Challenge 2027.
+          If you’d like to try it, give feedback or just talk about apps, say hi.
+        </p>
+        <div class="cta center">
+          <a class="btn btn-primary" href="mailto:nagybalazsdeveloper@icloud.com">Email me</a>
+          <a class="btn btn-glass" href="#top">Back to top</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>© <span id="year">2026</span> Balázs Nagy. Made with HTML, CSS and a little JavaScript.</p>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
