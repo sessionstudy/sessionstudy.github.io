@@ -259,13 +259,13 @@ function renderHome() {
     </button>` : ""}
 
     ${D.sampleLoaded() ? `
-    <article class="acard sample-week">
+    <article class="acard sample-week lum">
       <span class="sw-ico">${I.tray}</span>
       <div><b>Sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
       <button class="pill" type="button" data-act="sample-clear">Remove</button>
     </article>` : ""}
 
-    <article class="acard ftm">
+    <article class="acard ftm lum">
       <button class="ftm-main" type="button" data-act="intro" aria-label="Start The First Two Minutes">
         <span class="orb" aria-hidden="true"></span>
         <span class="ftm-text"><b>Can’t get started?</b><small>Turn a page of notes into one two-minute step.</small></span>
@@ -293,7 +293,7 @@ function renderHome() {
       <button class="pill" type="button" data-act="sample-week">Load</button>
     </article>` : ""}
 
-    <article class="acard lang">
+    <article class="acard lang lum">
       <button class="lang-open" type="button" data-act="languages" aria-label="Learn ${esc(lang.course.name)}. ${esc(lang.line)}. Opens your language path">
         <span class="lang-ico">${I.langA}</span>
         <span class="lang-text"><b>Learn ${esc(lang.course.name)}</b>
@@ -303,7 +303,7 @@ function renderHome() {
         aria-label="${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}">${lang.doneToday ? I.check : I.play}</button>
     </article>
 
-    ${week.isEmpty ? "" : `<button class="acard week-card" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
+    ${week.isEmpty ? "" : `<button class="acard week-card lum" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
       <span class="wk-bars">${miniBars(week)}</span>
       <span class="rl-text"><b>Your week</b><small>${esc(recapLine(week))}</small></span>
       <span class="wk-play">${I.playCircle}</span>

@@ -1788,7 +1788,7 @@ body.calm .bd-orb i { animation: none; }
 
 /* ---------- Your week (Home card) ---------- */
 .week-card { grid-template-columns: auto minmax(0, 1fr) auto !important; align-items: center; gap: 14px; width: 100%; border: 0; color: #fff; text-align: left; cursor: pointer; font: inherit;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(122, 184, 230, 0.12)) !important; }
+  }
 .wk-bars { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: rgba(122, 184, 230, 0.15); }
 .mini-bars { display: flex; align-items: flex-end; gap: 3px; height: 28px; }
 .mini-bars i { width: 3.5px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); }
@@ -2000,3 +2000,101 @@ body[data-mode="experience"] { background: #050410; }
 #experience .btn svg { width: 19px; height: 19px; }
 /* the app's pushed study screens use SF Rounded; Home, planner and subjects use SF Pro */
 .app-page.rounded { --text: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; --round: var(--text); font-family: var(--text); }
+
+/* =====================================================================
+   The app's design system, value for value (Shared/DesignSystem.swift)
+   ===================================================================== */
+:root {
+  --canvas-a: #05040b;        /* SessionTheme.canvas */
+  --elevated: #0f0c1d;        /* elevatedCanvas */
+  --deep-plum: #251638;       /* deepPlum */
+  --muted-violet: #684896;    /* mutedViolet */
+  --brand-purple: #8f67c7;    /* brandPurple */
+  --deep-violet: #4d3071;     /* deepViolet */
+  --soft-lavender: #b59ce3;   /* softLavender */
+  --slate-blue: #5b59a8;      /* slateBlue */
+  --cool-mist: #ccd1fa;       /* coolMist */
+  --ice-blue: #7ab8e6;        /* iceBlue */
+  /* BackgroundView: near-black, aurora from the top-right, a hint of slate at the bottom-left */
+  --app-bg:
+    radial-gradient(300px circle at 18% 42%, rgba(181, 156, 227, 0.045), transparent 100%),
+    radial-gradient(650px circle at 0% 100%, rgba(91, 89, 168, 0.11) 10px, rgba(122, 184, 230, 0.025) 330px, transparent 650px),
+    radial-gradient(640px circle at 100% 0%, rgba(143, 103, 199, 0.22) 10px, rgba(104, 72, 150, 0.075) 325px, transparent 640px),
+    linear-gradient(135deg, rgba(15, 12, 29, 0.8), rgba(5, 4, 11, 0.94) 50%, rgba(0, 0, 0, 0.34)),
+    #05040b;
+}
+body[data-mode="tabs"] { background: #05040b; }
+body[data-mode="tabs"] .mood { background: var(--app-bg); }
+.app-page { background: var(--app-bg); }
+
+/* FuturisticLightField: two thin beams, a few sparkles and specular stars */
+.light-field { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.mood .light-field { position: fixed; }
+body:not([data-mode="tabs"]) .mood .light-field { display: none; }
+.app-page > .light-field { position: absolute; }
+.app-page > :not(.light-field) { position: relative; z-index: 1; }
+.lf-beam { position: absolute; left: 50%; top: 50%; height: 1.15px; border-radius: 1px; }
+.lf-beam.a { width: max(105vw, 420px); transform: translate(calc(-50% - 6vw), calc(-50% - 27vh)) rotate(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(204, 209, 250, 0.015), rgba(181, 156, 227, 0.14), transparent); }
+.lf-beam.b { width: max(82vw, 340px); height: 0.8px; transform: translate(calc(-50% + 10vw), calc(-50% + 30vh)) rotate(24deg);
+  background: linear-gradient(90deg, transparent, rgba(122, 184, 230, 0.08), rgba(181, 156, 227, 0.055), transparent); }
+.lf-spark { position: absolute; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); opacity: var(--o);
+  filter: drop-shadow(0 0 calc(var(--s) * 0.48) rgba(181, 156, 227, calc(var(--i) * 0.75))); }
+.lf-spark::before, .lf-spark::after { content: ""; position: absolute; border-radius: 1px; background: rgba(255, 255, 255, var(--i)); }
+.lf-spark::before { left: 50%; top: 0; width: 1px; height: 100%; transform: translateX(-50%); }
+.lf-spark::after { top: 50%; left: 0; height: 1px; width: 100%; transform: translateY(-50%); opacity: 0.85; }
+.lf-spark i { position: absolute; left: 50%; top: 50%; width: 2.2px; height: 2.2px; margin: -1.1px 0 0 -1.1px; border-radius: 50%; background: var(--cool-mist); }
+.lf-dot { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: var(--c); box-shadow: 0 0 var(--g) var(--gc); }
+
+/* glassCard: dark glass, a gradient rim, one narrow specular glint, two shadows */
+.acard, #tabs .glass {
+  border-radius: 24px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.07), rgba(104, 72, 150, 0.052) 40%, rgba(37, 22, 56, 0.022) 70%, rgba(0, 0, 0, 0.08)),
+    rgba(118, 114, 140, 0.13);
+  -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: 0 7px 18px rgba(143, 103, 199, 0.065), 0 10px 20px rgba(0, 0, 0, 0.46);
+}
+.acard::before, #tabs .glass::before, .lum::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1.05px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(204, 209, 250, 0.12) 35%, rgba(181, 156, 227, 0.13) 65%, rgba(255, 255, 255, 0.035));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.acard::after, #tabs .glass::after, .lum::after {
+  content: ""; position: absolute; top: 0; left: 24px; z-index: 2; width: 112px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.62), rgba(181, 156, 227, 0.38), transparent);
+}
+
+/* luminousPanel(accent:): the one stronger surface on a screen, with the accent's glow from the top-right */
+.lum, .acard.lum {
+  --acc: var(--brand-purple);
+  position: relative; border-radius: var(--lr, 30px);
+  background:
+    radial-gradient(310px circle at 100% 0%, color-mix(in srgb, var(--acc) 22%, transparent), color-mix(in srgb, var(--acc) 5.5%, transparent) 155px, transparent 310px),
+    radial-gradient(250px circle at 0% 100%, rgba(122, 184, 230, 0.10), transparent 250px),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.105), rgba(37, 22, 56, 0.16) 50%, rgba(5, 4, 11, 0.36)),
+    rgba(118, 114, 140, 0.13);
+  -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--acc) 15%, transparent), 0 14px 26px rgba(0, 0, 0, 0.48);
+}
+.lum::before, .acard.lum::before {
+  padding: 1.1px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(204, 209, 250, 0.18) 35%, color-mix(in srgb, var(--acc) 24%, transparent) 65%, rgba(255, 255, 255, 0.045));
+}
+.lum::after, .acard.lum::after { left: 30px; width: 138px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.82), rgba(204, 209, 250, 0.42), transparent); }
+/* which surfaces are luminous in the app, with their accent and corner */
+.acard.ftm, .acard.lang, .acard.sample-week, .week-card { --lr: 24px; }
+.acard.ftm { --acc: var(--brand-purple); }
+.acard.lang { --acc: #fa7366; }
+.acard.sample-week, .week-card { --acc: var(--ice-blue); }
+.lw-stats { --acc: #fa7366; --lr: 22px; }
+.lw-own { --acc: #ff9f0a; --lr: 22px; }
+.nt-row { --acc: #ff9f0a; --lr: 20px; }
+.nt-example { --acc: var(--c); --lr: 20px; }
+.ni.ni-short { --acc: var(--soft-lavender); --lr: 22px; }
+.ni.ni-ideas { --acc: #6bedb3; --lr: 22px; }
+.ni.ni-words { --acc: #fa7366; --lr: 22px; }
+/* Home and the tabs: the app's .padding() (16pt) and 20pt between cards */
+#tabs { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.tab-view { gap: 20px; }

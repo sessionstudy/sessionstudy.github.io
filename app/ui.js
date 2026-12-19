@@ -15,6 +15,18 @@ export const haptic = (ms = 12) => { if (D.store.get("session.pref.haptics", tru
 export const HIGHLIGHT = ["#6bedb3", "#ffcc4d", "#ff8fc7"];
 export const highlight = (i) => HIGHLIGHT[((i % 3) + 3) % 3];
 
+// ---------- the app's BackgroundView light field: two thin beams, sparkles, two specular stars ----------
+export const LIGHT_FIELD = `<div class="light-field" aria-hidden="true"><i class="lf-beam a"></i><i class="lf-beam b"></i>
+  <i class="lf-spark" style="left:17%;top:16%;--s:13px;--i:.40;--o:.48;transform:scale(.82)"><i></i></i>
+  <i class="lf-spark" style="left:82%;top:31%;--s:8px;--i:.30;--o:1;transform:scale(1.08)"><i></i></i>
+  <i class="lf-spark" style="left:29%;top:72%;--s:10px;--i:.25;--o:.72"><i></i></i>
+  <i class="lf-dot" style="left:72%;top:12%;--s:2.2px;--c:rgba(255,255,255,.36);--g:4px;--gc:rgba(204,209,250,.6)"></i>
+  <i class="lf-dot" style="left:90%;top:68%;--s:2.5px;--c:rgba(181,156,227,.38);--g:5px;--gc:rgba(143,103,199,.55)"></i></div>`;
+(function addFieldToTabs() {
+  const mood = document.querySelector(".mood");
+  if (mood && !mood.querySelector(".light-field")) mood.insertAdjacentHTML("beforeend", LIGHT_FIELD);
+})();
+
 // ---------- the page stack ----------
 // open({ title, back, cover, render(body, page) }) — a cover has no back button
 // (like a full-screen cover), a page has "‹ Back" (like a pushed view).
@@ -28,10 +40,10 @@ export function openPage({ title = "", back = "Back", cover = false, className =
   page.setAttribute("role", "dialog");
   page.setAttribute("aria-modal", "true");
   page.setAttribute("aria-label", title || "Session");
-  page.innerHTML = cover
+  page.innerHTML = LIGHT_FIELD + (cover
     ? `<div class="ap-body"></div>`
     : `<header class="ap-bar"><button class="ap-back" type="button" data-page-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>${esc(back)}</span></button>
-         <h1 class="ap-title">${esc(title)}</h1>${action ? `<button class="ap-action" type="button" data-page-action>${esc(action.label)}</button>` : '<span class="ap-spacer"></span>'}</header><div class="ap-body"></div>`;
+         <h1 class="ap-title">${esc(title)}</h1>${action ? `<button class="ap-action" type="button" data-page-action>${esc(action.label)}</button>` : '<span class="ap-spacer"></span>'}</header><div class="ap-body"></div>`);
   document.body.append(page);
   document.body.classList.add("has-page");
   const entry = { page, onClose: null };

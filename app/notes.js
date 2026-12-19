@@ -100,7 +100,7 @@ export function openNotesPage() {
           const { title, body: lines } = split(n);
           const words = / words$/.test(n.summary || "") || n.subject === "Languages";
           const preview = title ? lines[0] : lines[1];
-          return `<div class="nt-row">
+          return `<div class="nt-row lum">
             <button class="nt-open" type="button" data-nt-open="${n.id}">
               <span class="nt-ico ${words ? "words" : ""}">${words ? ICON.words : ICON.note}</span>
               <span class="nt-text"><b>${esc(title || lines[0] || "New note")}</b>${preview ? `<small>${esc(preview)}</small>` : ""}
@@ -112,7 +112,7 @@ export function openNotesPage() {
           </div>`;
         }).join("")}
         <p class="nt-ex-h">${notes.length ? "Examples" : "Or start from an example"}</p>
-        ${EXAMPLES.map((x) => `<button class="nt-example" type="button" data-nt-ex="${x.key}" style="--c:${x.color}"><span class="nt-ico" style="color:${x.color}">${x.icon}</span><b>${esc(x.title)}</b>${ICON.chev}</button>`).join("")}
+        ${EXAMPLES.map((x) => `<button class="nt-example lum" type="button" data-nt-ex="${x.key}" style="--c:${x.color}"><span class="nt-ico" style="color:${x.color}">${x.icon}</span><b>${esc(x.title)}</b>${ICON.chev}</button>`).join("")}
         <p class="nt-private">${ICON.lock}<span>Notes stay in this browser.</span></p>
       </div>`;
     },
@@ -179,12 +179,12 @@ export function openNoteEditor(noteId, template = null) {
   }
 
   function insightPanel(insight) {
-    if (insight.kind === "short") return `<article class="acard ni ni-short"><p class="ni-h">✦ What matters</p>
+    if (insight.kind === "short") return `<article class="acard ni ni-short lum"><p class="ni-h">✦ What matters</p>
       <p class="muted">Keep writing. After three lines, Session shows what matters here. It all happens in this browser.</p></article>`;
-    if (insight.kind === "ideas") return `<article class="acard ni ni-ideas"><p class="ni-h">💡 What matters so far</p>
+    if (insight.kind === "ideas") return `<article class="acard ni ni-ideas lum"><p class="ni-h">💡 What matters so far</p>
       ${insight.ideas.map((idea, i) => `<p class="ni-idea"><span style="background:${highlight(i)}">${i + 1}</span>${esc(idea)}</p>`).join("")}</article>`;
     const name = LANGUAGE_NAMES[insight.language];
-    return `<article class="acard ni ni-words"><p class="ni-h">${name ? `Word list · ${name}` : "Word list"}</p>
+    return `<article class="acard ni ni-words lum"><p class="ni-h">${name ? `Word list · ${name}` : "Word list"}</p>
       <p class="muted">${insight.count} words. These need practice first:</p>
       <div class="ni-chips">${insight.practise.map((w, i) => `<button type="button" data-hear="${esc(w)}" data-hear-lang="${insight.language}" style="background:${highlight(i)}">${SPEAKER}<span>${esc(w)}</span></button>`).join("")}</div></article>`;
   }

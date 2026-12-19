@@ -49,7 +49,7 @@ export function homeLanguage() {
 }
 
 function statsPanel(p, streak) {
-  return `<article class="acard lw-stats" aria-label="Level ${p.level}. ${p.knownCount} known, ${p.learningCount} learning. ${WORDS_PER_LEVEL - p.towardNext} more for level ${p.level + 1}.">
+  return `<article class="acard lw-stats lum" aria-label="Level ${p.level}. ${p.knownCount} known, ${p.learningCount} learning. ${WORDS_PER_LEVEL - p.towardNext} more for level ${p.level + 1}.">
     <div class="lw-level"><b>Level ${p.level}</b>${streak > 0 ? `<span class="lw-streak">${ICON.flame}${streak === 1 ? "1 day" : `${streak} days in a row`}</span>` : ""}</div>
     <span class="lw-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${WORDS_PER_LEVEL}" aria-valuenow="${p.towardNext}"><i style="width:${(p.towardNext / WORDS_PER_LEVEL) * 100}%"></i></span>
     <div class="lw-nums"><span><b class="mint">${p.knownCount}</b> known</span><span><b class="amber">${p.learningCount}</b> learning</span>
@@ -97,7 +97,7 @@ export function openLanguages() {
           <p class="muted small center">${esc(doneToday && !plan.isEmpty ? "Today’s words are done. More is a bonus." : planLine(plan))}</p></div>
         <p class="caps-dim">Your path</p>
         <div class="lw-units">${units}</div>
-        <article class="acard lw-own">
+        <article class="acard lw-own lum">
           <h3>${ICON.camera}<span>Your own words</span></h3>
           <p class="muted">${p.ownWordCount === 0
             ? "Words from class count too. Paste or scan a word list in “Can’t get started?”, or write one in Notes like “el perro – the dog”."
