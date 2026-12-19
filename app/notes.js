@@ -86,7 +86,7 @@ const EXAMPLES = [
 
 export function openNotesPage() {
   const page = openPage({
-    title: "Notes",
+    title: "Notes", className: "rounded",
     back: "Home",
     render(body) {
       const stamp = (n) => n.updatedAt || `${n.updated || n.created || ""}T00:00:00`;
@@ -211,7 +211,7 @@ export function openNoteEditor(noteId, template = null) {
   }
 
   const page = openPage({
-    title: "Note",
+    title: "Note", className: "rounded",
     back: "Notes",
     render(body) {
       const insight = insightOf(start.title, start.body);
@@ -335,7 +335,7 @@ export function openReadToMe(title, lines) {
     body.querySelector(".rt-line.now")?.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
-  const page = openPage({ title: "Read to me", cover: true, className: "read-cover", render(b) { body = b; draw(); } });
+  const page = openPage({ title: "Read to me", cover: true, className: "read-cover rounded", render(b) { body = b; draw(); } });
   page.onClose = () => { st.token++; stopVoice(); };
   page.body.addEventListener("click", (e) => {
     const line = e.target.closest("[data-rt-line]");

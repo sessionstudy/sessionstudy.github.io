@@ -61,7 +61,7 @@ function statsPanel(p, streak) {
 // ======================================================================
 export function openLanguages() {
   const page = openPage({
-    title: "Learn words",
+    title: "Learn words", className: "rounded",
     back: "Home",
     render(body) {
       const course = D.learningLanguage();
@@ -126,7 +126,7 @@ function openUnit(index) {
   const course = D.learningLanguage();
   const unit = course.units[index];
   openPage({
-    title: unit.title,
+    title: unit.title, className: "rounded",
     back: "Learn words",
     render(body) {
       const p = D.progressFor(course);
@@ -233,7 +233,7 @@ export function openDailyWords() {
   const page = openPage({
     title: "Today’s words",
     cover: true,
-    className: "words-cover",
+    className: "words-cover rounded",
     render(body) {
       if (stage?.meet !== undefined) meet(body, stage.meet);
       else if (stage === "round") {

@@ -276,7 +276,7 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
   const page = openPage({
     title: "Talk it through",
     cover: true,
-    className: "buddy-cover",
+    className: "buddy-cover rounded",
     render(b) { body = b; draw(); },
   });
   page.onClose = () => onFinish?.(toReview().map((q) => q.id));

@@ -32,8 +32,9 @@
       <img src="icons/icon-192.png" alt="" width="28" height="28"><span>Session</span>
     </a>
     <ol class="dots" id="dots" aria-hidden="true" hidden>
-      <li></li><li></li><li></li><li></li><li></li>
+      <li></li><li></li><li></li><li></li><li></li><li></li>
     </ol>
+    <button class="glass-pill" id="skip-close" type="button">Skip</button>
     <button class="pill-btn" id="cards-btn" type="button" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/></svg>
       <span id="cards-count">My cards</span>
@@ -44,21 +45,21 @@
     <!-- 0 · HOOK -->
     <section class="scene" data-scene="hook" aria-labelledby="hook-title">
       <button class="review-chip" id="review-chip" type="button" hidden></button>
-      <div class="head">
-        <p class="caps">The First Two Minutes</p>
-        <h1 class="title" id="hook-title" tabindex="-1">This page has been open for <span class="accent" id="minutes">47</span> minutes.</h1>
-        <p class="subtitle">You haven’t started. Not because you’re lazy. It just looks too big to begin.</p>
-      </div>
       <div class="page-wrap">
         <div class="paper" id="hook-paper" aria-label="A page of notes"></div>
+        <span class="open-timer" id="open-timer" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><b>0:00</b></span>
         <div class="bubble b1" aria-hidden="true"><i class="green">💬</i><span><b>Mia</b><small>omg did you see this 😂</small></span></div>
         <div class="bubble b2" aria-hidden="true"><i class="red">▶</i><span><b>For you</b><small>12 new videos</small></span></div>
         <div class="bubble b3" aria-hidden="true"><i class="orange">🔥</i><span><b>Streak</b><small>ends in 2 hours!</small></span></div>
       </div>
+      <div class="head center hook-head">
+        <h1 class="title" id="hook-title" tabindex="-1">This page has been open for <span id="minutes">47</span> minutes.</h1>
+        <p class="subtitle">You haven’t started — not because you’re lazy. It just looks too big to begin.</p>
+      </div>
       <div class="actions">
-        <button class="btn primary" id="start" type="button">I can’t get started</button>
-        <button class="btn link" id="start-alt" type="button">Use my own notes</button>
-        <p class="footer-links"><button type="button" id="skip-intro">Skip the introduction</button><span>·</span><a href="#" data-feedback>Send feedback</a></p>
+        <button class="btn primary" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg><span>Make it smaller</span></button>
+        <button class="btn link" id="start-alt" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg><span>Use my own notes</span></button>
+        <p class="footer-links" hidden><button type="button" id="skip-intro">Skip the introduction</button></p>
         <p class="footer-links"><button type="button" id="paste-work" hidden>Tried it in Safari? Bring my work from Safari</button></p>
       </div>
       <aside class="install glass" id="install-tip" hidden>

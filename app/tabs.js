@@ -8,6 +8,10 @@ import { openReview } from "./review.js";
 import { openLanguages, openDailyWords, homeLanguage, onWriteWordList } from "./words.js";
 import { openBuddy } from "./buddy.js";
 import { openNotesPage, openNoteEditor } from "./notes.js";
+import { subjectStyle, subjectSymbol } from "./look.js";
+import { openPlanner, openPlanBuilder, setPlannerHooks } from "./planner.js";
+import { subjectsCardHtml, handleSubjectTap, openSubjectWorkspace, savePracticeExam } from "./subjects.js";
+import { openWeekRecap, weekRecap, recapLine, miniBars } from "./recap.js";
 import { esc, speech, toggleRead, startExperience, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -159,7 +163,8 @@ const SUBJECT_ICONS = {
   "Computer Science": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   Languages: '<svg viewBox="0 0 24 24"><path class="f" d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3.5V14A2.5 2.5 0 0 1 3 11.5v-6Z"/><path d="M19 8h.5A1.5 1.5 0 0 1 21 9.5v6a1.5 1.5 0 0 1-1.5 1.5H19v2.5L15.5 17H12"/></svg>',
 };
-const subjectIcon = (name) => SUBJECT_ICONS[name] || `<span class="fx">${esc((name || "?").slice(0, 1).toUpperCase())}</span>`;
+const subjectIcon = (name) => (name ? subjectSymbol(name) : `<span class="fx">?</span>`);
+const subjectColor = (name) => subjectStyle(name).color;
 
 // the classes still to come: later today first, then the coming school days
 function upcomingClasses(days = 7) {
@@ -209,6 +214,7 @@ function renderHome() {
   const due = D.dueCards();
   const total = D.cards.all().length;
   const lang = homeLanguage();
+  const week = weekRecap();
   const allTasks = D.tasks.all();
   const todayTasks = allTasks.filter((t) => t.due === D.today());
   const overdue = allTasks.filter((t) => !t.done && t.due < D.today());
@@ -297,10 +303,11 @@ function renderHome() {
         aria-label="${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}">${lang.doneToday ? I.check : I.play}</button>
     </article>
 
-    <button class="acard row-link" type="button" data-act="story">
-      <span class="rl-ico lav">${I.playCircle}</span>
-      <span class="rl-text"><b>Your week</b><small>What you learned this week, as a story</small></span>${I.chev}
-    </button>
+    ${week.isEmpty ? "" : `<button class="acard week-card" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
+      <span class="wk-bars">${miniBars(week)}</span>
+      <span class="rl-text"><b>Your week</b><small>${esc(recapLine(week))}</small></span>
+      <span class="wk-play">${I.playCircle}</span>
+    </button>`}
 
     <button class="acard row-link slim" type="button" data-act="tour">
       <span class="rl-ico plain">${I.map}</span><span class="rl-text"><b>See everything SESSION can do</b></span>${I.chev}
@@ -325,9 +332,9 @@ function renderHome() {
       ${todayTasks.length ? `<p class="muted">Choose one concrete next step.</p><ul class="plan-list">${todayTasks.map(planTaskRow).join("")}</ul>` : ""}
       <div class="two-btns">
         <button class="soft-btn" type="button" data-act="plan-multi">${I.calPlus}<span>Build a multi-day plan</span></button>
-        <button class="soft-btn" type="button" data-tab-go="schedule"><span>All tasks</span>${I.arrow}</button>
+        <button class="soft-btn" type="button" data-act="planner"><span>All tasks</span>${I.arrow}</button>
       </div>
-      ${overdue.length ? `<button class="warn-row" type="button" data-act="replan">${I.alert}
+      ${overdue.length ? `<button class="warn-row" type="button" data-act="planner-overdue">${I.alert}
         <span><b>Nothing gets lost</b><small>You have ${plural(overdue.length, "unfinished task")} to replan.</small></span>${I.chev}</button>` : ""}
       ${todayTasks.length ? "" : `<p class="muted">Add a task such as “Review chapter 2” or “Solve five practice problems”. Your plan is saved on this device.</p>
         <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan my first task</span></button>`}
@@ -364,28 +371,13 @@ function renderHome() {
       <span class="rl-text"><b>Plan your week</b><small>Tasks, your timetable, tests</small></span>${I.chev}
     </button>` : ""}
 
-    <article class="acard subjects">
-      <div class="card-head"><div><h2><span>Subjects</span></h2><p class="muted small">Use + to add · tap a subject to see everything in it</p></div>
-        <button class="pill purple" type="button" data-act="add-subject">${I.plus}<span>Add</span></button></div>
-      <ul class="subj-list">${D.allSubjects().map((s) => {
-        const n = D.subjectCounts(s.name);
-        const any = n.tasks || n.reviews || n.materials;
-        return `<li style="--c:${s.color}">
-          <button class="subj-main" type="button" data-subject="${esc(s.name)}">
-            <span class="subj-ico">${subjectIcon(s.name)}</span>
-            <span class="subj-text"><b>${esc(s.name)}${n.reviews ? `<em>${n.reviews}</em>` : ""}</b>
-              <small>${any ? `${n.tasks} tasks · ${n.reviews} reviews · ${n.materials} notes` : "Ready for your first material"}</small></span>
-            ${I.chev}</button>
-          <button class="subj-add" type="button" data-add-material="${esc(s.name)}" aria-label="Add notes for ${esc(s.name)}">${I.docPlus}</button>
-        </li>`;
-      }).join("")}</ul>
-    </article>
+    ${subjectsCardHtml()}
 
     <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>`;
 }
 
 function classRow(c, pill, live, note) {
-  return `<div class="class-row ${live ? "live" : ""}" style="--c:${D.subjectInfo(c.subject).color}">
+  return `<div class="class-row ${live ? "live" : ""}" style="--c:${subjectColor(c.subject)}">
     <span class="cr-ico">${subjectIcon(c.subject)}</span>
     <span class="cr-text"><span class="cr-top"><em class="day-pill">${pill}</em>${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}</span>
       <b>${esc(c.subject)}</b><small>${note ? `${note} · ` : ""}${c.room ? esc(room(c.room)) : ""}</small></span></div>`;
@@ -518,7 +510,7 @@ function renderRunning(el, a) {
 function openFocusPicker() {
   const open = D.tasks.all().filter((t) => !t.done).sort((a, b) => a.due.localeCompare(b.due));
   openList("Focus on", `
-    ${open.length ? `<ul class="items">${open.map((t) => `<li class="item pick-row"><span class="subj-ico small" style="--c:${D.subjectInfo(t.subject).color}">${subjectIcon(t.subject)}</span>
+    ${open.length ? `<ul class="items">${open.map((t) => `<li class="item pick-row"><span class="subj-ico small" style="--c:${subjectColor(t.subject)}">${subjectIcon(t.subject)}</span>
       <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "No subject")} · due ${D.relativeDay(t.due)}</small></div>
       <button class="chip" type="button" data-focus-task="${t.id}">Choose</button></li>`).join("")}</ul>` : `<p class="muted">No open tasks. Write what you’ll do below.</p>`}
     <form class="win-form" id="focus-own" autocomplete="off">
@@ -705,7 +697,7 @@ function renderSchedule() {
       ${dayClasses.length ? `<ul class="classes">${dayClasses.map((c) => {
         const live = isToday && c.start <= now && now < c.end;
         const past = isToday && c.end <= now;
-        return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${D.subjectInfo(c.subject).color}">
+        return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${subjectColor(c.subject)}">
           <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
           <span class="subj"><b>${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span>
           ${live ? `<span class="now-pill">NOW</span>` : D.notesFor(c.subject) && !past ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : dayLabel} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : ""}
@@ -723,7 +715,7 @@ function openWeekTimetable() {
     ${names.map((n, i) => {
       const day = tt.filter((c) => c.day === i + 1).sort((a, b) => a.start - b.start);
       return `<h3 class="ls-h">${n}${i + 1 === D.isoWeekday(D.today()) ? ' <span class="today-tag">Today</span>' : ""}</h3>
-        ${day.length ? `<ul class="classes">${day.map((c) => `<li style="--c:${D.subjectInfo(c.subject).color}">
+        ${day.length ? `<ul class="classes">${day.map((c) => `<li style="--c:${subjectColor(c.subject)}">
           <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
           <span class="subj"><b>${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span></li>`).join("")}</ul>` : `<p class="muted small">No classes.</p>`}`;
     }).join("")}
@@ -989,7 +981,7 @@ function renderCoach() {
         <button class="src green" type="button" data-act="coach-photo">${I.photo}<span>Photo</span></button>
         <button class="src purple" type="button" data-act="coach-file">${I.clip}<span>File</span></button>
       </div>
-      ${mat ? `<div class="mat-now" style="--c:${D.subjectInfo(mat.subject).color}"><span class="subj-ico small">${subjectIcon(mat.subject)}</span>
+      ${mat ? `<div class="mat-now" style="--c:${subjectColor(mat.subject)}"><span class="subj-ico small">${subjectIcon(mat.subject)}</span>
         <span class="mat-text"><small>Working with</small><b>${esc(mat.title)}</b></span>
         <button class="link-btn" type="button" data-act="coach-notes">Change</button></div>`
         : `<p class="muted small">Choose a file or photo. Printed text is read privately on this device. Or pick notes you already saved.</p>`}
@@ -1048,7 +1040,7 @@ function pickNotesThen(tool) {
   coach.pendingTool = tool;
   const notes = D.library.all().slice().reverse();
   openList("Choose notes", `
-    ${notes.length ? `<ul class="items">${notes.map((n) => `<li class="item pick-row"><span class="subj-ico small" style="--c:${D.subjectInfo(n.subject).color}">${subjectIcon(n.subject)}</span>
+    ${notes.length ? `<ul class="items">${notes.map((n) => `<li class="item pick-row"><span class="subj-ico small" style="--c:${subjectColor(n.subject)}">${subjectIcon(n.subject)}</span>
       <div class="item-text"><b>${esc(n.title)}</b><small>${n.subject ? esc(n.subject) + " · " : ""}${plural(linesOf(n.text).length, "line")}</small></div>
       <button class="chip" type="button" data-pick-note="${n.id}">Use</button></li>`).join("")}</ul>` : `<p class="muted">No notes yet.</p>`}
     <div class="two-btns"><button class="soft-btn" type="button" data-act="coach-photo">${I.photo}<span>Scan a page</span></button>
@@ -1120,6 +1112,10 @@ function runTool(tool) {
     const prompts = ideasFor(lines, tool === "exam" ? 8 : 5).prompts.filter(E.canCheck);
     if (!prompts.length) { say(label, "<p>I couldn’t find good gaps to quiz you on here. Try notes with more facts in them.</p>"); return; }
     coach.quiz = { prompts, at: 0, right: 0, missed: [], title, lastResult: "", exam: tool === "exam" };
+    if (tool === "exam") {
+      const note = D.library.all().find((n) => n.id === coach.material);
+      savePracticeExam({ subject: note?.subject || "", title: `Practice exam: ${title}`, source: title, questions: prompts });
+    }
     say(label, tool === "exam"
       ? `<p>A practice exam on <b>${esc(title)}</b>: ${plural(prompts.length, "question")}, no hints. You get a score at the end.</p>`
       : `<p>One question at a time from <b>${esc(title)}</b>. Type the missing word. Small typos are fine.</p>`);
@@ -1430,7 +1426,7 @@ const closeList = () => ($("#list-sheet").hidden = true);
 
 function noteRows(notes) {
   return notes.length ? `<ul class="items">${notes.map((n) => `
-    <li class="item note-row" style="--c:${D.subjectInfo(n.subject).color}">
+    <li class="item note-row" style="--c:${subjectColor(n.subject)}">
       <span class="subj-ico small">${subjectIcon(n.subject)}</span>
       <div class="item-text"><b>${esc(n.title)}</b><small>${n.subject ? esc(n.subject) + " · " : ""}${plural(linesOf(n.text).length, "line")} · ${D.relativeDay(n.created)}</small></div>
       <button class="chip" type="button" data-note-two="${n.id}">2 min</button>
@@ -1482,7 +1478,7 @@ function runSearch(q) {
     return;
   }
   box.innerHTML = `
-    ${notes.length ? `<h3 class="ls-h">Notes</h3><ul class="items">${notes.map((n) => `<li class="item"><span class="subj-ico small" style="--c:${D.subjectInfo(n.subject).color}">${subjectIcon(n.subject)}</span>
+    ${notes.length ? `<h3 class="ls-h">Notes</h3><ul class="items">${notes.map((n) => `<li class="item"><span class="subj-ico small" style="--c:${subjectColor(n.subject)}">${subjectIcon(n.subject)}</span>
       <div class="item-text"><b>${esc(n.title)}</b>${line(n)}</div><button class="chip" type="button" data-note-coach="${n.id}">Open</button></li>`).join("")}</ul>` : ""}
     ${cards.length ? `<h3 class="ls-h">Cards</h3><ul class="items">${cards.slice(0, 8).map((c) => `<li class="item"><span class="note-ico">🗂</span>
       <div class="item-text"><b>${esc(c.question).replace("_____", `<u>${esc(c.answer)}</u>`)}</b><small>${esc(c.topic || "")} · back ${D.relativeDay(c.due)}</small></div></li>`).join("")}</ul>` : ""}
@@ -1644,7 +1640,8 @@ $("#tabs").addEventListener("click", (e) => {
 
 function handleTap(t) {
   const d = t.dataset;
-  if (d.subject) { openSubject(d.subject); return; }
+  if (handleSubjectTap(t)) return;
+  if (d.subject) { closeList(); openSubjectWorkspace(d.subject); return; }
   if (d.cal) {
     const [y, m] = calMonth.split("-").map(Number);
     const next = new Date(y, m - 1 + Number(d.cal), 1, 12);
@@ -1759,7 +1756,9 @@ function handleTap(t) {
     case "timetable": openTimetable(); break;
     case "backup": saveBackup(); break;
     case "restore": $("#restore-file").click(); break;
-    case "story": openStory(); break;
+    case "story": openWeekRecap({ onStart: () => startIntro() }); break;
+    case "planner": openPlanner(); break;
+    case "planner-overdue": openPlanner({ filter: "Overdue" }); break;
     case "reset-all":
       if (confirm("Delete all your notes, cards, plans and progress on this device? This can’t be undone.")) {
         D.resetEverything();
@@ -1833,14 +1832,7 @@ function handleTap(t) {
     case "language": openDailyWords(); break;
     case "languages": openLanguages(); break;
     case "tour": openTour(); break;
-    case "plan-multi": {
-      const note = D.library.all().slice(-1)[0];
-      if (!note) { openPaste(); break; }
-      coach.material = note.id;
-      select("coach");
-      runTool("plan");
-      break;
-    }
+    case "plan-multi": openPlanBuilder({ onCreate: (n) => { toast(`${n} tasks added to your plan.`); render(); } }); break;
     case "replan": {
       const late = D.tasks.all().filter((x) => !x.done && x.due < D.today());
       late.forEach((x) => D.tasks.update(x.id, { due: D.today() }));
@@ -1969,4 +1961,13 @@ onPagesClosed(() => render());
 // "Write a word list" on the language path: a note with an example to start from
 onWriteWordList((course, sample) => {
   openNoteEditor(null, { title: `${course.name} words`, body: `${sample}\n`, subject: "Languages" });
+});
+
+// a task from the planner or a subject: straight to Focus, with that task
+setPlannerHooks({
+  focus(task) {
+    D.store.set("session.focusTask", task.title);
+    D.store.set("session.focusTaskId", task.id);
+    showTabs("focus");
+  },
 });

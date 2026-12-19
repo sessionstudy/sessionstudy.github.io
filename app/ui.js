@@ -22,7 +22,7 @@ const stack = [];
 let afterClose = () => {};
 export function onPagesClosed(fn) { afterClose = fn; }
 
-export function openPage({ title = "", back = "Back", cover = false, className = "", render }) {
+export function openPage({ title = "", back = "Back", cover = false, className = "", action = null, render }) {
   const page = document.createElement("section");
   page.className = `app-page ${cover ? "cover" : ""} ${className}`;
   page.setAttribute("role", "dialog");
@@ -31,12 +31,13 @@ export function openPage({ title = "", back = "Back", cover = false, className =
   page.innerHTML = cover
     ? `<div class="ap-body"></div>`
     : `<header class="ap-bar"><button class="ap-back" type="button" data-page-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>${esc(back)}</span></button>
-         <h1 class="ap-title">${esc(title)}</h1><span class="ap-spacer"></span></header><div class="ap-body"></div>`;
+         <h1 class="ap-title">${esc(title)}</h1>${action ? `<button class="ap-action" type="button" data-page-action>${esc(action.label)}</button>` : '<span class="ap-spacer"></span>'}</header><div class="ap-body"></div>`;
   document.body.append(page);
   document.body.classList.add("has-page");
   const entry = { page, onClose: null };
   stack.push(entry);
-  page.querySelector("[data-page-back]")?.addEventListener("click", () => closePage());
+  page.querySelector("[data-page-back]")?.addEventListener("click", () => closePage(page));
+  page.querySelector("[data-page-action]")?.addEventListener("click", () => action?.run(api));
   const body = page.querySelector(".ap-body");
   const api = {
     body,
@@ -44,9 +45,12 @@ export function openPage({ title = "", back = "Back", cover = false, className =
     rerender: () => render(body, api),
     close: () => closePage(page),
     set onClose(fn) { entry.onClose = fn; },
+    setActionEnabled(on) { const b = page.querySelector("[data-page-action]"); if (b) b.disabled = !on; },
   };
   render(body, api);
-  requestAnimationFrame(() => page.classList.add("in"));
+  // slide in: a forced layout starts the transition without waiting for a frame (frames pause in the background)
+  void page.offsetWidth;
+  page.classList.add("in");
   return api;
 }
 

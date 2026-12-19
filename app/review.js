@@ -349,7 +349,7 @@ export function openReview({ subject = null, autoStart = true, practice = false 
   }
 
   const page = openPage({
-    title: "Review",
+    title: "Review", className: "rounded",
     back: "Home",
     render(body) {
       if (stage === "overview") overview(body);

@@ -69,17 +69,38 @@ const sceneNames = {
   focus: "Two-minute focus", recall: "Recall", proof: "You started", reviewed: "Review done",
 };
 
+// the app's moods: restless before starting, cool while reading, deep calm in focus, a warm dawn at the end
+const MOODS = { hook: "restless", read: "reading", step: "clarity", focus: "calm", recall: "recall", proof: "dawn", reviewed: "dawn" };
+
+// a few quiet stars, placed like the app's StarField
+(function stars() {
+  const mood = document.querySelector(".mood");
+  if (!mood || mood.querySelector(".stars")) return;
+  const dots = Array.from({ length: 34 }, (_, i) => {
+    const x = ((i * 0.618034) % 1) * 100;
+    const y = ((i * 37) % 100);
+    const r = (1 + (i % 3) * 0.6) / 2;
+    return `<circle cx="${x.toFixed(2)}%" cy="${y}%" r="${r}" fill="#fff" fill-opacity="${(0.18 + (i % 5) * 0.08).toFixed(2)}"/>`;
+  }).join("");
+  mood.insertAdjacentHTML("beforeend", `<svg class="stars" aria-hidden="true">${dots}</svg>`);
+})();
+
 function show(scene) {
   speech.stop();
   state.scene = scene;
+  document.body.dataset.mood = MOODS[scene] || "reading";
   for (const s of $$(".scene")) s.hidden = s.dataset.scene !== scene;
   document.body.classList.toggle("focusing", scene === "focus");
-  $("#restart").hidden = scene === "hook";
-  $("#brand").hidden = scene !== "hook";
-  $("#cards-btn").hidden = scene !== "hook" || store.get("session.cards", []).length === 0;
-  const stage = STAGES.indexOf(scene);
-  $("#dots").hidden = stage < 0 || state.mode === "review";
-  $$("#dots li").forEach((li, i) => { li.className = i < stage ? "done" : i === stage ? "now" : ""; });
+  // the app's top bar: the step dots, and Skip or Close
+  $("#restart").hidden = true;
+  $("#brand").hidden = true;
+  $("#cards-btn").hidden = true;
+  $("#skip-close").textContent = D.settings.onboarded() ? "Close" : "Skip";
+  $("#skip-close").hidden = scene === "proof" || scene === "reviewed";
+  if (scene === "hook") openedAt = Date.now();
+  const stage = scene === "hook" ? -1 : STAGES.indexOf(scene);
+  $("#dots").hidden = (stage < 0 && scene !== "hook") || state.mode === "review";
+  $$("#dots li").forEach((li, i) => { li.className = i < stage + 1 ? "done" : i === stage + 1 ? "now" : ""; });
   $("#announcer").textContent = sceneNames[scene] || "";
   window.scrollTo(0, 0);
   const heading = $(`.scene[data-scene="${scene}"] .title`);
@@ -186,20 +207,28 @@ function renderHook() {
   const chip = $("#review-chip");
   chip.hidden = due.length === 0;
   chip.textContent = `↻ ${due.length} card${due.length === 1 ? "" : "s"} to review today`;
-  const returning = isReturning();
-  $("#start").textContent = returning ? "Start with my own notes" : "I can’t get started";
-  $("#start-alt").textContent = returning ? "Try the sample page" : "Use my own notes";
-  const cards = store.get("session.cards", []);
-  $("#cards-btn").hidden = cards.length === 0 || state.scene !== "hook";
-  $("#cards-count").textContent = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
+  // like the app: no extra chips on the first screen, just the page and two choices
+  chip.hidden = true;
+  $("#cards-btn").hidden = true;
 }
 
 export function useSample() {
   startExperience(E.SAMPLE.transcript);
 }
 
-$("#start").addEventListener("click", () => (isReturning() ? openNotes() : useSample()));
-$("#start-alt").addEventListener("click", () => (isReturning() ? useSample() : openNotes()));
+$("#start").addEventListener("click", () => useSample());
+$("#start-alt").addEventListener("click", () => openNotes());
+
+// the red clock on the page: how long it has been open, like the app's
+let openedAt = Date.now();
+setInterval(() => {
+  if (state.scene !== "hook" || document.hidden) return;
+  const s = Math.floor((Date.now() - openedAt) / 1000);
+  const t = $("#open-timer b");
+  if (t) t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}, 1000);
+// Skip on the first visit, Close after that; not on the last step
+$("#skip-close").addEventListener("click", () => exitToTabs("home"));
 
 async function countMinutes() {
   const el = $("#minutes");

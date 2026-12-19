@@ -51,11 +51,11 @@ export function relativeDay(day) {
 
 // ---------- subjects (the app's built-in ones) ----------
 export const SUBJECTS = [
-  { name: "Math", emoji: "📐", color: "#5b8cff" },
-  { name: "Physics", emoji: "⚛️", color: "#a46bff" },
-  { name: "History", emoji: "📜", color: "#ff9f43" },
-  { name: "Biology", emoji: "🌿", color: "#4cd964" },
-  { name: "Literature", emoji: "📕", color: "#ff6fa8" },
+  { name: "Math", emoji: "📐", color: "#0a84ff" },
+  { name: "Physics", emoji: "⚛️", color: "#bf5af2" },
+  { name: "History", emoji: "📜", color: "#ff9f0a" },
+  { name: "Biology", emoji: "🌿", color: "#30d158" },
+  { name: "Literature", emoji: "📕", color: "#ff375f" },
   { name: "Geography", emoji: "🌍", color: "#1fc29e" },
   { name: "Chemistry", emoji: "🧪", color: "#f2b829" },
   { name: "Computer Science", emoji: "💻", color: "#5775ff" },
@@ -163,6 +163,11 @@ export function recordReview(id, outcome) {
   card.interval = days;
   card.lastReviewed = today();
   card.due = dayString(days);
+  if (card.testDate) {
+    const before = dayString(-1, toDate(card.testDate));
+    if (today() >= card.testDate) delete card.testDate; // the test is over: back to the usual gaps
+    else if (card.due > before) card.due = before > today() ? before : dayString(1);
+  }
   delete card.isNew;
   cards.save(items);
   return card;
@@ -298,16 +303,16 @@ export function loadSampleWeek() {
 
   const tuesday = nextWeekday(2);
   const cardList = [
-    { question: "The French Revolution began in _____.", answer: "1789", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1 },
-    { question: "In 1789 people in Paris stormed the _____.", answer: "Bastille", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1 },
-    { question: "Napoleon took power in _____.", answer: "1799", subject: "History", topic: "The French Revolution", due: dayString(1), interval: 2 },
-    { question: "The angles of a triangle add up to _____ degrees.", answer: "180", subject: "Math", topic: "Triangles", due: dayString(0), interval: 2 },
+    { question: "The French Revolution began in _____.", answer: "1789", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1, reviewCount: 1, lastReviewed: dayString(-1), testDate: tuesday },
+    { question: "In 1789 people in Paris stormed the _____.", answer: "Bastille", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1, reviewCount: 1, lastReviewed: dayString(-1), testDate: tuesday },
+    { question: "Napoleon took power in _____.", answer: "1799", subject: "History", topic: "The French Revolution", due: dayString(1), interval: 2, reviewCount: 2, lastReviewed: dayString(-1), testDate: tuesday },
+    { question: "The angles of a triangle add up to _____ degrees.", answer: "180", subject: "Math", topic: "Triangles", due: dayString(0), interval: 2, reviewCount: 2, lastReviewed: dayString(-2) },
   ];
   // Spanish: the first unit known, three words of the second being learned (like the app)
   const spanish = courseById("es");
   const words = [
-    ...spanish.units[0].words.map((w, i) => newWordCard(spanish, w, dayString(3 + (i % 4)), { interval: 8, reviewCount: 3 })),
-    ...spanish.units[1].words.slice(0, 3).map((w, i) => newWordCard(spanish, w, dayString(i === 2 ? 1 : 0), { interval: 1, reviewCount: 1 })),
+    ...spanish.units[0].words.map((w, i) => newWordCard(spanish, w, dayString(3 + (i % 4)), { interval: 8, reviewCount: 3, lastReviewed: dayString(-(i % 3) - 2) })),
+    ...spanish.units[1].words.slice(0, 3).map((w, i) => newWordCard(spanish, w, dayString(i === 2 ? 1 : 0), { interval: 1, reviewCount: 1, lastReviewed: dayString(-1) })),
   ];
   cards.save([...cards.all(), ...cardList.map((c) => ({ id: uid(), context: c.question.replace("_____", c.answer), ...c, ...tag })), ...words.map((c) => ({ id: uid(), ...c, ...tag }))]);
 
@@ -344,8 +349,8 @@ export function loadSampleWeek() {
     [1, 25, "Math", "Five triangle problems", "focus", 3, 1, 0],
     [1, 5, "Languages", "Spanish words", "focus", 2, 1, 0],
   ];
-  log.save([...log.all(), ...plan.map(([ago, minutes, subject, task, kind, , after, parked]) => ({
-    id: uid(), day: dayString(-ago), at: `${dayString(-ago)}T17:00:00`, seconds: minutes * 60, kind, task, subject, explain: "", nextStep: "", mood: 6 - after, parked, ...tag,
+  log.save([...log.all(), ...plan.map(([ago, minutes, subject, task, kind, before, after, parked]) => ({
+    id: uid(), day: dayString(-ago), at: `${dayString(-ago)}T17:00:00`, seconds: minutes * 60, kind, task, subject, explain: "", nextStep: "", mood: 6 - after, stressBefore: before, stressAfter: after, parked, ...tag,
   }))]);
 
   store.set("session.sampleLoaded", true);
