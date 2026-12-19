@@ -392,60 +392,128 @@ function elapsed(a) {
   return (Date.now() - a.start - (a.paused || 0) - pausedNow) / 1000;
 }
 
+// more icons for Focus, Schedule and Coach
+Object.assign(I, {
+  updown: '<svg viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>',
+  reset: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.7 5.8M12 4V1.5M12 4 9 6.5"/><path class="f" d="M12 9.5v3l2 1.5"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" class="f"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" class="f"/></svg>',
+  chevLeft: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
+  chevRight: '<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
+  ttStack: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="6" rx="2" class="f"/><rect x="3.5" y="13" width="17" height="6" rx="2" class="f"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5" class="f"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>',
+  compose: '<svg viewBox="0 0 24 24"><path d="M11 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-4"/><path d="M17.5 3.5a2 2 0 0 1 3 3L12 15l-4 1 1-4 8.5-8.5Z"/></svg>',
+  history: '<svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.7h3.7M12 8v4.5l3 2"/></svg>',
+  dots: '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" class="f"/><circle cx="12" cy="12" r="1.7" class="f"/><circle cx="18.5" cy="12" r="1.7" class="f"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6l-8-3Z"/><path class="cut" d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  photo: '<svg viewBox="0 0 24 24"><rect x="6" y="3.5" width="15" height="12" rx="2.5"/><path d="M3 7.5v10A2.5 2.5 0 0 0 5.5 20H17M8.5 13l3-3.5 2.5 2.5 2-2 3 3"/></svg>',
+  clip: '<svg viewBox="0 0 24 24"><path d="m20 11.5-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>',
+  qmark: '<svg viewBox="0 0 24 24"><path class="f" d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V18A2.5 2.5 0 0 1 4 15.5v-9Z"/><path class="cut" d="M10 9a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M12 15h.01"/></svg>',
+  listIcon: '<svg viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h7"/><circle cx="4.5" cy="6.5" r="1.2" class="f"/><circle cx="4.5" cy="12" r="1.2" class="f"/><circle cx="4.5" cy="17.5" r="1.2" class="f"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2.5a7 7 0 0 0-4 12.7V17h8v-1.8a7 7 0 0 0-4-12.7Z"/><path d="M9 20h6M10 22.5h4"/></svg>',
+  summary: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h12M4 14h16M4 18h9"/></svg>',
+  terms: '<svg viewBox="0 0 24 24"><path d="M6 3h11.5A1.5 1.5 0 0 1 19 4.5V21H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19"/><path d="m9 13 2.5-7 2.5 7M10 11h3"/></svg>',
+  keyboard: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="12" rx="2.5"/><path d="M6 9h.01M9 9h.01M12 9h.01M15 9h.01M18 9h.01M7 13h10M10 20l2 1.5 2-1.5"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
+});
+
+// ======================================================================
+// FOCUS, like the app: one task, a slider, a big ring, Begin
+// ======================================================================
+function ringSvg(progress, id = "f-ring") {
+  const C = 2 * Math.PI * 100;
+  return `<svg viewBox="0 0 240 240" aria-hidden="true">
+    <defs><linearGradient id="ringGrad" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#7cc8f2"/><stop offset="0.45" stop-color="#cfc9ff"/><stop offset="1" stop-color="#9b6fe0"/></linearGradient></defs>
+    <circle class="dots" cx="120" cy="120" r="114"/>
+    <circle class="track" cx="120" cy="120" r="100"/>
+    <circle class="fill" id="${id}" cx="120" cy="120" r="100" stroke="url(#ringGrad)" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - progress)}"/>
+  </svg>`;
+}
+
 function renderFocus() {
   const el = $("#view-focus");
   const a = active();
   if (a) return renderRunning(el, a);
   if (reflect) return renderReflect(el);
 
-  const length = D.store.get("session.focusLength", 25);
-  const draft = D.store.get("session.focusTask", "");
-  const open = D.tasks.all().filter((t) => !t.done && t.due <= D.dayString(1)).slice(0, 5);
-  const recent = D.log.all().slice(-3).reverse();
+  const length = Math.min(90, Math.max(5, D.store.get("session.focusLength", 25)));
+  const task = D.store.get("session.focusTask", "");
+  const todayLogs = D.log.all().filter((e) => e.day === D.today());
+  const todayMin = Math.round(todayLogs.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
   el.innerHTML = `
-    <header class="tab-head"><p class="caps">Focus</p><h1 class="tab-title" tabindex="-1">One task. Nothing else.</h1></header>
-    <section class="panel glass">
-      <label class="caps" for="focus-task">Your one-task promise</label>
-      <input class="text-in" id="focus-task" maxlength="80" placeholder="What will you work on?" value="${esc(draft)}" enterkeyhint="go">
-      ${open.length ? `<div class="chips">${open.map((t) => `<button class="chip" type="button" data-pick-task="${t.id}">${esc(t.title)}</button>`).join("")}</div>` : ""}
-    </section>
-    <section class="panel glass">
-      <p class="caps">Focus length</p>
-      <div class="segmented" role="radiogroup" aria-label="Focus length">
-        ${LENGTHS.map((m) => `<label><input type="radio" name="flen" value="${m}" ${m === length ? "checked" : ""}><span>${m} min</span></label>`).join("")}
-      </div>
-    </section>
-    <div class="stack">
-      <button class="btn primary" type="button" data-act="focus-start">▶ Start focus</button>
-      <button class="btn glass" type="button" data-act="reset">Begin the 30-second reset</button>
+    <header class="focus-head">
+      <div><p class="caps-lav spark">${I.spark4}<span>Deep focus</span></p>
+        <h1 class="big-title" tabindex="-1">Let’s make starting easier</h1></div>
+      <span class="ready-pill">READY</span>
+    </header>
+    <p class="muted lead">Open only the first page or problem. You do not need to finish everything now.</p>
+
+    <article class="acard focus-setup">
+      <button class="focus-on" type="button" data-act="pick-focus-task">
+        <span class="fo-ico">${I.checklist}</span>
+        <span class="fo-text"><small>Focus on</small><b>${esc(task || "Choose one task")}</b></span>
+        <span class="updown">${I.updown}</span>
+      </button>
+      <div class="len-head"><span class="caps-gray">Focus length</span><b class="lav-num" id="len-label">${length} min</b></div>
+      <input class="slider" id="focus-len" type="range" min="5" max="90" step="5" value="${length}" style="--p:${((length - 5) / 85) * 100}%" aria-label="Focus length in minutes">
+      <div class="len-foot"><span>5 min</span><span>Slide to personalize</span><span>90 min</span></div>
+    </article>
+
+    <div class="big-ring">
+      ${ringSvg(1, "setup-ring")}
+      <div class="br-text"><b id="setup-time">${length}:00</b><small id="setup-sub">Your next ${length} minutes</small></div>
     </div>
-    ${recent.length ? `<section class="block"><div class="block-head"><h3>Recent sessions</h3></div><ul class="items">${recent.map((s) => `
-      <li class="item"><span class="note-ico" aria-hidden="true">${s.kind === "two-minutes" ? "⚡" : "⏱"}</span>
-      <div class="item-text"><b>${esc(s.task || "Focus")}</b><small>${clock(s.seconds)} · ${D.relativeDay(s.day)}${s.mood ? " · " + MOODS[s.mood - 1] : ""}</small></div></li>`).join("")}</ul></section>` : ""}`;
+
+    <div class="begin-row">
+      <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span>Begin</span></button>
+      <button class="round-btn big-round" type="button" data-act="reset" aria-label="Begin the 30-second reset">${I.reset}</button>
+    </div>
+
+    <article class="acard metrics3">
+      <div><b class="lav2">${todayLogs.length}</b><span>Sessions</span></div><i></i>
+      <div><b class="lav2">${todayMin}</b><span>Minutes</span></div><i></i>
+      <div><b class="mist">${length}m</b><span>Mode</span></div>
+    </article>`;
 }
 
 function renderRunning(el, a) {
   el.innerHTML = `
-    <div class="focus-run">
-      <p class="caps">${a.pausedAt ? "Paused" : "Deep focus"}</p>
-      <div class="ring big" role="timer" aria-label="Time remaining">
-        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="52"/><circle class="fill" id="f-ring" cx="60" cy="60" r="52"/></svg>
-        <span id="f-time">${clock(a.minutes * 60)}</span>
-      </div>
-      <h2 class="focus-task">${esc(a.task || "Focus without a linked task")}</h2>
-      <div class="row">
-        <button class="btn glass" type="button" data-act="focus-pause">${a.pausedAt ? "▶ Resume" : "❚❚ Pause"}</button>
-        <button class="btn glass" type="button" data-act="focus-park">Park a thought</button>
-      </div>
-      <form class="park-form" id="park-form" hidden>
-        <input class="text-in" id="park-input" maxlength="80" placeholder="What popped into your head?" enterkeyhint="done">
-        <button class="btn primary small" type="submit">Park it</button>
-      </form>
-      ${a.parked.length ? `<ul class="parked-list">${a.parked.map((p) => `<li>📥 ${esc(p)}</li>`).join("")}</ul><p class="hint">Parked for later. It’ll be waiting.</p>` : ""}
-      <button class="btn primary" type="button" data-act="focus-finish">Finish early & reflect</button>
-    </div>`;
+    <header class="focus-head">
+      <div><p class="caps-lav spark">${I.spark4}<span>${a.pausedAt ? "Paused" : "Deep focus"}</span></p>
+        <h1 class="big-title run-title" tabindex="-1">${esc(a.task || "Focus without a linked task")}</h1></div>
+      <span class="ready-pill ${a.pausedAt ? "" : "live"}">${a.pausedAt ? "PAUSED" : "FOCUSING"}</span>
+    </header>
+    <div class="big-ring running" role="timer" aria-label="Time remaining">
+      ${ringSvg(1)}
+      <div class="br-text"><b id="f-time">${clock(a.minutes * 60)}</b><small>of your ${a.minutes} minutes</small></div>
+    </div>
+    <div class="two-btns">
+      <button class="soft-btn" type="button" data-act="focus-pause">${a.pausedAt ? I.play : I.pause}<span>${a.pausedAt ? "Resume" : "Pause"}</span></button>
+      <button class="soft-btn" type="button" data-act="focus-park">${I.tray}<span>Park a thought</span></button>
+    </div>
+    <form class="park-form" id="park-form" hidden>
+      <input class="text-in" id="park-input" maxlength="80" placeholder="What popped into your head?" enterkeyhint="done">
+      <button class="btn primary small" type="submit">Park it</button>
+    </form>
+    ${a.parked.length ? `<ul class="parked-list">${a.parked.map((p) => `<li>📥 ${esc(p)}</li>`).join("")}</ul><p class="hint">Parked for later. It’ll be waiting.</p>` : ""}
+    <button class="btn purple" type="button" data-act="focus-finish">${I.check}<span>Finish early & reflect</span></button>
+    <p class="hint">Finishing early still counts.</p>`;
   tickFocus();
 }
+
+function openFocusPicker() {
+  const open = D.tasks.all().filter((t) => !t.done).sort((a, b) => a.due.localeCompare(b.due));
+  openList("Focus on", `
+    ${open.length ? `<ul class="items">${open.map((t) => `<li class="item pick-row"><span class="subj-ico small" style="--c:${D.subjectInfo(t.subject).color}">${subjectIcon(t.subject)}</span>
+      <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "No subject")} · due ${D.relativeDay(t.due)}</small></div>
+      <button class="chip" type="button" data-focus-task="${t.id}">Choose</button></li>`).join("")}</ul>` : `<p class="muted">No open tasks. Write what you’ll do below.</p>`}
+    <form class="win-form" id="focus-own" autocomplete="off">
+      <input class="text-in" id="focus-own-input" maxlength="80" placeholder="Something else: read page 43" enterkeyhint="done">
+      <button class="btn primary small" type="submit">Use</button>
+    </form>
+    <button class="link-row" type="button" data-focus-task="none"><span>Focus without a linked task</span></button>`);
+}
+
 
 function tickFocus() {
   const a = active();
@@ -455,7 +523,9 @@ function tickFocus() {
   const t = $("#f-time");
   if (t) {
     t.textContent = clock(Math.ceil(left));
-    $("#f-ring").style.strokeDashoffset = String(326.73 * (1 - left / (a.minutes * 60)));
+    const ring = $("#f-ring");
+    const C = 2 * Math.PI * Number(ring.getAttribute("r"));
+    ring.style.strokeDashoffset = String(C * (1 - left / (a.minutes * 60)));
   }
 }
 
@@ -548,49 +618,106 @@ $("#reset-close").addEventListener("click", () => { clearInterval(resetTimer); $
 // ======================================================================
 let selectedDay = D.today();
 
+let calMonth = D.today().slice(0, 7);
+
 function renderSchedule() {
   const el = $("#view-schedule");
-  const days = Array.from({ length: 14 }, (_, i) => D.dayString(i - 1));
+  const tt = D.timetable.all();
+  const todayCount = tt.filter((c) => c.day === D.isoWeekday(D.today())).length;
+  const [y, m] = calMonth.split("-").map(Number);
+  const first = new Date(y, m - 1, 1, 12);
+  const daysIn = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;
+  const monthName = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const tasks = D.tasks.all();
   const tests = D.tests.all();
-  const has = (d) => tasks.some((t) => t.due === d && !t.done) || tests.some((t) => t.date === d);
-  const dayTasks = tasks.filter((t) => t.due === selectedDay || (selectedDay === D.today() && !t.done && t.due < D.today()));
+  const busy = new Set([...tests.map((t) => t.date), ...tasks.filter((t) => !t.done).map((t) => t.due)]);
+  const testDays = new Set(tests.map((t) => t.date));
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span class="cal-empty"></span>');
+  for (let d = 1; d <= daysIn; d++) {
+    const date = `${calMonth}-${String(d).padStart(2, "0")}`;
+    const isToday = date === D.today();
+    const isSel = date === selectedDay;
+    cells.push(`<button type="button" class="cal-day ${isToday ? "today" : ""} ${isSel && !isToday ? "sel" : ""}" data-day="${date}" aria-label="${D.niceDate(date)}${busy.has(date) ? ", something planned" : ""}" aria-pressed="${isSel}">
+      ${d}${busy.has(date) ? `<i class="${testDays.has(date) ? "test" : ""}"></i>` : ""}</button>`);
+  }
+  const goal = D.settings.goal();
+  const studied = D.minutesOn(selectedDay);
+  const dayClasses = tt.filter((c) => c.day === D.isoWeekday(selectedDay)).sort((a, b) => a.start - b.start);
   const dayTests = tests.filter((t) => t.date === selectedDay);
-  const upcoming = tests.filter((t) => t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date));
-  const weekday = D.isoWeekday(selectedDay);
-  const classes = D.timetable.all().filter((c) => c.day === weekday).sort((a, b) => a.start - b.start);
+  const dayTasks = tasks.filter((t) => t.due === selectedDay || (selectedDay === D.today() && !t.done && t.due < D.today()));
   const now = D.nowMinutes();
   const isToday = selectedDay === D.today();
+  const dayLabel = isToday ? "Today" : cap(D.relativeDay(selectedDay).replace(/^on /, ""));
 
   el.innerHTML = `
-    <header class="tab-head"><p class="caps">Schedule & Deadlines</p><h1 class="tab-title" tabindex="-1">${cap(D.relativeDay(selectedDay).replace(/^on /, ""))}</h1>
-      <p class="subtitle">${D.niceDate(selectedDay)}</p></header>
-    <div class="week-strip" role="tablist" aria-label="Days">
-      ${days.map((d) => `<button type="button" role="tab" aria-selected="${d === selectedDay}" class="${d === selectedDay ? "on" : ""} ${d === D.today() ? "today" : ""}" data-day="${d}">
-        <span>${D.weekdayShort(d)}</span><b>${D.toDate(d).getDate()}</b><i class="${has(d) ? "dot" : ""}"></i></button>`).join("")}
-    </div>
-    ${classes.length ? `<section class="block">
-      <div class="block-head"><h3>Classes</h3><button class="link-btn" type="button" data-act="timetable">Edit timetable</button></div>
-      <ul class="classes">${classes.map((c) => {
+    <h1 class="big-title sched-title" tabindex="-1">Schedule & Deadlines</h1>
+
+    <button class="acard tt-card" type="button" data-act="week-timetable">
+      <span class="tt-ico">${I.ttStack}</span>
+      <span class="rl-text"><small class="caps-lav">Weekly timetable</small>
+        <b>${tt.length ? (todayCount ? `${plural(todayCount, "class", "classes")} today` : "No classes today") : "Add your weekly timetable"}</b>
+        <small>Subject colours and rooms stay easy to scan.</small></span>
+      ${I.chev}
+    </button>
+
+    <article class="acard cal">
+      <div class="cal-head">
+        <button class="cal-month" type="button" data-act="cal-today">${monthName}${I.chevRight}</button>
+        <div class="cal-navs">
+          <button class="cal-nav" type="button" data-cal="-1" aria-label="Previous month">${I.chevLeft}</button>
+          <button class="cal-nav" type="button" data-cal="1" aria-label="Next month">${I.chevRight}</button>
+        </div>
+      </div>
+      <div class="cal-grid">
+        ${["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((d) => `<span class="cal-dow">${d}</span>`).join("")}
+        ${cells.join("")}
+      </div>
+    </article>
+
+    <article class="acard today-card">
+      <h2 class="ch"><span>${dayLabel}</span></h2>
+      <p class="study-line">Study: ${studied} / ${goal} min</p>
+      <div class="goal-bar"><i style="width:${Math.min(100, (studied / goal) * 100)}%"></i></div>
+    </article>
+
+    <article class="acard sched-card">
+      <div class="card-head"><h2 class="ch"><span>Schedule</span></h2>
+        <div class="sched-btns">
+          <button class="text-btn" type="button" data-act="add-event">${I.plus}<span>Event</span></button>
+          <button class="text-btn" type="button" data-act="add-item">${I.checklist}<span>Task</span></button>
+        </div></div>
+      ${dayClasses.length ? `<ul class="classes">${dayClasses.map((c) => {
         const live = isToday && c.start <= now && now < c.end;
         const past = isToday && c.end <= now;
-        const info = D.subjectInfo(c.subject);
-        return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${info.color}">
+        return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${D.subjectInfo(c.subject).color}">
           <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
-          <span class="subj"><b>${info.emoji} ${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span>
-          ${live ? `<span class="now-pill">Now</span>` : D.notesFor(c.subject) && !past ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : cap(D.relativeDay(selectedDay).replace(/^on /, ""))} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : ""}
+          <span class="subj"><b>${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span>
+          ${live ? `<span class="now-pill">NOW</span>` : D.notesFor(c.subject) && !past ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : dayLabel} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : ""}
         </li>`;
-      }).join("")}</ul></section>` : ""}
-    ${dayTests.length || dayTasks.length ? `<section class="block"><div class="block-head"><h3>To do</h3></div><ul class="items">${dayTests.map(testRow).join("")}${dayTasks.map(taskRow).join("")}</ul></section>`
-      : `<p class="empty center">${classes.length ? "No homework or tests for this day." : "Nothing planned for this day yet."}</p>`}
-    <div class="row">
-      <button class="btn primary" type="button" data-act="add-item">+ Add</button>
-      <button class="btn glass" type="button" data-act="timetable">🗓 Timetable</button>
-    </div>
-    ${upcoming.length ? `<section class="block"><div class="block-head"><h3>Upcoming assessments</h3></div><ul class="items">${upcoming.map(testRow).join("")}</ul>
-      <p class="hint left">Before a test, two-minute warm-ups beat one long night. Try first, then read.</p></section>` : ""}`;
-  $(".week-strip .on")?.scrollIntoView({ inline: "center", block: "nearest" });
+      }).join("")}</ul>` : ""}
+      ${dayTests.length || dayTasks.length ? `<ul class="items">${dayTests.map(testRow).join("")}${dayTasks.map(taskRow).join("")}</ul>` : ""}
+      ${!dayClasses.length && !dayTests.length && !dayTasks.length ? `<p class="muted big-empty">Nothing planned for this day yet.</p>` : ""}
+    </article>`;
 }
+
+function openWeekTimetable() {
+  const tt = D.timetable.all();
+  const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+  openList("Weekly timetable", tt.length ? `
+    ${names.map((n, i) => {
+      const day = tt.filter((c) => c.day === i + 1).sort((a, b) => a.start - b.start);
+      return `<h3 class="ls-h">${n}${i + 1 === D.isoWeekday(D.today()) ? ' <span class="today-tag">Today</span>' : ""}</h3>
+        ${day.length ? `<ul class="classes">${day.map((c) => `<li style="--c:${D.subjectInfo(c.subject).color}">
+          <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
+          <span class="subj"><b>${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span></li>`).join("")}</ul>` : `<p class="muted small">No classes.</p>`}`;
+    }).join("")}
+    <button class="btn purple" type="button" data-act="timetable">${I.calPlus}<span>Edit timetable</span></button>`
+    : `<p class="muted">Add your classes once, and Session shows the next one on Home with a two-minute warm-up.</p>
+    <button class="btn purple" type="button" data-act="timetable">${I.calPlus}<span>Add your weekly timetable</span></button>`);
+}
+
 
 function openAddItem(kind = "task") {
   $("#item-form").reset();
@@ -803,51 +930,84 @@ const coach = {
   get messages() { return D.store.get("session.coachChat", []); },
   set messages(v) { D.store.set("session.coachChat", v.slice(-30)); },
   quiz: null,
+  pendingTool: null,
 };
 
 function materialLines() {
   const m = coach.material;
   if (!m) return null;
   const note = D.library.all().find((n) => n.id === m);
-  return note ? { title: note.title, lines: linesOf(note.text) } : null;
+  return note ? { title: note.title, subject: note.subject, lines: linesOf(note.text) } : null;
 }
+
+const bigTool = (tool, icon, title, sub) => `<button class="tool-big" type="button" data-tool="${tool}">
+  <span class="tb-ico">${icon}</span><b>${title}</b><small>${sub}</small></button>`;
+const smallTool = (tool, icon, title) => `<button class="tool-small" type="button" data-tool="${tool}"><span>${icon}</span><b>${title}</b></button>`;
 
 function renderCoach() {
   const el = $("#view-coach");
   const mat = materialLines();
-  const lib = D.library.all().slice().reverse();
   const msgs = coach.messages;
+  const files = D.library.all().length;
+  const openTasks = D.tasks.all().filter((t) => !t.done).length;
+  const exams = D.tests.all().filter((t) => t.date >= D.today()).length;
+  const reviews = D.dueCards().length;
   el.innerHTML = `
-    <header class="tab-head"><p class="caps">Study Coach <span class="on-device">● On device</span></p>
-      <h1 class="tab-title" tabindex="-1">Work with your notes</h1></header>
-    <section class="panel glass material">
-      ${mat ? `<div class="mat-row"><span class="note-ico" aria-hidden="true">📄</span><div class="item-text"><b>${esc(mat.title)}</b><small>${plural(mat.lines.length, "line")}</small></div>
-        <button class="link-btn" type="button" data-act="coach-change">Change</button></div>`
-        : `<p class="caps">Choose notes to work with</p>
-        <div class="chips">${lib.map((n) => `<button class="chip" type="button" data-pick-note="${n.id}">📄 ${esc(n.title)}</button>`).join("")}
-        <button class="chip add" type="button" data-act="add-notes">+ Add notes</button></div>`}
-    </section>
-    ${mat ? `<div class="tools" role="group" aria-label="What should the coach do?">
-      <button class="tool" type="button" data-tool="summary">📝 Summarize</button>
-      <button class="tool" type="button" data-tool="explain">💡 Explain</button>
-      <button class="tool" type="button" data-tool="quiz">❓ Quiz me</button>
-      <button class="tool" type="button" data-tool="cards">🗂 Make cards</button>
-      <button class="tool" type="button" data-tool="plan">📅 Plan</button>
-    </div>` : ""}
+    <header class="coach-head">
+      <span class="coach-orb" aria-hidden="true">${I.sparkles}</span>
+      <div><h1 class="coach-title" tabindex="-1">Study Coach</h1><p class="on-dev">${I.lock}<span>On device</span></p></div>
+      <div class="coach-btns">
+        <button class="round-btn glassy" type="button" data-act="coach-new" aria-label="New conversation">${I.compose}</button>
+        <button class="round-btn glassy" type="button" data-act="coach-history" aria-label="Coach history">${I.history}</button>
+        <button class="round-btn glassy" type="button" data-act="coach-more" aria-label="More">${I.dots}</button>
+      </div>
+    </header>
+
+    <article class="acard space">
+      <div class="card-head"><div><p class="caps-green">Connected study space</p><h2 class="space-title">Coach knows what you are working on</h2></div>
+        <span class="shield">${I.shield}</span></div>
+      <div class="metrics4">
+        <div><b>${files}</b><span>Files</span></div><i></i><div><b>${openTasks}</b><span>Tasks</span></div><i></i>
+        <div><b>${exams}</b><span>Exams</span></div><i></i><div><b>${reviews}</b><span>Reviews</span></div>
+      </div>
+      <div class="src-btns">
+        <button class="src gray" type="button" data-act="coach-notes">${I.books}<span>Notes</span></button>
+        <button class="src green" type="button" data-act="coach-photo">${I.photo}<span>Photo</span></button>
+        <button class="src purple" type="button" data-act="coach-file">${I.clip}<span>File</span></button>
+      </div>
+      ${mat ? `<div class="mat-now" style="--c:${D.subjectInfo(mat.subject).color}"><span class="subj-ico small">${subjectIcon(mat.subject)}</span>
+        <span class="mat-text"><small>Working with</small><b>${esc(mat.title)}</b></span>
+        <button class="link-btn" type="button" data-act="coach-notes">Change</button></div>`
+        : `<p class="muted small">Choose a file or photo. Printed text is read privately on this device. Or pick notes you already saved.</p>`}
+    </article>
+
+    <p class="caps-white">Work with your notes</p>
+    <div class="tools-big">
+      ${bigTool("quiz", I.qmark, "Quiz me", "One question at a time")}
+      ${bigTool("outline", I.listIcon, "Outline", "Main points + examples")}
+      ${bigTool("explain", I.bulb, "Explain", "The ideas that matter")}
+    </div>
+    <div class="tools-small">
+      ${smallTool("summary", I.summary, "Summary")}${smallTool("terms", I.terms, "Key terms")}
+      ${smallTool("exam", I.checklist, "Practice exam")}${smallTool("cards", I.stack, "Flashcards")}
+    </div>
+    <div class="suggest">${["What should I study next?", "Which deadline needs attention?", "How did my week go?"]
+      .map((q) => `<button class="sugg" type="button" data-ask="${q}">${q}</button>`).join("")}</div>
+
     <div class="chat" id="chat" aria-live="polite">
       ${msgs.length ? msgs.map(messageHtml).join("") : `<div class="bubble-coach intro">
-        <p>Hi! I’m your Study Coach. Pick some notes and I’ll summarize them, explain the key ideas with examples from your page, quiz you, or make a plan.</p>
-        <p class="muted">I run entirely in your browser with on-device language analysis. There’s no AI model here and nothing is uploaded, so I only ever use what’s in your notes.</p></div>`}
+        <p>Hi! I’m your Study Coach. Pick your notes, then ask me anything about them, or choose a tool above.</p>
+        <p class="muted">I run entirely in your browser with on-device language analysis. Nothing is uploaded, so I only use what’s in your notes and your plans.</p></div>`}
       ${coach.quiz ? quizHtml() : ""}
     </div>
-    <form class="ask" id="ask-form" autocomplete="off">
+
+    <form class="ask2" id="ask-form" autocomplete="off">
       <label class="sr-only" for="ask-input">Ask about your notes</label>
-      <input id="ask-input" maxlength="200" placeholder="${mat ? "Ask about your notes…" : "Say hi, or pick notes first"}" enterkeyhint="send">
-      <button class="send" type="submit" aria-label="Send">↑</button>
-    </form>
-    ${msgs.length ? `<button class="link-btn center-btn" type="button" data-act="coach-clear">Clear conversation</button>` : ""}`;
-  const chat = $("#chat");
-  chat.lastElementChild?.scrollIntoView({ block: "nearest" });
+      <input id="ask-input" maxlength="200" placeholder="Ask about your notes…" enterkeyhint="send">
+      <button class="round-btn glassy" type="button" data-act="kbd" aria-label="Type a question">${I.keyboard}</button>
+      <button class="round-btn glassy send2" type="submit" aria-label="Send">${I.up}</button>
+    </form>`;
+  if (msgs.length || coach.quiz) $("#chat").lastElementChild?.scrollIntoView({ block: "nearest" });
 }
 
 function messageHtml(m, i) {
@@ -870,18 +1030,31 @@ function ideasFor(lines, count) {
   return E.distill(lines, Math.min(count, Math.max(1, units)));
 }
 
+function pickNotesThen(tool) {
+  coach.pendingTool = tool;
+  const notes = D.library.all().slice().reverse();
+  openList("Choose notes", `
+    ${notes.length ? `<ul class="items">${notes.map((n) => `<li class="item pick-row"><span class="subj-ico small" style="--c:${D.subjectInfo(n.subject).color}">${subjectIcon(n.subject)}</span>
+      <div class="item-text"><b>${esc(n.title)}</b><small>${n.subject ? esc(n.subject) + " · " : ""}${plural(linesOf(n.text).length, "line")}</small></div>
+      <button class="chip" type="button" data-pick-note="${n.id}">Use</button></li>`).join("")}</ul>` : `<p class="muted">No notes yet.</p>`}
+    <div class="two-btns"><button class="soft-btn" type="button" data-act="coach-photo">${I.photo}<span>Scan a page</span></button>
+      <button class="soft-btn" type="button" data-act="coach-file">${I.clip}<span>Open a text file</span></button></div>`);
+}
+
 function runTool(tool) {
   const mat = materialLines();
-  if (!mat) return;
+  if (!mat) { pickNotesThen(tool); return; }
+  coach.quiz = null;
   const { title, lines } = mat;
   const units = E.sentenceUnits(lines).length;
   const words = E.vocabularyPairs(lines);
-  if (!words && units < 2) { say(null, `<p>These notes are a bit short for that. Add a few full sentences and try again.</p>`); return; }
+  const label = { quiz: "Quiz me", outline: "Outline", explain: "Explain", summary: "Summary", terms: "Key terms", exam: "Practice exam", cards: "Flashcards", plan: "Make a plan" }[tool];
+  if (!words && units < 2) { say(label, `<p>These notes are a bit short for that. Add a few full sentences and try again.</p>`); return; }
 
   // a word list: practise the words that don't look like their meaning
-  if (words && (tool === "summary" || tool === "explain")) {
+  if (words && ["summary", "outline", "explain", "terms"].includes(tool)) {
     const d = E.distill(lines, 3);
-    say(tool === "summary" ? "Summarize this" : "Explain the key ideas", `<p><b>${esc(title)}</b> is a list of ${words.length} words. Look-alike ones are easy, so start with these ${d.ideas.length}:</p>
+    say(label, `<p><b>${esc(title)}</b> is a list of ${words.length} words. Look-alike ones are easy, so start with these ${d.ideas.length}:</p>
       <ol>${d.ideas.map((i) => `<li>${esc(i.sentence)}</li>`).join("")}</ol>
       <p class="muted">Say each one out loud twice: the word, then what it means. Then try <b>Quiz me</b>.</p>`);
     return;
@@ -889,45 +1062,62 @@ function runTool(tool) {
 
   if (tool === "summary") {
     const d = ideasFor(lines, units > 9 ? 5 : 3);
-    say("Summarize this", `<p>The ${d.ideas.length} ideas that matter most in <b>${esc(title)}</b>:</p>
+    say(label, `<p>The ${d.ideas.length} ideas that matter most in <b>${esc(title)}</b>:</p>
       <ol>${d.ideas.map((i) => `<li>${esc(i.sentence)}</li>`).join("")}</ol>
       <p class="muted">Everything else on the page supports these. Picked by how much each sentence connects to the rest, and how much it actually says.</p>`);
   }
-  if (tool === "explain") {
-    const d = ideasFor(lines, 3);
+  if (tool === "outline") {
+    const d = ideasFor(lines, units > 9 ? 4 : 3);
     const near = E.strongestNeighbours(lines, d.ideas);
     const ideaLines = new Set(d.ideas.flatMap((i) => i.lineIndices));
-    // no sentence shares words with it: show what comes right after it on the page
     const nextOnPage = (idea) => {
       const after = Math.max(...idea.lineIndices) + 1;
       const i = lines.findIndex((l, k) => k >= after && !ideaLines.has(k) && l.split(/\s+/).length >= 4);
       return i >= 0 ? lines[i] : null;
     };
-    say("Explain the key ideas", `<p>Here’s how the key ideas in <b>${esc(title)}</b> fit together:</p>
+    say(label, `<p>An outline of <b>${esc(title)}</b>: the main points, each with an example from your page.</p>
       ${d.ideas.map((idea, n) => {
-        const example = near[idea.id];
-        const next = example ? null : nextOnPage(idea);
-        const text = example ? `Example from your notes: “${esc(example)}”`
-          : next ? `Right after it on your page: “${esc(next)}”` : "This one stands on its own. Try saying it in your own words, out loud.";
-        return `<div class="explain"><b>${n + 1}. ${esc(idea.sentence)}</b><p>${text}</p></div>`;
-      }).join("")}
-      <p class="muted">Try them yourself first: cover the page and explain each one in a sentence.</p>`);
+        const example = near[idea.id] || nextOnPage(idea);
+        return `<div class="explain"><b>${n + 1}. ${esc(idea.sentence)}</b><p>${example ? `Example: “${esc(example)}”` : "Try giving your own example, out loud."}</p></div>`;
+      }).join("")}`);
   }
-  if (tool === "quiz") {
-    const prompts = ideasFor(lines, 5).prompts.filter(E.canCheck);
-    if (!prompts.length) { say("Quiz me", "<p>I couldn’t find good gaps to quiz you on here. Try notes with more facts in them.</p>"); return; }
-    coach.quiz = { prompts, at: 0, right: 0, missed: [], title, lastResult: "" };
-    say("Quiz me", `<p>${plural(prompts.length, "question")} from <b>${esc(title)}</b>. Type the missing word. Small typos are fine.</p>`);
+  if (tool === "explain") {
+    const d = ideasFor(lines, 3);
+    const units2 = E.sentenceUnits(lines);
+    const { weights } = E.textRank(units2);
+    const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    say(label, `<p>The ideas that matter in <b>${esc(title)}</b>, and why:</p>
+      ${d.ideas.map((idea, n) => {
+        const u = units2.findIndex((x) => same(x.lineIndices, idea.lineIndices));
+        const links = u >= 0 ? weights[u].filter((w) => w > 0).length : 0;
+        const term = d.prompts[n] && E.canCheck(d.prompts[n]) ? d.prompts[n].answer : null;
+        return `<div class="explain"><b>${n + 1}. ${term ? `${esc(term)}: ` : ""}${esc(idea.sentence)}</b>
+          <p>${links ? `It connects to ${plural(links, "other line")} on your page, so the rest makes more sense once this one clicks.` : "It carries a fact the rest of the page doesn’t repeat."}</p></div>`;
+      }).join("")}
+      <p class="muted">Cover the page and explain each one in one sentence. If you get stuck, that’s the one to reread.</p>`);
+  }
+  if (tool === "terms") {
+    const prompts = ideasFor(lines, 8).prompts.filter(E.canCheck);
+    say(label, prompts.length ? `<p>Key terms in <b>${esc(title)}</b>:</p>
+      <ul class="terms-list">${prompts.map((p) => `<li><b>${esc(p.answer)}</b><span>${esc(p.context)}</span></li>`).join("")}</ul>`
+      : "<p>I couldn’t find clear key terms here. Try notes with more facts in them.</p>");
+  }
+  if (tool === "quiz" || tool === "exam") {
+    const prompts = ideasFor(lines, tool === "exam" ? 8 : 5).prompts.filter(E.canCheck);
+    if (!prompts.length) { say(label, "<p>I couldn’t find good gaps to quiz you on here. Try notes with more facts in them.</p>"); return; }
+    coach.quiz = { prompts, at: 0, right: 0, missed: [], title, lastResult: "", exam: tool === "exam" };
+    say(label, tool === "exam"
+      ? `<p>A practice exam on <b>${esc(title)}</b>: ${plural(prompts.length, "question")}, no hints. You get a score at the end.</p>`
+      : `<p>One question at a time from <b>${esc(title)}</b>. Type the missing word. Small typos are fine.</p>`);
     setTimeout(() => $("#quiz-input")?.focus({ preventScroll: true }), 50);
   }
   if (tool === "cards") {
     const prompts = ideasFor(lines, 5).prompts.filter(E.canCheck);
-    const html = prompts.length
-      ? `<p>${plural(prompts.length, "card")} from <b>${esc(title)}</b>:</p>
+    say(label, prompts.length
+      ? `<p>${plural(prompts.length, "flashcard")} from <b>${esc(title)}</b>:</p>
         <ul class="card-preview">${prompts.map((p) => `<li>${esc(p.question).replace("_____", `<u>&nbsp;${esc(p.answer)}&nbsp;</u>`)}</li>`).join("")}</ul>
         <button class="btn primary small" type="button" data-save-cards='${esc(JSON.stringify(prompts.map((p) => ({ id: p.id, question: p.question, answer: p.answer, context: p.context }))))}' data-topic="${esc(title)}">Save ${plural(prompts.length, "card")}</button>`
-      : "<p>I couldn’t make good cards from these notes. Try notes with more facts in them.</p>";
-    say("Make cards", html);
+      : "<p>I couldn’t make good cards from these notes. Try notes with more facts in them.</p>");
   }
   if (tool === "plan") {
     const d = ideasFor(lines, 3);
@@ -940,11 +1130,78 @@ function runTool(tool) {
       { day: span, title: `Review your ${title} cards` },
     ].filter((s, i, all) => i === 0 || s.day !== all[i - 1].day || s.title !== all[i - 1].title);
     coach.pendingPlan = steps.map((s) => ({ ...s, due: D.dayString(s.day) }));
-    say("Make a plan", `<p>${test ? `Your next test is <b>${esc(test.title)}</b> ${D.relativeDay(test.date)}. ` : ""}Here’s a plan in small steps, none longer than a few minutes:</p>
+    say(label, `<p>${test ? `Your next test is <b>${esc(test.title)}</b> ${D.relativeDay(test.date)}. ` : ""}Here’s a plan in small steps, none longer than a few minutes:</p>
       <ol>${coach.pendingPlan.map((s) => `<li><b>${cap(D.relativeDay(s.due))}:</b> ${esc(s.title)}</li>`).join("")}</ol>
       <button class="btn primary small" type="button" data-act="plan-add">Add to Schedule</button>`);
   }
 }
+
+// the suggested questions use what Session knows about your week
+function answerSuggestion(q) {
+  const due = D.dueCards();
+  const tests = D.tests.all().filter((t) => t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date));
+  const tasks = D.tasks.all().filter((t) => !t.done).sort((a, b) => a.due.localeCompare(b.due));
+  if (/study next/i.test(q)) {
+    const steps = [];
+    if (due.length) steps.push(`<li><b>Review ${plural(due.length, "card")}</b> first, about ${Math.max(1, Math.round(due.length * 0.3))} min. They’re about to fade.</li>`);
+    const cls = upcomingClasses().find((c) => D.notesFor(c.subject) && !D.warmedUp(c.subject, c.date));
+    if (cls) steps.push(`<li><b>Warm up for ${esc(cls.subject)}</b> (${esc(/^(Today|Tomorrow|Starts|On now)/.test(cls.when) ? cls.when.charAt(0).toLowerCase() + cls.when.slice(1) : cls.when)}): two minutes with your notes.</li>`);
+    if (tests[0]) steps.push(`<li><b>${esc(tests[0].title)}</b> is ${D.relativeDay(tests[0].date)}. One small step on it today beats a long night later.</li>`);
+    if (!steps.length && tasks[0]) steps.push(`<li><b>${esc(tasks[0].title)}</b>, due ${D.relativeDay(tasks[0].due)}.</li>`);
+    return steps.length ? `<p>Here’s what I’d do, in this order:</p><ol>${steps.join("")}</ol>
+      ${due.length ? `<button class="btn primary small" type="button" data-act="review">Review now</button>` : ""}`
+      : "<p>Nothing is due. Pick any notes and try <b>Quiz me</b>, or take the day off. You’ve earned it.</p>";
+  }
+  if (/deadline/i.test(q)) {
+    const items = [...tests.map((t) => ({ ...t, kind: "test" })), ...tasks.filter((t) => t.due >= D.today()).map((t) => ({ ...t, date: t.due, kind: "task" }))]
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const late = tasks.filter((t) => t.due < D.today());
+    if (!items.length && !late.length) return "<p>No deadlines coming up. Add tests and tasks in Schedule and I’ll keep an eye on them.</p>";
+    return `${late.length ? `<p><b>${plural(late.length, "task")} slipped past ${late.length === 1 ? "its" : "their"} date.</b> Move ${late.length === 1 ? "it" : "them"} to today on Home, so nothing gets lost.</p>` : ""}
+      ${items[0] ? `<p>The one that needs attention: <b>${esc(items[0].title)}</b>, ${countdown(items[0].date, items[0].time)} away.</p>
+      <p class="muted">Two minutes on it today is enough to start. Try <b>Make a plan</b> with your notes for it.</p>` : ""}`;
+  }
+  const w = weekStats();
+  return `<p>This week you focused for <b>${w.minutes} minutes</b> across ${plural(w.sessions, "session")}${w.parked ? `, and parked ${plural(w.parked, "distraction")} instead of following them` : ""}.</p>
+    <p class="muted">Open <b>Your week</b> on Home to see it as a story.</p>`;
+}
+
+function openCoachHistory() {
+  const history = D.store.get("session.coachHistory", []);
+  openList("Coach History", history.length ? `<ul class="items">${history.slice().reverse().map((h) => `<li class="item">
+      <span class="note-ico">💬</span><div class="item-text"><b>${esc(h.title)}</b><small>${new Date(h.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${plural(h.messages.length, "message")}</small></div>
+      <button class="chip" type="button" data-open-chat="${h.id}">Open</button></li>`).join("")}</ul>
+      <p class="muted small">Your Study Coach conversations are saved privately on this device.</p>`
+    : `<p class="muted">No earlier conversations yet. Tap the pencil to start a new one; this one is kept here.</p>`);
+}
+
+function archiveChat() {
+  const msgs = coach.messages;
+  if (!msgs.length) return;
+  const first = msgs.find((m) => m.role === "me");
+  const history = D.store.get("session.coachHistory", []);
+  history.push({ id: D.uid(), at: new Date().toISOString(), title: materialLines()?.title || first?.text || "Conversation", messages: msgs.map((m) => ({ ...m, fresh: false })) });
+  D.store.set("session.coachHistory", history.slice(-12));
+}
+
+// a text file becomes notes (PDFs and Word files need the app; paste their text instead)
+$("#coach-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  if (!/\.(txt|md|text)$/i.test(file.name) && !file.type.startsWith("text/")) {
+    toast("Open a plain text file (.txt). For a PDF, copy its text and paste it.");
+    return;
+  }
+  const lines = linesOf((await file.text()).slice(0, 8000));
+  if (lines.length < 2) { toast("That file is too short to work with."); return; }
+  const title = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+  const note = D.addToLibrary(title, lines);
+  coach.material = note.id;
+  toast(`“${title}” added to your notes.`);
+  render("coach");
+  if (coach.pendingTool) { const t = coach.pendingTool; coach.pendingTool = null; runTool(t); }
+});
 
 // a small, honest coach for typed questions: friendly small talk, then a search of your notes
 function answerQuestion(text) {
@@ -955,6 +1212,7 @@ function answerQuestion(text) {
   if (/(can'?t|cannot) (start|focus)|procrastinat|nincs kedvem/.test(q)) {
     return "<p>That’s normal. It just looks too big. Open <b>The First Two Minutes</b> on Home: one page, three ideas, one tiny step.</p>";
   }
+  if (/study next|what should i (study|do)|deadline|my week|this week/.test(q)) return answerSuggestion(text);
   const mat = materialLines();
   if (!mat) return "<p>Pick some notes first, then ask me anything about them.</p>";
   const found = E.bestSentences(mat.lines, text, 2);
@@ -966,7 +1224,8 @@ function answerQuestion(text) {
 function quizHtml() {
   const z = coach.quiz;
   if (z.at >= z.prompts.length) {
-    return `<div class="bubble-coach fresh quiz-end"><p><b>${z.right} of ${z.prompts.length}</b> right${z.right === z.prompts.length ? ". All of them!" : "."}</p>
+    const pct = Math.round((z.right / z.prompts.length) * 100);
+    return `<div class="bubble-coach fresh quiz-end">${z.lastResult}<p>${z.exam ? `<b>${pct}%</b> on your practice exam: ` : ""}<b>${z.right} of ${z.prompts.length}</b> right${z.right === z.prompts.length ? ". All of them!" : "."}</p>
       ${z.missed.length ? `<button class="btn primary small" type="button" data-act="quiz-save">Save the ${plural(z.missed.length, "missed one")} as cards</button>` : ""}
       <button class="link-btn" type="button" data-act="quiz-close">Done</button></div>`;
   }
@@ -1286,7 +1545,8 @@ $("#list-sheet").addEventListener("click", (e) => {
   if (!t) return;
   const d = t.dataset;
   // anything that leaves the sheet closes it first
-  if (d.noteTwo || d.noteCoach || d.reviewSubject || d.act === "add-notes" || d.addMaterial || d.act === "cards-sheet" || d.act === "sample-week" || d.act === "sample-clear") closeList();
+  if (d.noteTwo || d.noteCoach || d.pickNote || d.focusTask || d.openChat || d.reviewSubject || d.addMaterial
+    || ["add-notes", "cards-sheet", "sample-week", "sample-clear", "timetable", "coach-photo", "coach-file"].includes(d.act)) closeList();
   if (d.delNote) {
     if (!confirm("Delete this note? Its cards stay.")) return;
     D.library.remove(d.delNote);
@@ -1303,6 +1563,15 @@ $("#list-sheet").addEventListener("click", (e) => {
 $("#list-sheet").addEventListener("input", (e) => { if (e.target.id === "search-input") runSearch(e.target.value); });
 $("#list-sheet").addEventListener("submit", (e) => {
   e.preventDefault();
+  if (e.target.id === "focus-own") {
+    const text = $("#focus-own-input").value.trim();
+    if (!text) return;
+    D.store.set("session.focusTask", text);
+    D.store.remove("session.focusTaskId");
+    closeList();
+    select("focus");
+    return;
+  }
   if (e.target.id === "subject-form") {
     const added = D.addSubject($("#subject-input").value);
     closeList();
@@ -1359,6 +1628,32 @@ $("#tabs").addEventListener("click", (e) => {
 function handleTap(t) {
   const d = t.dataset;
   if (d.subject) { openSubject(d.subject); return; }
+  if (d.cal) {
+    const [y, m] = calMonth.split("-").map(Number);
+    const next = new Date(y, m - 1 + Number(d.cal), 1, 12);
+    calMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+    renderSchedule();
+    return;
+  }
+  if (d.ask) { say(d.ask, answerSuggestion(d.ask)); return; }
+  if (d.focusTask) {
+    if (d.focusTask === "none") { D.store.set("session.focusTask", ""); D.store.remove("session.focusTaskId"); }
+    else {
+      const t = D.tasks.all().find((x) => x.id === d.focusTask);
+      D.store.set("session.focusTask", t.title);
+      D.store.set("session.focusTaskId", t.id);
+    }
+    select("focus");
+    return;
+  }
+  if (d.openChat) {
+    archiveChat();
+    const h = D.store.get("session.coachHistory", []).find((x) => x.id === d.openChat);
+    if (h) coach.messages = h.messages;
+    coach.quiz = null;
+    select("coach");
+    return;
+  }
   if (d.addMaterial) { openPaste(d.addMaterial); return; }
 
   if (d.tabGo) { select(d.tabGo); return; }
@@ -1395,7 +1690,13 @@ function handleTap(t) {
     return;
   }
   if (d.noteTwo) { const n = D.library.all().find((x) => x.id === d.noteTwo); startExperience(linesOf(n.text)); return; }
-  if (d.noteCoach || d.pickNote) { coach.material = d.noteCoach || d.pickNote; coach.quiz = null; select("coach"); return; }
+  if (d.noteCoach || d.pickNote) {
+    coach.material = d.noteCoach || d.pickNote;
+    coach.quiz = null;
+    select("coach");
+    if (coach.pendingTool) { const tool = coach.pendingTool; coach.pendingTool = null; runTool(tool); }
+    return;
+  }
   if (d.tool) { coach.quiz = null; runTool(d.tool); return; }
   if (d.readMsg !== undefined) {
     const bubble = t.closest(".bubble-coach");
@@ -1449,9 +1750,9 @@ function handleTap(t) {
       }
       break;
     case "focus-start": {
-      const task = $("#focus-task").value.trim();
-      const minutes = Number($('input[name="flen"]:checked')?.value || 25);
-      const taskId = D.store.get("session.focusTask", "") === task ? D.store.get("session.focusTaskId", null) : null;
+      const task = D.store.get("session.focusTask", "");
+      const minutes = Number($("#focus-len")?.value || D.store.get("session.focusLength", 25));
+      const taskId = task ? D.store.get("session.focusTaskId", null) : null;
       D.store.set("session.focusLength", minutes);
       setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, parked: [] });
       startFocusTimer();
@@ -1489,6 +1790,23 @@ function handleTap(t) {
       break;
     }
     case "search": openSearch(); break;
+    case "pick-focus-task": openFocusPicker(); break;
+    case "week-timetable": openWeekTimetable(); break;
+    case "cal-today": calMonth = D.today().slice(0, 7); selectedDay = D.today(); renderSchedule(); break;
+    case "add-event": openAddItem("test"); break;
+    case "coach-new": archiveChat(); coach.messages = []; coach.quiz = null; render("coach"); toast("New conversation. The last one is in History."); break;
+    case "coach-history": openCoachHistory(); break;
+    case "coach-more":
+      menu("Study Coach", [
+        { label: "Choose notes", on: () => pickNotesThen(null) },
+        { label: "Clear this conversation", on: () => { coach.messages = []; coach.quiz = null; render("coach"); } },
+        { label: "How the coach works", on: () => say(null, `<p><b>Everything happens on this device.</b> The web Study Coach uses on-device language analysis: it ranks the sentences on your page, finds key terms and makes questions. There’s no AI model and nothing is uploaded. In the iPhone app, Apple Intelligence adds written answers on top.</p>`) },
+      ]);
+      break;
+    case "coach-notes": pickNotesThen(null); break;
+    case "coach-photo": openPaste(); break;
+    case "coach-file": $("#coach-file").click(); break;
+    case "kbd": $("#ask-input")?.focus(); break;
     case "notes": openNotesList(); break;
     case "talk": select("coach"); toast("On the web, Talk opens the Study Coach. Pick notes and tap Quiz me."); break;
     case "go-focus": select("focus"); break;
@@ -1557,6 +1875,17 @@ $("#tabs").addEventListener("change", (e) => {
 });
 
 $("#tabs").addEventListener("input", (e) => {
+  if (e.target.id === "focus-len") {
+    const v = Number(e.target.value);
+    D.store.set("session.focusLength", v);
+    e.target.style.setProperty("--p", `${((v - 5) / 85) * 100}%`);
+    $("#len-label").textContent = `${v} min`;
+    $("#setup-time").textContent = `${v}:00`;
+    $("#setup-sub").textContent = `Your next ${v} minutes`;
+    const mode = $("#view-focus .metrics3 .mist");
+    if (mode) mode.textContent = `${v}m`;
+    return;
+  }
   if (e.target.id === "focus-task") { D.store.set("session.focusTask", e.target.value); D.store.remove("session.focusTaskId"); }
 });
 
