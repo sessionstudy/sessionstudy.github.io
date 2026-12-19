@@ -1,0 +1,718 @@
+// Session on the web: The First Two Minutes, step by step.
+//   hook → read → step → focus → recall → proof
+// Same flow and wording as the app. Nothing leaves the browser.
+
+import * as E from "./engine.js";
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wait = (ms) => new Promise((r) => setTimeout(r, calm ? Math.min(ms, 120) : ms));
+const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const FOCUS_SECONDS = 120;
+const STAGES = ["read", "step", "focus", "recall", "proof"];
+
+// ---------- storage (works without it, e.g. in a private window) ----------
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not saved, still works */ }
+  },
+};
+
+const dayString = (offset = 0) => {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + offset);
+  return d.toISOString().slice(0, 10);
+};
+const today = () => dayString(0);
+
+// ---------- state ----------
+const state = {
+  scene: "hook",
+  lines: E.SAMPLE.transcript,
+  language: "en",
+  result: null,
+  run: 0,               // bumps to cancel an animation that's still going
+  focusStart: null,
+  focusSeconds: 0,
+  parked: 0,
+  mode: "learn",        // "learn" or "review"
+  queue: [],
+  remembered: new Set(),
+  requeued: new Set(),
+  shown: 0,
+  total: 0,
+  reviewCards: [],
+  saved: false,
+};
+
+// ---------- scenes ----------
+const sceneNames = {
+  hook: "The First Two Minutes", read: "Reading your notes", step: "Your first step",
+  focus: "Two-minute focus", recall: "Recall", proof: "You started", reviewed: "Review done",
+};
+
+function show(scene) {
+  speech.stop();
+  state.scene = scene;
+  for (const s of $$(".scene")) s.hidden = s.dataset.scene !== scene;
+  document.body.classList.toggle("focusing", scene === "focus");
+  $("#restart").hidden = scene === "hook";
+  $("#brand").hidden = scene !== "hook";
+  $("#cards-btn").hidden = scene !== "hook" || store.get("session.cards", []).length === 0;
+  const stage = STAGES.indexOf(scene);
+  $("#dots").hidden = stage < 0 || state.mode === "review";
+  $$("#dots li").forEach((li, i) => { li.className = i < stage ? "done" : i === stage ? "now" : ""; });
+  $("#announcer").textContent = sceneNames[scene] || "";
+  window.scrollTo(0, 0);
+  const heading = $(`.scene[data-scene="${scene}"] .title`);
+  if (heading) requestAnimationFrame(() => heading.focus({ preventScroll: true }));
+}
+
+// ---------- the paper page ----------
+function renderPaper(el, lines) {
+  $$(".line", el).forEach((l) => l.remove());
+  const hasTitle = E.topic(lines) !== "your notes";
+  lines.forEach((text, i) => {
+    if (!text.trim()) return;
+    const p = document.createElement("p");
+    p.className = "line" + (i === 0 && hasTitle ? " line-title" : "");
+    p.dataset.line = i;
+    p.innerHTML = i === 0 && hasTitle ? esc(text).replace(/(\([^)]*\))/, '<span class="reminder">$1</span>') : esc(text);
+    el.append(p);
+  });
+}
+
+function highlightIdea(paper, idea, number) {
+  idea.lineIndices.forEach((lineIndex, k) => {
+    const line = $(`.line[data-line="${lineIndex}"]`, paper);
+    if (!line) return;
+    line.classList.add("hl");
+    if (k === 0) {
+      const badge = document.createElement("b");
+      badge.className = "badge";
+      badge.textContent = number;
+      line.prepend(badge);
+    }
+  });
+}
+
+// ---------- read aloud (the browser's own voices) ----------
+const speech = {
+  ok: "speechSynthesis" in window,
+  token: 0,
+  voice(lang) {
+    const voices = speechSynthesis.getVoices();
+    const prefix = lang === "hu" ? "hu" : "en";
+    return voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && v.localService && /samantha|daniel|karen|moira/i.test(v.name))
+      || voices.find((v) => v.lang.toLowerCase().startsWith(prefix) && v.localService)
+      || voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) || null;
+  },
+  // reads items one by one; onItem(i) and onWord(i, charIndex) drive the highlight
+  read(items, { onItem, onWord, onEnd } = {}) {
+    if (!this.ok) return;
+    this.stop();
+    const token = ++this.token;
+    const lang = state.language;
+    items.forEach((text, i) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === "hu" ? "hu-HU" : "en-US";
+      const v = this.voice(lang);
+      if (v) u.voice = v;
+      u.rate = 0.95;
+      u.onstart = () => token === this.token && onItem?.(i);
+      u.onboundary = (e) => token === this.token && e.name !== "sentence" && onWord?.(i, e.charIndex);
+      if (i === items.length - 1) u.onend = () => token === this.token && onEnd?.();
+      speechSynthesis.speak(u);
+    });
+  },
+  stop() {
+    if (!this.ok) return;
+    this.token++;
+    speechSynthesis.cancel();
+    $$(".speaking").forEach((el) => el.classList.remove("speaking"));
+    $$(".word.now").forEach((el) => el.classList.remove("now"));
+    $$("[data-speech]").forEach((b) => b.classList.remove("is-on"));
+  },
+};
+if (!speech.ok) $$("[data-speech]").forEach((b) => (b.hidden = true));
+if (speech.ok) speechSynthesis.getVoices(); // Safari loads voices lazily
+
+function wordSpans(text) {
+  let html = "";
+  for (const m of text.matchAll(/\S+|\s+/g)) {
+    html += /\s/.test(m[0]) ? m[0] : `<span class="word" data-at="${m.index}">${esc(m[0])}</span>`;
+  }
+  return html;
+}
+
+function toggleRead(button, items, onItem, onWord) {
+  if (button.classList.contains("is-on")) { speech.stop(); return; }
+  button.classList.add("is-on");
+  button.querySelector("span").dataset.label ??= button.querySelector("span").textContent;
+  button.querySelector("span").textContent = "Stop reading";
+  speech.read(items, {
+    onItem, onWord,
+    onEnd: () => speech.stop(),
+  });
+  const restore = () => { if (!button.classList.contains("is-on")) button.querySelector("span").textContent = button.querySelector("span").dataset.label; };
+  const watch = setInterval(() => { if (!button.classList.contains("is-on")) { restore(); clearInterval(watch); } }, 200);
+}
+
+// ---------- 0 · hook ----------
+// first time: the sample page tells the story; after that, your own notes come first
+const isReturning = () => store.get("session.log", []).length > 0;
+
+function renderHook() {
+  renderPaper($("#hook-paper"), E.SAMPLE.transcript);
+  const due = dueCards();
+  const chip = $("#review-chip");
+  chip.hidden = due.length === 0;
+  chip.textContent = `↻ ${due.length} card${due.length === 1 ? "" : "s"} to review today`;
+  const returning = isReturning();
+  $("#start").textContent = returning ? "Start with my own notes" : "I can’t get started";
+  $("#start-alt").textContent = returning ? "Try the sample page" : "Use my own notes";
+  const cards = store.get("session.cards", []);
+  $("#cards-btn").hidden = cards.length === 0 || state.scene !== "hook";
+  $("#cards-count").textContent = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
+}
+
+function useSample() {
+  state.lines = E.SAMPLE.transcript;
+  state.language = "en";
+  startReading();
+}
+
+$("#start").addEventListener("click", () => (isReturning() ? openNotes() : useSample()));
+$("#start-alt").addEventListener("click", () => (isReturning() ? useSample() : openNotes()));
+
+async function countMinutes() {
+  const el = $("#minutes");
+  if (calm) return;
+  for (let n = 38; n <= 47; n++) { el.textContent = n; await wait(90); }
+}
+
+// ---------- 1 · read ----------
+async function startReading() {
+  const run = ++state.run;
+  state.mode = "learn";
+  show("read");
+  const paper = $("#read-paper");
+  renderPaper(paper, state.lines);
+  paper.className = "paper scanning";
+  $("#to-step").disabled = true;
+  setRead("Reading your page", "Read right here in your browser. Nothing is uploaded.");
+
+  // the thinking is instant; the pace is for people to follow along
+  const result = E.distill(state.lines);
+  const importance = E.lineImportance(state.lines);
+  const lineEls = $$(".line", paper);
+  lineEls.forEach((el, i) => setTimeout(() => run === state.run && el.classList.add("seen"), calm ? 0 : 150 + (i * 2300) / lineEls.length));
+
+  await wait(2800);
+  if (run !== state.run) return;
+  paper.className = "paper thinking";
+  lineEls.forEach((el) => el.style.setProperty("--imp", (importance[el.dataset.line] ?? 0).toFixed(2)));
+  setRead("Finding what matters", "Every sentence is scored by how much it connects to the rest, and how much it actually says.");
+
+  await wait(2600);
+  if (run !== state.run) return;
+  state.result = result;
+  paper.className = "paper settled";
+  const lineCount = state.lines.filter((l) => l.trim()).length;
+  setRead(`${lineCount} lines.\n${result.ideas.length} ideas that matter.`, "Picked by on-device language analysis, right in your browser. Everything else can wait.");
+
+  for (const [i, idea] of result.ideas.entries()) {
+    await wait(i === 0 ? 250 : 650);
+    if (run !== state.run) return;
+    highlightIdea(paper, idea, i + 1);
+  }
+  await wait(500);
+  if (run !== state.run) return;
+  $("#to-step").disabled = false;
+}
+
+function setRead(title, subtitle) {
+  $("#read-title").textContent = title;
+  $("#read-sub").textContent = subtitle;
+}
+
+$("#read-page").addEventListener("click", (e) => {
+  const lines = $$("#read-paper .line");
+  toggleRead(e.currentTarget, lines.map((l) => l.textContent.replace(/^\d/, "").trim()), (i) => {
+    lines.forEach((l, k) => l.classList.toggle("speaking", k === i));
+  });
+});
+
+// ---------- 2 · step ----------
+function startStep() {
+  const r = state.result;
+  show("step");
+  $("#f-lines").textContent = state.lines.filter((l) => l.trim()).length;
+  $("#f-ideas").textContent = r.ideas.length;
+  $("#step-title").textContent = r.firstStep;
+  $("#step-ideas").innerHTML = r.ideas.map((i) => `<li>${esc(i.sentence)}</li>`).join("");
+  $("#smaller").hidden = r.ideas.length < 2;
+  state.smaller = false;
+}
+
+$("#smaller").addEventListener("click", () => {
+  state.smaller = true;
+  $("#step-title").textContent = state.result.smallerStep;
+  $("#step-ideas").innerHTML = `<li>${esc(state.result.ideas[0].sentence)}</li>`;
+  $("#smaller").hidden = true;
+});
+
+// ---------- 3 · focus ----------
+const focus = { timers: [], interval: null };
+function clearFocusTimers() {
+  focus.timers.forEach(clearTimeout);
+  focus.timers = [];
+  clearInterval(focus.interval);
+}
+
+async function startFocus() {
+  const run = ++state.run;
+  clearFocusTimers();
+  state.focusStart = null;
+  state.parked = 0;
+  show("focus");
+  $("#breath").hidden = false;
+  $("#running").hidden = true;
+  $("#message").hidden = true;
+  $("#parked-note").hidden = true;
+
+  const orb = $(".breath-orb");
+  const title = $("#focus-title");
+  orb.classList.remove("in");
+  title.textContent = "Breathe in…";
+  await wait(60);
+  orb.classList.add("in");
+  await wait(4000);
+  if (run !== state.run || state.focusStart) return;
+  title.textContent = "…and let it go.";
+  orb.classList.remove("in");
+  await wait(4000);
+  if (run !== state.run || state.focusStart) return;
+  startRunning();
+}
+
+function startRunning() {
+  if (state.focusStart) return;
+  const run = state.run;
+  state.focusStart = Date.now();
+  $("#breath").hidden = true;
+  $("#running").hidden = false;
+
+  const ideas = state.smaller ? state.result.ideas.slice(0, 1) : state.result.ideas;
+  $("#focus-step").textContent = state.smaller ? state.result.smallerStep : state.result.firstStep;
+  $("#focus-ideas").innerHTML = ideas.map((i) => `<li><span>${wordSpans(i.sentence)}</span></li>`).join("");
+  $("#done-focus").textContent = ideas.length === 1 ? "✓ Done, I’ve read it" : "✓ Done, I’ve read them";
+
+  tick();
+  focus.interval = setInterval(tick, 250);
+  // a message arrives a few seconds in: the moment most study sessions end
+  focus.timers.push(setTimeout(() => {
+    if (run !== state.run) return;
+    $("#message").hidden = false;
+    focus.timers.push(setTimeout(() => run === state.run && park(), 5000));
+  }, 6000));
+}
+
+function tick() {
+  const elapsed = (Date.now() - state.focusStart) / 1000;
+  const left = Math.max(0, FOCUS_SECONDS - elapsed);
+  const shown = Math.ceil(left);
+  $("#ring-time").textContent = `${Math.floor(shown / 60)}:${String(shown % 60).padStart(2, "0")}`;
+  $("#ring-fill").style.strokeDashoffset = String(326.73 * (1 - left / FOCUS_SECONDS));
+  if (left <= 0) finishFocus();
+}
+
+function park() {
+  const msg = $("#message");
+  if (msg.hidden || msg.classList.contains("parking")) return;
+  msg.classList.add("parking");
+  state.parked += 1;
+  setTimeout(() => { msg.hidden = true; msg.classList.remove("parking"); $("#parked-note").hidden = false; }, calm ? 0 : 550);
+}
+
+function finishFocus() {
+  if (!state.focusStart) return;
+  state.focusSeconds = Math.min(FOCUS_SECONDS, Math.round((Date.now() - state.focusStart) / 1000));
+  clearFocusTimers();
+  state.focusStart = null;
+  $("#message").hidden = true;
+  startRecall(state.result.prompts.map((p) => ({ ...p })), "learn");
+}
+
+$("#skip-breath").addEventListener("click", startRunning);
+$("#park").addEventListener("click", park);
+$("#done-focus").addEventListener("click", finishFocus);
+$("#read-ideas").addEventListener("click", (e) => {
+  const items = $$("#focus-ideas li");
+  toggleRead(e.currentTarget, items.map((li) => li.textContent.trim()),
+    (i) => items.forEach((li, k) => li.classList.toggle("speaking", k === i)),
+    (i, at) => {
+      const words = $$(".word", items[i]);
+      $$(".word.now").forEach((w) => w.classList.remove("now"));
+      const word = words.filter((w) => Number(w.dataset.at) <= at).pop();
+      word?.classList.add("now");
+    });
+});
+
+// ---------- 4 · recall (and review) ----------
+function startRecall(prompts, mode) {
+  state.mode = mode;
+  state.queue = prompts;
+  state.remembered = new Set();
+  state.requeued = new Set();
+  state.shown = 0;
+  state.results = new Map();
+  show("recall");
+  $("#recall-title").textContent = mode === "review" ? "Quick review." : "Now, without looking.";
+  renderCard();
+}
+
+function renderCard(subtitle) {
+  const prompt = state.queue[0];
+  const checkable = E.canCheck(prompt);
+  const total = state.mode === "review" ? state.reviewCards.length + state.requeued.size : state.result.prompts.length + state.requeued.size;
+  $("#recall-count").textContent = `${state.shown + 1} of ${total}`;
+  $("#recall-sub").textContent = subtitle
+    ?? (checkable ? "Type the missing word. Your browser checks it, nothing leaves it." : "Answer in your head, then flip the card. Be honest; it’s just for you.");
+  $("#card").classList.remove("flipped");
+  $("#card-label").textContent = state.mode === "review" ? (prompt.topic || "Review") : `Idea ${prompt.id + 1}`;
+  $("#card-q").innerHTML = esc(prompt.question).replace("_____", '<span class="blank">_____</span>');
+  $("#card-a").textContent = prompt.answer;
+  $("#card-ctx").textContent = prompt.context !== prompt.answer ? prompt.context : "";
+  $("#card-ctx").hidden = prompt.context === prompt.answer;
+  const form = $("#answer-form");
+  form.hidden = !checkable;
+  $("#answer").value = "";
+  setFeedback("", "");
+  setActions(checkable
+    ? [{ label: "Show me the answer", cls: "link", on: reveal }]
+    : [{ label: "Show answer", cls: "primary", on: reveal }]);
+  if (checkable && matchMedia("(pointer: fine)").matches) setTimeout(() => $("#answer").focus({ preventScroll: true }), 300);
+}
+
+function setFeedback(text, kind) {
+  const f = $("#feedback");
+  f.textContent = text;
+  f.className = "feedback " + kind;
+}
+
+function setActions(buttons) {
+  const box = $("#recall-actions");
+  box.innerHTML = "";
+  const row = buttons.length === 2 && buttons.every((b) => b.half);
+  const holder = row ? Object.assign(document.createElement("div"), { className: "row" }) : box;
+  for (const b of buttons) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = `btn ${b.cls}`;
+    el.textContent = b.label;
+    el.addEventListener("click", b.on);
+    holder.append(el);
+  }
+  if (row) box.append(holder);
+}
+
+const comesBack = () => (state.requeued.has(state.queue[0].id) ? "It’s saved for tomorrow’s review." : "It comes back in a moment.");
+
+$("#answer-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const typed = $("#answer").value.trim();
+  if (!typed) return;
+  const prompt = state.queue[0];
+  $("#answer").blur();
+  $("#answer-form").hidden = true;
+  $("#card").classList.add("flipped");
+  if (E.isCorrect(typed, prompt.answer)) {
+    setFeedback(`✓ Correct. You typed “${typed}”.`, "good");
+    setActions([{ label: "Next →", cls: "primary", on: () => answer(true) }]);
+  } else {
+    setFeedback(`Not quite. You typed “${typed}”. ${comesBack()}`, "miss");
+    setActions([
+      { label: "Next →", cls: "primary", on: () => answer(false) },
+      { label: "I typed it right, count it", cls: "link", on: () => answer(true) },
+    ]);
+  }
+});
+
+function reveal() {
+  $("#answer-form").hidden = true;
+  $("#card").classList.add("flipped");
+  setFeedback("Did you have it?", "ask");
+  setActions([
+    { label: "↺ Not yet", cls: "soft", half: true, on: () => answer(false) },
+    { label: "✓ Got it", cls: "good", half: true, on: () => answer(true) },
+  ]);
+}
+
+function answer(remembered) {
+  const prompt = state.queue.shift();
+  const firstTry = !state.results.has(prompt.id);
+  if (firstTry) state.results.set(prompt.id, remembered);
+  if (remembered) state.remembered.add(prompt.id);
+  else if (!state.requeued.has(prompt.id)) {
+    // one more try at the end of the round: retrieving right after a miss is what makes it stick
+    state.requeued.add(prompt.id);
+    state.queue.push(prompt);
+  }
+  state.shown += 1;
+  if (!state.queue.length) {
+    state.mode === "review" ? finishReview() : showProof();
+    return;
+  }
+  renderCard(!remembered ? "No problem, you’ll see that one again." : undefined);
+}
+
+// ---------- 5 · proof ----------
+function showProof() {
+  const r = state.result;
+  show("proof");
+  state.saved = false;
+  const total = r.prompts.length;
+  const firstTryRight = r.prompts.filter((p) => state.results.get(p.id) === true).length;
+  const s = state.focusSeconds;
+  $("#s-focused").textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("#s-ideas").textContent = r.ideas.length;
+  $("#s-remembered").textContent = `${firstTryRight}/${total}`;
+  $("#proof-parked").hidden = state.parked === 0;
+
+  const allKnown = state.requeued.size === 0;
+  const first = allKnown ? 2 : 1;
+  const left = E.leftWithoutReviews(first, first);
+  const reviews = E.curveWithReviews(first, first).filter((p) => p.review).length;
+  $("#curve-text").textContent = allKnown
+    ? "You knew them all, so your cards come back in two days, just before you’d forget them."
+    : state.requeued.size === total
+      ? "Your cards come back tomorrow, just before you’d forget them."
+      : "The ones you missed come back tomorrow, the rest in two days, just before you’d forget them.";
+  $("#l-reviews").textContent = `${reviews} short reviews`;
+  $("#l-without").textContent = `No review: ${left}% left`;
+  drawCurve(first);
+
+  const save = $("#save");
+  save.disabled = false;
+  save.textContent = "Save my cards";
+  $(".saved-note")?.remove();
+}
+
+function drawCurve(first) {
+  const svg = $("#curve");
+  const W = 320, H = 150, L = 6, R = 314, T = 10, B = 124;
+  const x = (d) => L + (d / E.CURVE_SPAN) * (R - L);
+  const y = (m) => T + (1 - m) * (B - T);
+  const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.day).toFixed(1)} ${y(p.memory).toFixed(1)}`).join(" ");
+  const withR = E.curveWithReviews(first, first);
+  const without = E.curveWithoutReviews(first, first);
+  const dots = withR.filter((p) => p.review).map((p) => `<circle class="dot" cx="${x(p.day).toFixed(1)}" cy="${y(1)}" r="3.5"/>`).join("");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `
+    <line class="axis" x1="${L}" x2="${R}" y1="${B}" y2="${B}"/>
+    <path class="without" d="${path(without)}"/>
+    <path class="with" d="${path(withR)}"/>
+    ${dots}
+    <text x="${L}" y="${H - 6}">today</text>
+    <text x="${x(7)}" y="${H - 6}" text-anchor="middle">1 week</text>
+    <text x="${R}" y="${H - 6}" text-anchor="end">2 weeks</text>`;
+}
+
+$("#save").addEventListener("click", () => {
+  if (state.saved) return;
+  state.saved = true;
+  const cards = store.get("session.cards", []);
+  const existing = new Set(cards.map((c) => c.question.toLowerCase()));
+  let added = 0;
+  for (const p of state.result.prompts) {
+    if (existing.has(p.question.toLowerCase())) continue;
+    const days = state.remembered.has(p.id) && !state.requeued.has(p.id) ? 2 : 1;
+    cards.push({
+      id: `${Date.now().toString(36)}-${p.id}`,
+      question: p.question, answer: p.answer, context: p.context,
+      topic: state.result.topic, due: dayString(days), interval: days,
+    });
+    added += 1;
+  }
+  store.set("session.cards", cards);
+  const log = store.get("session.log", []);
+  log.push({ day: today(), seconds: state.focusSeconds, ideas: state.result.ideas.length, parked: state.parked });
+  store.set("session.log", log);
+
+  const save = $("#save");
+  save.disabled = true;
+  save.textContent = "✓ Saved";
+  const note = document.createElement("p");
+  note.className = "saved-note";
+  note.textContent = added
+    ? "Open Session again tomorrow and your cards will be waiting."
+    : "These cards were already saved.";
+  save.after(note);
+});
+
+// ---------- review ----------
+function dueCards() {
+  return store.get("session.cards", []).filter((c) => c.due <= today());
+}
+
+function startReview(cards = dueCards()) {
+  if (!cards.length) return;
+  state.reviewCards = cards;
+  startRecall(cards.map((c, i) => ({ ...c, cardId: c.id, id: i })), "review");
+}
+
+function finishReview() {
+  const cards = store.get("session.cards", []);
+  let next = Infinity;
+  state.reviewCards.forEach((c, i) => {
+    const card = cards.find((k) => k.id === c.id);
+    if (!card) return;
+    const right = state.results.get(i) === true;
+    // each review lands just before the memory fades, and every one makes it fade slower
+    card.interval = right ? Math.max(2, (card.interval || 1) * 2) : 1;
+    card.due = dayString(card.interval);
+    next = Math.min(next, card.interval);
+  });
+  store.set("session.cards", cards);
+  show("reviewed");
+  const right = [...state.results.values()].filter(Boolean).length;
+  $("#reviewed-sub").textContent = `${right} of ${state.reviewCards.length} on the first try. ` +
+    (next === 1 ? "The ones you missed come back tomorrow." : `Your next review is in ${next} days.`);
+}
+
+$("#review-chip").addEventListener("click", () => startReview());
+$("#reviewed-home").addEventListener("click", goHome);
+
+// ---------- my cards ----------
+const cardsSheet = $("#cards-sheet");
+
+function dueLabel(due) {
+  const days = Math.round((new Date(due + "T12:00:00") - new Date(today() + "T12:00:00")) / 86400000);
+  if (days <= 0) return '<b class="due-now">due today</b>';
+  if (days === 1) return "back <b>tomorrow</b>";
+  return `back in <b>${days} days</b>`;
+}
+
+function renderCardList() {
+  const cards = store.get("session.cards", []);
+  const due = cards.filter((c) => c.due <= today()).length;
+  $("#cards-summary").textContent = cards.length
+    ? `${cards.length} card${cards.length === 1 ? "" : "s"} saved on this device${due ? `, ${due} due today` : ""}. Each one comes back just before you’d forget it.`
+    : "No cards yet. Finish a session and save your cards to see them here.";
+  $("#card-list").innerHTML = cards.length
+    ? cards
+        .slice()
+        .sort((a, b) => a.due.localeCompare(b.due))
+        .map((c) => `<li><span class="q">${esc(c.question).replace("_____", "<u>&nbsp;" + esc(c.answer) + "&nbsp;</u>")}</span>
+            <button type="button" data-delete="${esc(c.id)}" aria-label="Delete this card">✕</button>
+            <span class="meta">${esc(c.topic || "Notes")} · ${dueLabel(c.due)}</span></li>`)
+        .join("")
+    : "";
+  $("#practice-all").hidden = cards.length === 0;
+}
+
+$("#cards-btn").addEventListener("click", () => { renderCardList(); cardsSheet.hidden = false; });
+$("#cards-close").addEventListener("click", () => (cardsSheet.hidden = true));
+cardsSheet.addEventListener("click", (e) => {
+  if (e.target === cardsSheet) cardsSheet.hidden = true;
+  const id = e.target.closest("[data-delete]")?.dataset.delete;
+  if (id && confirm("Delete this card? It won’t come back for review.")) {
+    store.set("session.cards", store.get("session.cards", []).filter((c) => c.id !== id));
+    renderCardList();
+    renderHook();
+  }
+});
+$("#practice-all").addEventListener("click", () => {
+  cardsSheet.hidden = true;
+  startReview(store.get("session.cards", []));
+});
+
+// ---------- feedback (opens an email, nothing is sent by itself) ----------
+$$("[data-feedback]").forEach((a) => a.addEventListener("click", (e) => {
+  e.preventDefault();
+  const device = `${navigator.userAgent}\nScreen: ${screen.width}×${screen.height}\nHome Screen app: ${standalone ? "yes" : "no"}`;
+  const body = `What happened, or what would you change?\n\n\n---\n${device}`;
+  location.href = `mailto:nagybalazsdeveloper@icloud.com?subject=${encodeURIComponent("Session web feedback")}&body=${encodeURIComponent(body)}`;
+}));
+
+// ---------- own notes ----------
+const sheet = $("#notes-sheet");
+function openNotes() {
+  $("#notes-input").value = store.get("session.notes", "");
+  $("#notes-error").textContent = "";
+  sheet.hidden = false;
+  if (matchMedia("(pointer: fine)").matches) $("#notes-input").focus();
+}
+function closeNotes() { sheet.hidden = true; }
+
+$$("[data-open-notes]").forEach((b) => b.addEventListener("click", openNotes));
+$("#notes-cancel").addEventListener("click", closeNotes);
+// keep the draft, so nothing typed is lost if the app is closed
+$("#notes-input").addEventListener("input", (e) => store.set("session.notes", e.target.value.slice(0, 6000)));
+sheet.addEventListener("click", (e) => { if (e.target === sheet) closeNotes(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) closeNotes(); });
+
+$("#notes-go").addEventListener("click", () => {
+  const text = $("#notes-input").value.slice(0, 6000);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (E.sentenceUnits(lines).length < 3) {
+    $("#notes-error").textContent = "I need a bit more to work with: at least three sentences of four words or more.";
+    return;
+  }
+  store.set("session.notes", text);
+  state.lines = lines;
+  state.language = E.dominantLanguage(lines.join(" "));
+  closeNotes();
+  startReading();
+});
+
+$("#notes-sample").addEventListener("click", () => {
+  closeNotes();
+  useSample();
+});
+
+// ---------- navigation ----------
+function goHome() {
+  state.run++;
+  clearFocusTimers();
+  state.focusStart = null;
+  state.mode = "learn";
+  $("#message").hidden = true;
+  show("hook");
+  renderHook();
+}
+
+$("#to-step").addEventListener("click", startStep);
+$("#to-focus").addEventListener("click", startFocus);
+$("#restart").addEventListener("click", goHome);
+$("#again").addEventListener("click", () => {
+  state.lines = E.SAMPLE.transcript;
+  state.language = "en";
+  goHome();
+});
+
+// ---------- Home Screen tip (iPhone and iPad in Safari) ----------
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+if (isIOS && !standalone && !store.get("session.tipHidden", false)) $("#install-tip").hidden = false;
+$("#install-close").addEventListener("click", () => {
+  $("#install-tip").hidden = true;
+  store.set("session.tipHidden", true);
+});
+if (standalone) $("#brand").setAttribute("href", "https://sessionstudy.github.io/");
+
+// ---------- offline ----------
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+// ---------- go ----------
+renderHook();
+countMinutes();
