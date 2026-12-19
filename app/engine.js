@@ -506,7 +506,7 @@ export function normalized(text) {
     .replace(/\s+/g, " ");
 }
 
-function withoutArticle(text) {
+export function withoutArticle(text) {
   const words = text.split(" ");
   return words.length > 1 && ARTICLES.has(words[0]) ? words.slice(1).join(" ") : text;
 }

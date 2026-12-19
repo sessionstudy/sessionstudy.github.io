@@ -4,6 +4,8 @@
 
 import * as E from "./engine.js";
 import * as D from "./data.js";
+import { openBuddy, guessTermLanguage } from "./buddy.js";
+import { openReview } from "./review.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -541,7 +543,9 @@ function showProof() {
 
   const save = $("#save");
   save.disabled = false;
-  save.textContent = "Save my cards";
+  save.dataset.saved = "";
+  save.textContent = D.settings.onboarded() ? "Save my cards" : "Save my cards & open Session";
+  $("#talk-through span").textContent = "Talk it through · 1 min";
   $(".saved-note")?.remove();
 }
 
@@ -565,26 +569,63 @@ function drawCurve(first) {
     <text x="${R}" y="${H - 6}" text-anchor="end">2 weeks</text>`;
 }
 
-// Saves the cards, the page and the session, then opens the rest of Session
-$("#save").addEventListener("click", () => {
-  if (state.saved) { exitToTabs("home"); return; }
+// Saves the cards, the page and the session (once)
+function saveWork() {
+  if (state.saved) return state.savedNote;
   state.saved = true;
   const subject = D.guessSubject(state.lines.join("\n"));
-  const added = D.addCards(state.result.prompts, state.result.topic, state.remembered, state.requeued, subject);
-  D.addToLibrary(state.result.topic === "your notes" ? "My notes" : state.result.topic, state.lines, subject);
+  const r = state.result;
+  const language = r.vocabulary ? guessTermLanguage(r.prompts.map((p) => p.answer)) : null;
+  const prompts = r.vocabulary ? r.prompts.map((p) => ({ ...p, language })) : r.prompts;
+  state.added = D.addCards(prompts, r.topic, state.remembered, state.requeued, subject);
+  state.savedNote = D.addToLibrary(r.topic === "your notes" ? "My notes" : r.topic, state.lines, subject);
   D.logSession({
-    seconds: state.focusSeconds, kind: "two-minutes", task: state.result.topic, subject,
-    explain: state.result.ideas.map((i) => i.sentence).join("\n"), parked: state.parked,
+    seconds: state.focusSeconds, kind: "two-minutes", task: r.topic, subject,
+    explain: r.ideas.map((i) => i.sentence).join("\n"), parked: state.parked,
   });
+  return state.savedNote;
+}
 
+// then opens the rest of Session
+$("#save").addEventListener("click", () => {
+  if ($("#save").dataset.saved === "yes") { exitToTabs("home"); return; }
+  saveWork();
   const save = $("#save");
+  save.dataset.saved = "yes";
   save.textContent = "Open Session →";
+  $(".saved-note")?.remove();
   const note = document.createElement("p");
   note.className = "saved-note";
-  note.textContent = added
-    ? `✓ ${added} card${added === 1 ? "" : "s"} saved. They come back just before you’d forget them.`
+  note.textContent = state.added
+    ? `✓ ${state.added} card${state.added === 1 ? "" : "s"} saved. They come back just before you’d forget them.`
     : "✓ Saved. These cards were already in your deck.";
   save.after(note);
+});
+
+// explaining it out loud is what makes it stick
+$("#talk-through").addEventListener("click", () => {
+  const r = state.result;
+  openBuddy({
+    ideas: r.ideas,
+    pageLines: state.lines,
+    language: r.vocabulary ? guessTermLanguage(r.prompts.map((p) => p.answer)) : null,
+    onFinish: (review) => {
+      // what wasn't explained yet comes back tomorrow
+      if (!state.saved) review.forEach((id) => { state.requeued.add(id); state.remembered.delete(id); });
+      else {
+        const questions = new Set(r.prompts.filter((p) => review.includes(p.id)).map((p) => p.question.toLowerCase()));
+        D.bringBackTomorrow(D.cards.all().filter((c) => questions.has(c.question.toLowerCase())).map((c) => c.id));
+      }
+      $("#talk-through span").textContent = "Talk it through again";
+    },
+  });
+});
+
+// the two minutes are only the start: the coach picks up this page
+$("#coach-go").addEventListener("click", () => {
+  const note = saveWork();
+  if (note) D.store.set("session.coachMaterial", note.id);
+  exitToTabs("coach");
 });
 
 // ---------- review ----------
@@ -621,7 +662,7 @@ function finishReview() {
     (next === 1 ? "The ones you missed come back tomorrow." : `Your next review is in ${next} days.`);
 }
 
-$("#review-chip").addEventListener("click", () => startReview());
+$("#review-chip").addEventListener("click", () => openReview());
 $("#reviewed-home").addEventListener("click", goHome);
 
 // ---------- my cards ----------
@@ -665,7 +706,7 @@ cardsSheet.addEventListener("click", (e) => {
 });
 $("#practice-all").addEventListener("click", () => {
   cardsSheet.hidden = true;
-  startReview(store.get("session.cards", []));
+  openReview({ practice: true });
 });
 
 // ---------- feedback (opens an email, nothing is sent by itself) ----------

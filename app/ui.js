@@ -1,0 +1,202 @@
+// Shared pieces for the screens that open over the tabs, like the app's
+// pushed views and full-screen covers: a page stack, the word voice and
+// spoken answers. No imports from the screens themselves, so nothing loops.
+import * as D from "./data.js";
+
+export const $ = (s, root = document) => root.querySelector(s);
+export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || D.store.get("session.pref.calm", false);
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const plural = (n, word, many) => `${n} ${n === 1 ? word : many || `${word}s`}`;
+export const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+export const haptic = (ms = 12) => { if (D.store.get("session.pref.haptics", true)) navigator.vibrate?.(ms); };
+
+// the app's highlighter: mint, amber, rose
+export const HIGHLIGHT = ["#6bedb3", "#ffcc4d", "#ff8fc7"];
+export const highlight = (i) => HIGHLIGHT[((i % 3) + 3) % 3];
+
+// ---------- the page stack ----------
+// open({ title, back, cover, render(body, page) }) — a cover has no back button
+// (like a full-screen cover), a page has "‹ Back" (like a pushed view).
+const stack = [];
+let afterClose = () => {};
+export function onPagesClosed(fn) { afterClose = fn; }
+
+export function openPage({ title = "", back = "Back", cover = false, className = "", render }) {
+  const page = document.createElement("section");
+  page.className = `app-page ${cover ? "cover" : ""} ${className}`;
+  page.setAttribute("role", "dialog");
+  page.setAttribute("aria-modal", "true");
+  page.setAttribute("aria-label", title || "Session");
+  page.innerHTML = cover
+    ? `<div class="ap-body"></div>`
+    : `<header class="ap-bar"><button class="ap-back" type="button" data-page-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>${esc(back)}</span></button>
+         <h1 class="ap-title">${esc(title)}</h1><span class="ap-spacer"></span></header><div class="ap-body"></div>`;
+  document.body.append(page);
+  document.body.classList.add("has-page");
+  const entry = { page, onClose: null };
+  stack.push(entry);
+  page.querySelector("[data-page-back]")?.addEventListener("click", () => closePage());
+  const body = page.querySelector(".ap-body");
+  const api = {
+    body,
+    page,
+    rerender: () => render(body, api),
+    close: () => closePage(page),
+    set onClose(fn) { entry.onClose = fn; },
+  };
+  render(body, api);
+  requestAnimationFrame(() => page.classList.add("in"));
+  return api;
+}
+
+export function closePage(page) {
+  const index = page ? stack.findIndex((e) => e.page === page) : stack.length - 1;
+  if (index < 0) return;
+  const [entry] = stack.splice(index, 1);
+  stopVoice();
+  listener.cancel();
+  entry.onClose?.();
+  entry.page.classList.remove("in");
+  entry.page.classList.add("out");
+  setTimeout(() => entry.page.remove(), calm() ? 0 : 260);
+  if (!stack.length) document.body.classList.remove("has-page");
+  // the page underneath shows the newest numbers
+  const below = stack[stack.length - 1];
+  below?.page.dispatchEvent(new CustomEvent("page-refresh"));
+  if (!stack.length) afterClose();
+}
+
+export const pagesOpen = () => stack.length > 0;
+
+// closes every page at once (for example before The First Two Minutes starts)
+export function closeAllPages() {
+  while (stack.length) {
+    const entry = stack.pop();
+    entry.onClose?.();
+    entry.page.remove();
+  }
+  stopVoice();
+  listener.cancel();
+  document.body.classList.remove("has-page");
+}
+
+// ---------- the word voice ----------
+// A word said in its own language, a little slower, like the app's WordVoice.
+const VOICE_LANG = { es: "es-ES", en: "en-US", de: "de-DE", fr: "fr-FR", hu: "hu-HU" };
+export const voiceLanguage = (lang) => VOICE_LANG[lang || "en"] || lang || "en-US";
+const canSpeak = "speechSynthesis" in window;
+
+function pickVoice(tag) {
+  if (!canSpeak) return null;
+  const voices = speechSynthesis.getVoices();
+  const lower = tag.toLowerCase();
+  const base = lower.slice(0, 2);
+  return voices.find((v) => v.lang.toLowerCase().replace("_", "-") === lower && v.localService)
+    || voices.find((v) => v.lang.toLowerCase().replace("_", "-") === lower)
+    || voices.find((v) => v.lang.toLowerCase().startsWith(base) && v.localService)
+    || voices.find((v) => v.lang.toLowerCase().startsWith(base)) || null;
+}
+if (canSpeak) speechSynthesis.getVoices(); // Safari loads them lazily
+
+export function sayWord(text, lang, { rate = 0.85, onEnd } = {}) {
+  if (!canSpeak || !text) { onEnd?.(); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = voiceLanguage(lang);
+  const v = pickVoice(u.lang);
+  if (v) u.voice = v;
+  u.rate = rate;
+  if (onEnd) u.onend = onEnd;
+  speechSynthesis.speak(u);
+}
+
+// queued sentences (the study buddy talks in turns)
+export function sayQueued(text, lang = "en", { rate = 0.97, onStart, onEnd } = {}) {
+  if (!canSpeak || !text) { onEnd?.(); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = voiceLanguage(lang);
+  const v = pickVoice(u.lang);
+  if (v) u.voice = v;
+  u.rate = rate;
+  u.onstart = () => onStart?.();
+  u.onend = () => onEnd?.();
+  u.onerror = () => onEnd?.();
+  speechSynthesis.speak(u);
+}
+
+export function stopVoice() { if (canSpeak) speechSynthesis.cancel(); }
+
+export const hearButton = (text, lang, label = "Hear it") =>
+  `<button class="hear-btn" type="button" data-hear="${esc(text)}" data-hear-lang="${esc(lang || "en")}" aria-label="Hear “${esc(text)}”">${SPEAKER}<span>${esc(label)}</span></button>`;
+export const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hear]");
+  if (b) sayWord(b.dataset.hear, b.dataset.hearLang);
+});
+
+// ---------- spoken answers (Safari's on-device speech recognition) ----------
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+export const canListen = () => Boolean(Recognition);
+
+export const listener = {
+  rec: null,
+  listening: false,
+  // onResult(guesses[]) once the student stops; onUpdate(partial) while talking; onProblem(kind)
+  start(lang, { onResult, onUpdate, onProblem, onState } = {}) {
+    if (!Recognition) { onProblem?.("unavailable"); return; }
+    this.cancel();
+    stopVoice();
+    const rec = new Recognition();
+    rec.lang = voiceLanguage(lang);
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 3;
+    let best = [];
+    let settled = false;
+    rec.onresult = (e) => {
+      const last = e.results[e.results.length - 1];
+      best = [...last].map((alt) => alt.transcript.trim()).filter(Boolean);
+      onUpdate?.(best[0] || "");
+      if (last.isFinal && !settled) { settled = true; finish(); }
+    };
+    const finish = () => {
+      if (this.rec !== rec) return;
+      this.listening = false;
+      this.rec = null;
+      onState?.(false);
+      onResult?.(best);
+    };
+    rec.onerror = (e) => {
+      if (this.rec !== rec) return;
+      settled = true;
+      this.listening = false;
+      this.rec = null;
+      onState?.(false);
+      onProblem?.(e.error === "not-allowed" || e.error === "service-not-allowed" ? "notAllowed" : e.error === "no-speech" ? "unheard" : "failed");
+    };
+    rec.onend = () => { if (!settled) { settled = true; finish(); } };
+    try {
+      rec.start();
+      this.rec = rec;
+      this.listening = true;
+      onState?.(true);
+    } catch {
+      onProblem?.("failed");
+    }
+  },
+  stop() { try { this.rec?.stop(); } catch { /* already stopped */ } },
+  cancel() {
+    const rec = this.rec;
+    this.rec = null;
+    this.listening = false;
+    try { rec?.abort(); } catch { /* fine */ }
+  },
+};
+
+export const listenProblemText = (kind, other = "type") => ({
+  notAllowed: `The microphone or speech recognition is off for this site. You can ${other} instead.`,
+  unavailable: `Speech can’t be recognised here right now. You can ${other} instead.`,
+  failed: `The microphone didn’t start. Try again, or ${other} instead.`,
+  unheard: "I didn’t hear anything. Try again a little louder.",
+})[kind] || "";

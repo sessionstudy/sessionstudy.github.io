@@ -1,8 +1,8 @@
 // Keeps Session working offline. It always tries the network first, so updates
 // show up straight away, and falls back to the saved copy when there's no signal.
-const CACHE = "session-web-v6";
+const CACHE = "session-web-v7";
 const FILES = [
-  "./", "./index.html", "./app.css", "./main.js", "./app.js", "./tabs.js", "./data.js", "./engine.js", "./install.js", "./manifest.webmanifest",
+  "./", "./index.html", "./app.css", "./main.js", "./app.js", "./tabs.js", "./data.js", "./engine.js", "./install.js", "./ui.js", "./review.js", "./courses.js", "./words.js", "./buddy.js", "./notes.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
 ];
 

@@ -1,6 +1,7 @@
 // Everything Session remembers, kept in this browser only (localStorage).
 // Works without storage too (private window): it just forgets on reload.
 import { SAMPLE } from "./engine.js";
+import { COURSES, courseById, languageProgress as pathProgress, newWordCard, streakFrom } from "./courses.js";
 
 export const store = {
   get(key, fallback) {
@@ -109,7 +110,7 @@ const list = (key) => ({
   remove(id) { store.set(key, store.get(key, []).filter((i) => i.id !== id)); },
 });
 
-export const cards = list("session.cards");         // {id, question, answer, context, topic, subject, due, interval}
+export const cards = list("session.cards");         // {id, question, answer, context, topic, subject, due, interval, language?, reviewCount?, lastReviewed?}
 export const log = list("session.log");             // {id, day, seconds, kind, task, subject, explain, nextStep, mood, parked}
 export const library = list("session.library");     // {id, title, subject, text, created}
 export const tasks = list("session.tasks");         // {id, title, subject, due, done, minutes}
@@ -140,7 +141,7 @@ export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = 
   for (const p of prompts) {
     if (seen.has(p.question.toLowerCase())) continue;
     const days = rememberedIds.has(p.id) && !missedIds.has(p.id) ? 2 : 1;
-    items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, subject, due: dayString(days), interval: days });
+    items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, subject, due: dayString(days), interval: days, ...(p.language ? { language: p.language } : {}) });
     seen.add(p.question.toLowerCase());
     added += 1;
   }
@@ -149,6 +150,31 @@ export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = 
 }
 
 export const dueCards = () => cards.all().filter((c) => c.due <= today());
+
+// Like the app's ReviewSchedule: right the first time doubles the gap, right
+// after a miss keeps it, missed twice starts again from one day.
+export function recordReview(id, outcome) {
+  const items = cards.all();
+  const card = items.find((c) => c.id === id);
+  if (!card) return null;
+  const gap = card.interval || 0;
+  const days = outcome === "firstTry" ? Math.max(1, gap * 2) : outcome === "afterMiss" ? Math.max(1, gap) : 1;
+  card.reviewCount = (card.reviewCount || 0) + 1;
+  card.interval = days;
+  card.lastReviewed = today();
+  card.due = dayString(days);
+  delete card.isNew;
+  cards.save(items);
+  return card;
+}
+
+// after a talk-through that didn't go well: back tomorrow, from a gap of one day
+export function bringBackTomorrow(ids) {
+  if (!ids.length) return;
+  const items = cards.all();
+  for (const c of items) if (ids.includes(c.id)) { c.due = c.due < dayString(1) ? c.due : dayString(1); c.interval = 1; }
+  cards.save(items);
+}
 
 export function logSession(entry) {
   return log.add({ id: uid(), day: today(), at: new Date().toISOString(), seconds: 0, kind: "focus", parked: 0, ...entry });
@@ -261,12 +287,6 @@ const SAMPLE_NOTES = [
   { title: "Forces and motion", subject: "Physics", created: -5, body: SAMPLE.transcript.slice(1), titleLine: SAMPLE.transcript[0] },
 ];
 
-const SPANISH_UNITS = [
-  [["la madre", "the mother"], ["el padre", "the father"], ["el hermano", "the brother"], ["la hermana", "the sister"],
-    ["el abuelo", "the grandfather"], ["la abuela", "the grandmother"], ["el amigo", "the friend"], ["el niño", "the child"]],
-  [["la casa", "the house"], ["la cocina", "the kitchen"], ["el dormitorio", "the bedroom"]],
-];
-
 export function loadSampleWeek() {
   clearSampleWeek(); // never twice
   const tag = { sample: true };
@@ -282,11 +302,18 @@ export function loadSampleWeek() {
     { question: "In 1789 people in Paris stormed the _____.", answer: "Bastille", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1 },
     { question: "Napoleon took power in _____.", answer: "1799", subject: "History", topic: "The French Revolution", due: dayString(1), interval: 2 },
     { question: "The angles of a triangle add up to _____ degrees.", answer: "180", subject: "Math", topic: "Triangles", due: dayString(0), interval: 2 },
-    // Spanish: the first unit known, three words of the second being learned
-    ...SPANISH_UNITS[0].map(([term, meaning], i) => ({ question: `${meaning} = _____`, answer: term, subject: "Languages", topic: "Spanish", due: dayString(3 + (i % 4)), interval: 8 })),
-    ...SPANISH_UNITS[1].map(([term, meaning], i) => ({ question: `${meaning} = _____`, answer: term, subject: "Languages", topic: "Spanish", due: dayString(i === 2 ? 1 : 0), interval: 1 })),
   ];
-  cards.save([...cards.all(), ...cardList.map((c) => ({ id: uid(), context: c.question.replace("_____", c.answer), ...c, ...tag }))]);
+  // Spanish: the first unit known, three words of the second being learned (like the app)
+  const spanish = courseById("es");
+  const words = [
+    ...spanish.units[0].words.map((w, i) => newWordCard(spanish, w, dayString(3 + (i % 4)), { interval: 8, reviewCount: 3 })),
+    ...spanish.units[1].words.slice(0, 3).map((w, i) => newWordCard(spanish, w, dayString(i === 2 ? 1 : 0), { interval: 1, reviewCount: 1 })),
+  ];
+  cards.save([...cards.all(), ...cardList.map((c) => ({ id: uid(), context: c.question.replace("_____", c.answer), ...c, ...tag })), ...words.map((c) => ({ id: uid(), ...c, ...tag }))]);
+
+  // four days of words in a row before today (the old streak is kept to put back)
+  store.set("session.languageDaysBackup", languageDays());
+  store.set("session.languageDays", [...new Set([...languageDays(), ...[1, 2, 3, 4].map((n) => dayString(-n))])].sort().slice(-60));
 
   tests.save([
     ...tests.all(),
@@ -326,6 +353,8 @@ export function loadSampleWeek() {
 
 export function clearSampleWeek() {
   for (const c of [cards, log, library, tasks, tests, wins, reviews, timetable]) c.save(c.all().filter((i) => !i.sample));
+  const backup = store.get("session.languageDaysBackup", null);
+  if (backup) { store.set("session.languageDays", [...new Set([...backup, ...languageDays().filter((d) => d >= today())])]); store.remove("session.languageDaysBackup"); }
   store.set("session.sampleLoaded", false);
 }
 
@@ -360,42 +389,27 @@ export function restoreBackup(backup) {
   store.set("session.lastBackup", backup.saved);
 }
 
-// ---------- a language course (Learn Spanish), like the app's ----------
-export const SPANISH = [
-  [["la madre", "the mother"], ["el padre", "the father"], ["el hermano", "the brother"], ["la hermana", "the sister"], ["el abuelo", "the grandfather"], ["la abuela", "the grandmother"], ["el amigo", "the friend"], ["el niño", "the child"]],
-  [["la casa", "the house"], ["la cocina", "the kitchen"], ["el dormitorio", "the bedroom"], ["la puerta", "the door"], ["la ventana", "the window"], ["la mesa", "the table"], ["la silla", "the chair"], ["la cama", "the bed"]],
-  [["el pan", "the bread"], ["el agua", "the water"], ["la leche", "the milk"], ["el queso", "the cheese"], ["la manzana", "the apple"], ["el huevo", "the egg"], ["el pollo", "the chicken"], ["el arroz", "the rice"]],
-  [["el libro", "the book"], ["el cuaderno", "the notebook"], ["el lápiz", "the pencil"], ["la mochila", "the backpack"], ["el profesor", "the teacher"], ["la clase", "the class"], ["los deberes", "the homework"], ["el examen", "the exam"]],
-  [["la calle", "the street"], ["la tienda", "the shop"], ["el parque", "the park"], ["la estación", "the station"], ["el banco", "the bank"], ["la biblioteca", "the library"], ["el coche", "the car"], ["el autobús", "the bus"]],
-  [["el día", "the day"], ["la semana", "the week"], ["el mes", "the month"], ["el año", "the year"], ["hoy", "today"], ["mañana", "tomorrow"], ["ayer", "yesterday"], ["la hora", "the hour"]],
-  [["comer", "to eat"], ["beber", "to drink"], ["hablar", "to speak"], ["leer", "to read"], ["escribir", "to write"], ["dormir", "to sleep"], ["aprender", "to learn"], ["ir", "to go"]],
-  [["grande", "big"], ["pequeño", "small"], ["feliz", "happy"], ["triste", "sad"], ["cansado", "tired"], ["rápido", "fast"], ["fácil", "easy"], ["difícil", "difficult"]],
-];
+// ---------- language paths (Learn words), like the app's ----------
+export { COURSES, courseById };
+export const learningLanguage = () => courseById(store.get("session.learningLanguage", "es")) || COURSES[0];
+export const setLearningLanguage = (id) => store.set("session.learningLanguage", id);
+export const progressFor = (course = learningLanguage()) => pathProgress(course, cards.all(), today());
 
-export function languageProgress() {
-  const mine = cards.all().filter((c) => c.topic === "Spanish");
-  const known = mine.filter((c) => (c.interval || 1) >= 8).length;
-  const learning = mine.length - known;
-  const words = SPANISH.flat();
-  const seen = new Set(mine.map((c) => c.answer));
-  const unitDone = SPANISH.findIndex((u) => u.some(([term]) => !seen.has(term)));
-  const level = unitDone === -1 ? SPANISH.length : unitDone + 1;
-  return { known, learning, level, total: words.length, started: mine.length, due: mine.filter((c) => c.due <= today()).length };
-}
+// days with a language session, as "YYYY-MM-DD"
+export const languageDays = () => store.get("session.languageDays", []);
+export const addLanguageDay = () => store.set("session.languageDays", [...new Set([...languageDays(), today()])].sort().slice(-60));
+export const languageStreak = () => streakFrom(languageDays(), today(), (day) => dayString(-1, toDate(day)));
+export const studiedWordsToday = () => languageDays().includes(today());
 
-// the words to practise now: what's due, plus three new ones when few are being learned
-export function languageSession() {
-  const p = languageProgress();
-  if (p.learning < 3) {
-    const seen = new Set(cards.all().filter((c) => c.topic === "Spanish").map((c) => c.answer));
-    const fresh = SPANISH.flat().filter(([term]) => !seen.has(term)).slice(0, 3);
-    cards.save([...cards.all(), ...fresh.map(([term, meaning]) => ({
-      id: uid(), question: `${meaning} = _____`, answer: term, context: `${term} – ${meaning}`,
-      topic: "Spanish", subject: "Languages", due: today(), interval: 1, isNew: true,
-    }))]);
+// older web versions kept Spanish words without a language: move them onto the path
+(function migrateWordCards() {
+  const items = cards.all();
+  let changed = false;
+  for (const c of items) {
+    if (!c.language && c.topic === "Spanish" && / = _____$/.test(c.question)) { c.language = "es"; changed = true; }
   }
-  return cards.all().filter((c) => c.topic === "Spanish" && c.due <= today());
-}
+  if (changed) cards.save(items);
+})();
 
 // counts for the Subjects card
 export function subjectCounts(name) {

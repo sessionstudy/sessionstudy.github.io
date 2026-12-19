@@ -3,7 +3,12 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { canInstall, openGate, pasteWork } from "./install.js";
-import { esc, speech, toggleRead, startExperience, startReview, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
+import { onPagesClosed } from "./ui.js";
+import { openReview } from "./review.js";
+import { openLanguages, openDailyWords, homeLanguage, onWriteWordList } from "./words.js";
+import { openBuddy } from "./buddy.js";
+import { openNotesPage, openNoteEditor } from "./notes.js";
+import { esc, speech, toggleRead, startExperience, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -203,7 +208,7 @@ function renderHome() {
   const dateCaps = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
   const due = D.dueCards();
   const total = D.cards.all().length;
-  const lang = D.languageProgress();
+  const lang = homeLanguage();
   const allTasks = D.tasks.all();
   const todayTasks = allTasks.filter((t) => t.due === D.today());
   const overdue = allTasks.filter((t) => !t.done && t.due < D.today());
@@ -283,11 +288,13 @@ function renderHome() {
     </article>` : ""}
 
     <article class="acard lang">
-      <span class="lang-ico">${I.langA}</span>
-      <div class="lang-text"><b>Learn Spanish</b>
-        <small>Level ${lang.level} · ${lang.learning ? `${lang.learning} learning` : lang.started ? `${lang.known} known` : "Start with three words"}</small>
-        <span class="lang-bar"><i style="width:${Math.round((lang.known / lang.total) * 100)}%"></i></span></div>
-      <button class="play-btn coral" type="button" data-act="language" aria-label="Practise Spanish">${I.play}</button>
+      <button class="lang-open" type="button" data-act="languages" aria-label="Learn ${esc(lang.course.name)}. ${esc(lang.line)}. Opens your language path">
+        <span class="lang-ico">${I.langA}</span>
+        <span class="lang-text"><b>Learn ${esc(lang.course.name)}</b>
+          <small>${esc(lang.line)}</small>
+          ${lang.started ? `<span class="lang-bar"><i style="width:${Math.round((lang.p.towardNext / 8) * 100)}%"></i></span>` : ""}</span></button>
+      <button class="play-btn ${lang.doneToday ? "done" : "coral"}" type="button" data-act="language" ${lang.plan.isEmpty ? "disabled" : ""}
+        aria-label="${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}">${lang.doneToday ? I.check : I.play}</button>
     </article>
 
     <button class="acard row-link" type="button" data-act="story">
@@ -1490,7 +1497,7 @@ function openTour() {
     ["✨", "Study Coach", "Summarize, explain, quiz and plan from your notes. In the app it uses Apple Intelligence; here it uses on-device language analysis.", true],
     ["⏱", "Focus", "One task, a timer, parked thoughts and a short reflection.", true],
     ["📅", "Schedule & timetable", "Tasks, tests and your classes, with a warm-up before class.", true],
-    ["💬", "Learn Spanish", "A few words a day, in small levels.", true],
+    ["💬", "Learn words", "Spanish, English, German or French: three new words a day, on a path of eight units.", true],
     ["📖", "Your week", "What you learned this week, as a story.", true],
     ["🖐", "Feel the page", "Touch a page to hear each line. Turn it on in Progress → Accessibility.", true],
     ["🎙", "Talk it through", "A study buddy that asks about each idea. In the iPhone app.", false],
@@ -1564,7 +1571,8 @@ $("#list-sheet").addEventListener("click", (e) => {
     return;
   }
   if (d.reviewSubject) {
-    startReview(D.cards.all().filter((c) => (c.subject || "").toLowerCase() === d.reviewSubject.toLowerCase() && c.due <= D.today()));
+    closeList();
+    openReview({ subject: d.reviewSubject });
     return;
   }
   handleTap(t, e);
@@ -1740,7 +1748,7 @@ function handleTap(t) {
   switch (d.act) {
     case "two-notes": openNotes(); break;
     case "two-sample": useSample(); break;
-    case "review": startReview(); break;
+    case "review": openReview(); break;
     case "warmup": warmUp(d.subject); break;
     case "add-item": openAddItem(); break;
     case "add-notes": openPaste(); break;
@@ -1818,16 +1826,12 @@ function handleTap(t) {
     case "coach-photo": openPaste(); break;
     case "coach-file": $("#coach-file").click(); break;
     case "kbd": $("#ask-input")?.focus(); break;
-    case "notes": openNotesList(); break;
-    case "talk": select("coach"); toast("On the web, Talk opens the Study Coach. Pick notes and tap Quiz me."); break;
+    case "notes": openNotesPage(); break;
+    case "talk": talkItThrough(); break;
     case "go-focus": select("focus"); break;
     case "go-coach": select("coach"); break;
-    case "language": {
-      const words = D.languageSession();
-      if (words.length) startReview(words);
-      else toast("No Spanish words are due. Come back tomorrow!");
-      break;
-    }
+    case "language": openDailyWords(); break;
+    case "languages": openLanguages(); break;
     case "tour": openTour(); break;
     case "plan-multi": {
       const note = D.library.all().slice(-1)[0];
@@ -1937,3 +1941,32 @@ if (active()) startFocusTimer();
 document.addEventListener("visibilitychange", () => { if (!document.hidden && active()) tickFocus(); });
 
 export { render as renderTab };
+
+// ---------- Talk (the quick dock): up to three cards, the ones that are back first, one language at a time ----------
+function talkItThrough() {
+  const ordered = D.cards.all().slice().sort((a, b) => a.due.localeCompare(b.due));
+  if (!ordered.length) { startIntro(); return; } // no cards yet: make some first
+  const lang = ordered[0].language || null;
+  const chosen = ordered.filter((c) => (c.language || null) === lang).slice(0, 3);
+  openBuddy({
+    ideas: chosen.map((c, i) => ({ id: i, sentence: ideaSentence(c), lineIndices: [] })),
+    pageLines: [],
+    language: lang,
+    onFinish: (review) => { D.bringBackTomorrow(review.map((i) => chosen[i]?.id).filter(Boolean)); render(); },
+  });
+}
+
+// a card as an idea to talk about: "el perro – the dog", or the sentence with its gap filled in
+function ideaSentence(card) {
+  if (/ = _____$/.test(card.question)) return `${card.answer} – ${card.question.replace(/ = _____$/, "")}`;
+  if (card.question.includes("_____")) return card.question.replace("_____", card.answer);
+  return `${card.question} — ${card.answer}`;
+}
+
+// whatever opened over the tabs, the tab shows the new numbers when it closes
+onPagesClosed(() => render());
+
+// "Write a word list" on the language path: a note with an example to start from
+onWriteWordList((course, sample) => {
+  openNoteEditor(null, { title: `${course.name} words`, body: `${sample}\n`, subject: "Languages" });
+});
