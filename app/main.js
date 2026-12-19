@@ -1,8 +1,10 @@
 // Starts Session: the first visit opens The First Two Minutes, like the app's
 // first launch; after that it opens straight on Home, with everything kept.
 import { setExitHandler, startIntro } from "./app.js";
-import { showTabs, toast } from "./tabs.js";
+import { showTabs, toast, applyPrefs } from "./tabs.js";
 import * as D from "./data.js";
+
+applyPrefs();
 
 // Like the app's sample week, but already loaded: made-up notes, cards, tests
 // and a timetable, so there's something to try on every tab. It's labelled as

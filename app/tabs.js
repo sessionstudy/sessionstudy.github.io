@@ -7,7 +7,7 @@ import { esc, speech, toggleRead, startExperience, startReview, openNotes, useSa
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n, word, many) => `${n} ${n === 1 ? word : many || `${word}s`}`;
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, "0")}`;
 const linesOf = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -102,53 +102,201 @@ function ring(value, total, size = 64) {
     <circle cx="32" cy="32" r="${r}" class="track"/><circle cx="32" cy="32" r="${r}" class="fill" style="stroke-dasharray:${c};stroke-dashoffset:${c * (1 - p)}"/></svg>`;
 }
 
+// SF-Symbol-like icons, drawn with strokes
+const I = {
+  search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
+  tray: '<svg viewBox="0 0 24 24"><path d="M3 13l2.5-7h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/><path d="M3 13h5l1 2h6l1-2h5"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path class="f" d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l10-6.2c.7-.4.7-1.4 0-1.8l-10-6.2c-.7-.4-1.6.1-1.6.9Z"/></svg>',
+  cardsClock: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="15" height="13" rx="2.5"/><path d="M3 9.5h15M7.5 13h.01M10.5 13h.01M13.5 13h.01"/><circle cx="18" cy="17.5" r="3.6" class="f-bg"/><path d="M18 15.8v1.9l1.2.8"/></svg>',
+  stack: '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11" rx="3" class="f"/><path d="M5.5 6h13M8 3h8"/></svg>',
+  talk: '<svg viewBox="0 0 24 24"><path class="f" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9A2.5 2.5 0 0 1 17 6.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3h0A2.5 2.5 0 0 1 3 11.5v-5Z"/><path d="M19 9h.5A1.5 1.5 0 0 1 21 10.5v5a1.5 1.5 0 0 1-1.5 1.5H19v2.5L15.5 17H12"/></svg>',
+  timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13 9.5 9.5M12 3v2"/></svg>',
+  sparkles: '<svg viewBox="0 0 24 24"><path class="f" d="M11 4l1.6 5.4L18 11l-5.4 1.6L11 18l-1.6-5.4L4 11l5.4-1.6L11 4Z"/><path class="f" d="M18 2.5l.6 1.9 1.9.6-1.9.6-.6 1.9-.6-1.9-1.9-.6 1.9-.6.6-1.9Z"/></svg>',
+  notes: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 10h9M7.5 14h6"/></svg>',
+  map: '<svg viewBox="0 0 24 24"><path class="f" d="M3 6.5 8.5 4v14L3 20.5v-14ZM9.8 4l4.4 2.5v14L9.8 18V4ZM15.5 6.5 21 4v14l-5.5 2.5v-14Z"/></svg>',
+  checklist: '<svg viewBox="0 0 24 24"><circle cx="5" cy="7" r="2.6"/><path d="M3.9 7l.8.8 1.5-1.6"/><circle cx="5" cy="17" r="2.6"/><path d="M10 7h11M10 17h11"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  plusCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="f"/><path class="cut" d="M12 8v8M8 12h8"/></svg>',
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" class="f"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path class="f" d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6l1-8Z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M8 3v3.5M16 3v3.5M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01"/></svg>',
+  calPlus: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="14" height="13" rx="3"/><path d="M3.5 9.5h14M7.5 3v3.5M13.5 3v3.5M19 15v6M16 18h6"/></svg>',
+  cap: '<svg viewBox="0 0 24 24"><path class="f" d="M12 4 2 9l10 5 8-4v6h1.5V9L12 4Z"/><path d="M6 11.5v4c0 1.5 2.7 3 6 3s6-1.5 6-3v-4"/></svg>',
+  target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" class="f"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
+  books: '<svg viewBox="0 0 24 24"><path class="f" d="M3 4h4v16H3zM8.5 6h4v14h-4zM14 5.2l3.6-1 3.9 14.6-3.6 1z"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path class="f" d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>',
+  hand: '<svg viewBox="0 0 24 24"><path class="f" d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10V4a1.5 1.5 0 0 1 3 0v6V5a1.5 1.5 0 0 1 3 0v6.5-3a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L3.3 14a1.6 1.6 0 0 1 2.6-1.8L7 13.5V11Z"/></svg>',
+  access: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="7.3" r="1.4" class="f"/><path d="M7.5 10h9M12 10v4l-2.5 4M12 14l2.5 4"/></svg>',
+  question: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="m6.5 12.5 3.5 3.5 7.5-8"/></svg>',
+  brain: '<svg viewBox="0 0 24 24"><path class="f" d="M9 3.5a3.5 3.5 0 0 0-3.4 4.3A3.6 3.6 0 0 0 4 14.5a3.5 3.5 0 0 0 4 5.3V21h3V4.3A3.5 3.5 0 0 0 9 3.5Zm6 0a3.5 3.5 0 0 1 3.4 4.3 3.6 3.6 0 0 1 1.6 6.7 3.5 3.5 0 0 1-4 5.3V21h-3V4.3a3.5 3.5 0 0 1 2-.8Z"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="f"/><path class="cut" d="M12 7v6M12 16.5h.01"/></svg>',
+  langA: '<svg viewBox="0 0 24 24"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
+  playCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="f"/><path class="cut-f" d="M10 8.2v7.6l6-3.8-6-3.8Z"/></svg>',
+  docPlus: '<svg viewBox="0 0 24 24"><path d="M14 3H8a2.5 2.5 0 0 0-2.5 2.5V11M14 3l5 5M14 3v5h5v10.5A2.5 2.5 0 0 1 16.5 21H12"/><circle cx="7" cy="17.5" r="4" class="f"/><path class="cut" d="M7 15.5v4M5 17.5h4"/></svg>',
+  spark4: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2c.6 4.7 2.9 7.4 8 8-5.1.6-7.4 3.3-8 8-.6-4.7-2.9-7.4-8-8 5.1-.6 7.4-3.3 8-8Z"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+};
+
+const SUBJECT_ICONS = {
+  Math: '<span class="fx">ƒ(x)</span>',
+  Physics: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="3.8"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(120 12 12)"/><circle cx="12" cy="12" r="1.6" class="f"/></svg>',
+  History: '<svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Zm0 0v13"/></svg>',
+  Biology: '<svg viewBox="0 0 24 24"><path d="M5 19C4 11 9 5 20 4.5 20 14 14 20 5 19Zm0 0c3-4 6-6.5 10-8.5"/></svg>',
+  Literature: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 11.5h4"/></svg>',
+  Geography: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="f"/><path class="cut" d="M7 6.5c2 1 2.5 2.5 1.5 4S6 13 7.5 15.5M14 3.5c-1 2 0 3.5 2 4s3 2.5 2.5 4.5M13 20.5c.5-2 2-3 3.5-3"/></svg>',
+  Chemistry: '<svg viewBox="0 0 24 24"><path d="M6 3v14a3 3 0 0 0 6 0V3M5 3h8M14 3v14a3 3 0 0 0 6 0V3M13 3h8"/><path class="f" d="M6 11h6v6a3 3 0 0 1-6 0v-6ZM14 13h6v4a3 3 0 0 1-6 0v-4Z"/></svg>',
+  "Computer Science": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  Languages: '<svg viewBox="0 0 24 24"><path class="f" d="M3 5.5A2.5 2.5 0 0 1 5.5 3h9A2.5 2.5 0 0 1 17 5.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3.5V14A2.5 2.5 0 0 1 3 11.5v-6Z"/><path d="M19 8h.5A1.5 1.5 0 0 1 21 9.5v6a1.5 1.5 0 0 1-1.5 1.5H19v2.5L15.5 17H12"/></svg>',
+};
+const subjectIcon = (name) => SUBJECT_ICONS[name] || `<span class="fx">${esc((name || "?").slice(0, 1).toUpperCase())}</span>`;
+
+// the classes still to come: later today first, then the coming school days
+function upcomingClasses(days = 7) {
+  const all = D.timetable.all();
+  const now = D.nowMinutes();
+  const out = [];
+  for (let offset = 0; offset <= days; offset++) {
+    const date = D.dayString(offset);
+    const wd = D.isoWeekday(date);
+    all.filter((c) => c.day === wd && (offset > 0 || c.end > now)).sort((a, b) => a.start - b.start).forEach((c, i, list) => {
+      let when;
+      if (offset === 0) {
+        const left = c.start - now;
+        when = left <= 0 ? "On now" : left < 60 ? `Starts in ${left} minute${left === 1 ? "" : "s"}` : `Today at ${D.minutesToClock(c.start)}`;
+      } else when = `${offset === 1 ? "Tomorrow" : D.weekdayLong(date)} at ${D.minutesToClock(c.start)}`;
+      out.push({ ...c, date, offset, when, first: i === 0 && offset > 0 });
+    });
+  }
+  return out;
+}
+
+function countdown(date, time = "08:00") {
+  const target = new Date(`${date}T${time || "08:00"}:00`);
+  const ms = target - new Date();
+  if (ms <= 0) return "now";
+  const days = Math.floor(ms / 86400000);
+  const hours = Math.floor((ms % 86400000) / 3600000);
+  if (days === 0) return `${hours} hr`;
+  return `${days} day${days === 1 ? "" : "s"}, ${hours} hr`;
+}
+
+function dockBtn(act, icon, label, badge, tone) {
+  return `<button class="dock-btn" type="button" data-act="${act}">
+    <span class="dock-ico ${tone}">${icon}${badge ? `<em>${badge}</em>` : ""}</span><span>${label}</span></button>`;
+}
+
+function planTaskRow(t) {
+  return `<li class="plan-item ${t.done ? "done" : ""}">
+    <button class="check" type="button" data-toggle-task="${t.id}" aria-label="${t.done ? "Mark as not done" : "Mark as done"}: ${esc(t.title)}"></button>
+    <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "No subject")}${t.minutes ? ` · ${t.minutes} min` : ""}</small></div>
+    <button class="more" type="button" data-task-menu="${t.id}" aria-label="More for ${esc(t.title)}">•••</button></li>`;
+}
+
 function renderHome() {
   const el = $("#view-home");
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const dateCaps = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
   const due = D.dueCards();
-  const open = D.tasks.all().filter((t) => !t.done && t.due <= D.today()).sort((a, b) => a.due.localeCompare(b.due));
-  const nextTest = D.tests.all().filter((t) => t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date))[0];
-  const mins = D.minutesOn(D.today());
-  const goal = D.settings.goal();
-  const lib = D.library.all().slice().reverse().slice(0, 5);
-  const isEmpty = !D.log.all().length && !D.tasks.all().length && D.library.all().length === 0;
-  const cls = D.nextClass();
-  const clsNotes = cls ? D.notesFor(cls.subject) : null;
+  const total = D.cards.all().length;
+  const lang = D.languageProgress();
+  const allTasks = D.tasks.all();
+  const todayTasks = allTasks.filter((t) => t.due === D.today());
+  const overdue = allTasks.filter((t) => !t.done && t.due < D.today());
+  const hasTasks = allTasks.length > 0;
+  const hasTimetable = D.timetable.all().length > 0;
+  const tests = D.tests.all().filter((t) => t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date));
+  const futureTasks = allTasks.filter((t) => !t.done && t.due > D.today()).sort((a, b) => a.due.localeCompare(b.due));
+  const radar = [...tests.map((t) => ({ kind: "test", ...t })), ...futureTasks.map((t) => ({ kind: "task", ...t, date: t.due }))]
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
   const askHow = D.tests.all().filter((t) => !t.result && t.date < D.today() && D.daysBetween(t.date, D.today()) <= 7);
+  const isEmpty = !D.log.all().length && !allTasks.length && !D.library.all().length;
+
+  // classes
+  const now = D.nowMinutes();
+  const weekdayCaps = D.weekdayLong(D.today()).toUpperCase();
+  const todays = D.timetable.all().filter((c) => c.day === D.isoWeekday(D.today())).sort((a, b) => a.start - b.start);
+  const todaysLeft = todays.filter((c) => c.end > now);
+  const coming = upcomingClasses();
+  const nextDayFirst = coming.find((c) => c.offset > 0);
+  const warmTarget = coming.find((c) => D.notesFor(c.subject) && !D.warmedUp(c.subject, c.date));
 
   el.innerHTML = `
-    <header class="tab-head">
-      <p class="caps">${D.niceDate(D.today())}</p>
-      <h1 class="tab-title" tabindex="-1">${greet}</h1>
+    <header class="home-head">
+      <div>
+        <p class="date-caps">${dateCaps}</p>
+        <h1 class="logo" tabindex="-1">SESSION</h1>
+        <p class="tagline">Learn in Flow.</p>
+      </div>
+      <div class="hh-right">
+        <p class="flow">${I.spark4}FLOW ONLINE</p>
+        <div class="hh-btns">
+          <button class="round-btn dark" type="button" data-act="search" aria-label="Search everything you studied">${I.search}</button>
+          <span class="orb-btn" aria-hidden="true"><i></i></span>
+        </div>
+      </div>
     </header>
 
-    ${D.sampleLoaded() ? `<div class="sample-banner"><span>🧪 <b>Sample week</b> · made-up notes, cards and plans to try everything</span>
-      <button class="link-btn" type="button" data-act="sample-clear">Remove</button></div>` : ""}
-
-
-    <article class="hero-card">
-      <p class="caps">The First Two Minutes</p>
-      <h2>Can’t get started?</h2>
-      <p>Turn a page of notes into one two-minute step.</p>
-      <div class="row">
-        <button class="btn primary small" type="button" data-act="two-notes">Use my notes</button>
-        <button class="btn glass small" type="button" data-act="two-sample">Sample page</button>
-      </div>
-    </article>
-
-    ${cls ? `
-    <article class="card-row glass class-card">
-      <span class="big-ico" style="background:${D.subjectInfo(cls.subject).color}33" aria-hidden="true">${D.subjectInfo(cls.subject).emoji}</span>
-      <div><b>${esc(cls.subject)}${cls.room ? ` · ${esc(room(cls.room))}` : ""}</b><small>${/ at \d/.test(cls.when) ? `${cls.when}–${D.minutesToClock(cls.end)}` : `${cls.when} · ${D.minutesToClock(cls.start)}–${D.minutesToClock(cls.end)}`}</small></div>
-      ${clsNotes ? (D.warmedUp(cls.subject, cls.date) ? `<span class="done-pill">✓ Warmed up</span>`
-        : `<button class="btn glass small" type="button" data-warmup="${esc(cls.subject)}" data-when="${esc(cls.when)}" data-date="${cls.date}">Warm up · 2 min</button>`) : ""}
+    ${D.sampleLoaded() ? `
+    <article class="acard sample-week">
+      <span class="sw-ico">${I.tray}</span>
+      <div><b>Sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
+      <button class="pill" type="button" data-act="sample-clear">Remove</button>
     </article>` : ""}
 
+    <article class="acard ftm">
+      <button class="ftm-main" type="button" data-act="intro" aria-label="Start The First Two Minutes">
+        <span class="orb" aria-hidden="true"></span>
+        <span class="ftm-text"><b>Can’t get started?</b><small>Turn a page of notes into one two-minute step.</small></span>
+        <span class="play-btn purple" aria-hidden="true">${I.play}</span>
+      </button>
+      <button class="ftm-row" type="button" data-act="review" ${due.length ? "" : "disabled"}>
+        <span class="ico-lav">${I.cardsClock}</span>
+        <span class="ftm-row-text">${due.length ? `${due.length} of ${total} cards ready to review` : total ? "All caught up. Cards come back when it’s time." : "Your cards will show up here."}</span>
+        ${due.length ? `<span class="link">Review ${I.chev}</span>` : ""}
+      </button>
+    </article>
+
+    <nav class="acard dock" aria-label="Quick actions">
+      ${dockBtn("review", I.stack, "Review", due.length, "blue")}
+      ${dockBtn("talk", I.talk, "Talk", 0, "lav")}
+      ${dockBtn("go-focus", I.timer, "Focus", 0, "lav-o")}
+      ${dockBtn("go-coach", I.sparkles, "Coach", 0, "lav")}
+      ${dockBtn("notes", I.notes, "Notes", 0, "orange")}
+    </nav>
+
+    ${!D.sampleLoaded() && isEmpty ? `
+    <article class="acard row-card">
+      <span class="sw-ico">${I.tray}</span>
+      <div><b>Try it with a sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
+      <button class="pill" type="button" data-act="sample-week">Load</button>
+    </article>` : ""}
+
+    <article class="acard lang">
+      <span class="lang-ico">${I.langA}</span>
+      <div class="lang-text"><b>Learn Spanish</b>
+        <small>Level ${lang.level} · ${lang.learning ? `${lang.learning} learning` : lang.started ? `${lang.known} known` : "Start with three words"}</small>
+        <span class="lang-bar"><i style="width:${Math.round((lang.known / lang.total) * 100)}%"></i></span></div>
+      <button class="play-btn coral" type="button" data-act="language" aria-label="Practise Spanish">${I.play}</button>
+    </article>
+
+    <button class="acard row-link" type="button" data-act="story">
+      <span class="rl-ico lav">${I.playCircle}</span>
+      <span class="rl-text"><b>Your week</b><small>What you learned this week, as a story</small></span>${I.chev}
+    </button>
+
+    <button class="acard row-link slim" type="button" data-act="tour">
+      <span class="rl-ico plain">${I.map}</span><span class="rl-text"><b>See everything SESSION can do</b></span>${I.chev}
+    </button>
+
     ${askHow.map((t) => `
-    <article class="panel glass">
-      <p class="caps">How did it go?</p>
-      <b class="ask-title">${esc(t.title)} · ${D.relativeDay(t.date)}</b>
+    <article class="acard checkin">
+      <p class="caps-lav">Quick check-in</p>
+      <b class="ci-title">How did the ${esc(t.title)} go?</b>
+      <small class="muted">Reflect, skip, or move it if the date changed.</small>
       <div class="how-row">
         <button type="button" data-test-result="${t.id}|good">😊 Went well</button>
         <button type="button" data-test-result="${t.id}|okay">😐 Okay</button>
@@ -156,57 +304,77 @@ function renderHome() {
       </div>
     </article>`).join("")}
 
-    ${due.length ? `
-    <article class="card-row glass">
-      <span class="big-ico green-ico" aria-hidden="true">↻</span>
-      <div><b>${plural(due.length, "card")} to review</b><small>Just before you’d forget them. About ${Math.max(1, Math.round(due.length * 0.3))} min.</small></div>
-      <button class="btn primary small" type="button" data-act="review">Review</button>
+    ${hasTasks ? `
+    <article class="acard plan">
+      <div class="card-head"><h2>${I.checklist}<span>Today's Plan</span></h2>
+        <button class="round-btn lav" type="button" data-act="add-item" aria-label="Add study task">${I.plus}</button></div>
+      ${todayTasks.length ? `<p class="muted">Choose one concrete next step.</p><ul class="plan-list">${todayTasks.map(planTaskRow).join("")}</ul>` : ""}
+      <div class="two-btns">
+        <button class="soft-btn" type="button" data-act="plan-multi">${I.calPlus}<span>Build a multi-day plan</span></button>
+        <button class="soft-btn" type="button" data-tab-go="schedule"><span>All tasks</span>${I.arrow}</button>
+      </div>
+      ${overdue.length ? `<button class="warn-row" type="button" data-act="replan">${I.alert}
+        <span><b>Nothing gets lost</b><small>You have ${plural(overdue.length, "unfinished task")} to replan.</small></span>${I.chev}</button>` : ""}
+      ${todayTasks.length ? "" : `<p class="muted">Add a task such as “Review chapter 2” or “Solve five practice problems”. Your plan is saved on this device.</p>
+        <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan my first task</span></button>`}
     </article>` : ""}
 
-    ${nextTest ? `
-    <article class="card-row glass">
-      <span class="big-ico" aria-hidden="true">📝</span>
-      <div><b>${esc(nextTest.title)} ${D.relativeDay(nextTest.date)}</b><small>${D.niceDate(nextTest.date)}. A two-minute warm-up keeps it from piling up.</small></div>
-      ${D.notesFor(nextTest.subject) ? `<button class="btn glass small" type="button" data-warmup="${esc(nextTest.subject)}" data-when="${esc(cap(nextTest.title))} ${D.relativeDay(nextTest.date)}" data-date="${nextTest.date}">Warm up</button>`
-        : `<button class="btn glass small" type="button" data-act="warmup" data-subject="${esc(nextTest.subject || nextTest.title)}">Warm up</button>`}
+    ${hasTimetable ? `
+    <article class="acard classes-glance">
+      <button class="card-chev" type="button" data-tab-go="schedule" aria-label="Opens your full weekly timetable">${I.chev}</button>
+      <p class="caps-lav">Today · ${weekdayCaps}</p>
+      <h2 class="glance-title">Your classes at a glance</h2>
+      <p class="muted">${todaysLeft.length ? `${plural(todaysLeft.length, "class", "classes")} still to go today.` : "Nothing else is scheduled for today."}</p>
+      ${todays.length === 0 ? `<div class="glance-row"><span class="g-ico sun">${I.sun}</span><span><b>No classes today</b><small>Your schedule is clear. Use the time for your next priority.</small></span></div>`
+        : todaysLeft.length === 0 ? `<div class="glance-row"><span class="g-ico done">${I.check}</span><span><b>Classes complete for today</b><small>Nice. The rest of the day is yours.</small></span></div>`
+        : todaysLeft.slice(0, 3).map((c) => classRow(c, c.start <= now ? "NOW" : "TODAY", c.start <= now)).join("")}
+      ${todaysLeft.length === 0 && nextDayFirst ? classRow(nextDayFirst, D.weekdayLong(nextDayFirst.date).toUpperCase(), false, "First class of the day") : ""}
+      ${warmTarget ? `<button class="warm-row" type="button" data-warmup="${esc(warmTarget.subject)}" data-when="${esc(warmTarget.when)}" data-date="${warmTarget.date}">
+        <span class="w-ico">${I.bolt}</span><span><b>Warm up for ${esc(warmTarget.subject)} · 2 min</b><small>${esc(warmTarget.when)} · from your notes</small></span>${I.chev}</button>` : ""}
     </article>` : ""}
 
-    <section class="block">
-      <div class="block-head"><h3>Today</h3><button class="link-btn" type="button" data-tab-go="schedule">Schedule ›</button></div>
-      ${open.length ? `<ul class="items">${open.map(taskRow).join("")}</ul>`
-        : `<p class="empty">Nothing planned for today. <button class="link-btn" type="button" data-act="add-item">Add a task</button></p>`}
-    </section>
+    ${radar.length ? `
+    <article class="acard radar">
+      <div class="card-head"><h2><span>Deadline Radar</span></h2><span class="next-up">NEXT UP</span></div>
+      <ul class="radar-list">${radar.map((r) => `
+        <li><span class="r-ico ${r.kind}">${r.kind === "test" ? I.cap : I.checklist}</span>
+          <span class="r-text"><b>${esc(r.title)}</b><small>${r.kind === "test" ? (/quiz/i.test(r.title) ? "Quiz" : "Exam") : esc(r.subject || "Task")}</small></span>
+          <span class="r-count">${countdown(r.date, r.time)}</span></li>`).join("")}
+      </ul>
+      <button class="soft-btn wide" type="button" data-tab-go="schedule">${I.calendar}<span>Open calendar</span></button>
+    </article>` : ""}
 
-    <article class="goal-card glass">
-      ${ring(mins, goal)}
-      <div><b>${mins} of ${goal} min today</b><small>${mins >= goal ? "Daily goal done. Anything more is a bonus." : "Two minutes at a time counts."}</small></div>
-      <button class="btn glass small" type="button" data-tab-go="focus">Focus</button>
+    ${!hasTasks || !hasTimetable ? `
+    <button class="acard row-link" type="button" data-tab-go="schedule">
+      <span class="rl-ico lav">${I.calPlus}</span>
+      <span class="rl-text"><b>Plan your week</b><small>Tasks, your timetable, tests</small></span>${I.chev}
+    </button>` : ""}
+
+    <article class="acard subjects">
+      <div class="card-head"><div><h2><span>Subjects</span></h2><p class="muted small">Use + to add · tap a subject to see everything in it</p></div>
+        <button class="pill purple" type="button" data-act="add-subject">${I.plus}<span>Add</span></button></div>
+      <ul class="subj-list">${D.allSubjects().map((s) => {
+        const n = D.subjectCounts(s.name);
+        const any = n.tasks || n.reviews || n.materials;
+        return `<li style="--c:${s.color}">
+          <button class="subj-main" type="button" data-subject="${esc(s.name)}">
+            <span class="subj-ico">${subjectIcon(s.name)}</span>
+            <span class="subj-text"><b>${esc(s.name)}${n.reviews ? `<em>${n.reviews}</em>` : ""}</b>
+              <small>${any ? `${n.tasks} tasks · ${n.reviews} reviews · ${n.materials} notes` : "Ready for your first material"}</small></span>
+            ${I.chev}</button>
+          <button class="subj-add" type="button" data-add-material="${esc(s.name)}" aria-label="Add notes for ${esc(s.name)}">${I.docPlus}</button>
+        </li>`;
+      }).join("")}</ul>
     </article>
 
-    ${lib.length ? `
-    <section class="block">
-      <div class="block-head"><h3>Your notes</h3><button class="link-btn" type="button" data-act="add-notes">+ Add</button></div>
-      <ul class="items">${lib.map((n) => `
-        <li class="item">
-          <span class="note-ico" aria-hidden="true">${n.subject ? D.subjectInfo(n.subject).emoji : "📄"}</span>
-          <div class="item-text"><b>${esc(n.title)}</b><small>${n.subject ? esc(n.subject) + " · " : ""}${plural(linesOf(n.text).length, "line")} · added ${D.relativeDay(n.created)}</small></div>
-          <button class="chip" type="button" data-note-two="${n.id}">2 min</button>
-          <button class="chip" type="button" data-note-coach="${n.id}">Coach</button>
-        </li>`).join("")}
-      </ul>
-    </section>` : ""}
+    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>`;
+}
 
-    ${isEmpty || !D.sampleLoaded() ? `
-    <article class="sample-card">
-      <div><b>${isEmpty ? "Try it with a sample week" : "Want to see more?"}</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
-      <button class="btn glass small" type="button" data-act="sample-week">Load</button>
-    </article>` : ""}
-
-    <p class="footer-links">
-      <a href="#" data-feedback>Send feedback</a><span>·</span>
-      <button type="button" data-act="intro">Replay the introduction</button><span>·</span>
-      <a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a>
-    </p>`;
+function classRow(c, pill, live, note) {
+  return `<div class="class-row ${live ? "live" : ""}" style="--c:${D.subjectInfo(c.subject).color}">
+    <span class="cr-ico">${subjectIcon(c.subject)}</span>
+    <span class="cr-text"><span class="cr-top"><em class="day-pill">${pill}</em>${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}</span>
+      <b>${esc(c.subject)}</b><small>${note ? `${note} · ` : ""}${c.room ? esc(room(c.room)) : ""}</small></span></div>`;
 }
 
 // ======================================================================
@@ -851,87 +1019,304 @@ function weekStats() {
   };
 }
 
+// ---------- settings that change how the page behaves ----------
+const prefs = {
+  get: (k, d) => D.store.get(`session.pref.${k}`, d),
+  set: (k, v) => D.store.set(`session.pref.${k}`, v),
+};
+export function applyPrefs() {
+  document.body.classList.toggle("calm", !!prefs.get("calm", false));
+  document.body.dataset.feel = prefs.get("feel", false) ? "on" : "off";
+}
+
+function sundayWeek() {
+  const now = new Date();
+  return Array.from({ length: 7 }, (_, i) => D.dayString(i - now.getDay()));
+}
+
+function trendSvg(days, hours) {
+  const W = 340, H = 190, L = 4, R = 300, T = 10, B = 160;
+  const top = Math.max(0.04, ...hours) * 1.15;
+  const step = top / 4;
+  const x = (i) => L + 18 + (i * (R - L - 36)) / 6;
+  const y = (h) => B - (h / top) * (B - T);
+  const pts = hours.map((h, i) => `${x(i).toFixed(1)},${y(h).toFixed(1)}`);
+  const ticks = [0, 1, 2, 3, 4].map((k) => {
+    const v = step * k;
+    return `<line class="grid" x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}"/><text class="yl" x="${R + 8}" y="${y(v) + 4}">${v >= 1 ? v.toFixed(1) : v === 0 ? "0" : v.toFixed(2)}</text>`;
+  }).join("");
+  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Focused hours: ${days.map((d, i) => `${D.weekdayShort(d)} ${hours[i].toFixed(1)}`).join(", ")}">
+    ${ticks}
+    ${days.map((d, i) => `<line class="vgrid" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${B + 18}"/><text class="xl" x="${x(i)}" y="${H - 4}" text-anchor="middle">${D.weekdayShort(d)}</text>`).join("")}
+    <path class="area" d="M${x(0)},${B} L${pts.join(" L")} L${x(6)},${B} Z"/>
+    <polyline class="line" points="${pts.join(" ")}"/>
+  </svg>`;
+}
+
+const journalTime = (e) => {
+  const when = e.at ? new Date(e.at) : D.toDate(e.day);
+  const date = when.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return e.at ? `${date} at ${when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : date;
+};
+
 function renderProgress() {
   const el = $("#view-progress");
   const goal = D.settings.goal();
-  const mins = D.minutesOn(D.today());
-  const w = weekStats();
-  const max = Math.max(goal, ...w.perDay, 1);
-  const allRevs = D.reviews.all();
-  const accAll = allRevs.reduce((s, r) => s + r.total, 0) ? Math.round((allRevs.reduce((s, r) => s + r.right, 0) / allRevs.reduce((s, r) => s + r.total, 0)) * 100) : null;
-  const journal = D.log.all().filter((e) => e.explain || e.nextStep).slice(-8).reverse();
-  const winList = D.wins.all().slice().reverse();
+  const minsToday = D.minutesOn(D.today());
+  const logs = D.log.all();
+  const todayTasks = D.tasks.all().filter((t) => t.due === D.today());
+  const days = sundayWeek();
+  const perDay = days.map((d) => logs.filter((e) => e.day === d).reduce((s, e) => s + (e.seconds || 0), 0) / 60);
+  const weekLogs = logs.filter((e) => days.includes(e.day));
+  const weekMin = Math.round(perDay.reduce((a, b) => a + b, 0));
+  const calmer = weekLogs.filter((e) => (e.mood || 0) >= 4).length;
+  const maxDay = Math.max(...perDay, 1);
+  const recent = logs.slice().reverse().slice(0, 3);
+  const fmt = (m) => (m % 60 === 0 ? `${m / 60}h` : m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
 
   el.innerHTML = `
-    <header class="tab-head"><p class="caps">Progress</p><h1 class="tab-title" tabindex="-1">Proof that you are moving</h1></header>
+    <header class="tab-head">
+      <p class="caps-lav big">Progress</p>
+      <h1 class="big-title" tabindex="-1">See what is actually helping</h1>
+      <p class="muted lead">A focused summary of your work, reflections, and study rhythm.</p>
+    </header>
 
-    <article class="goal-card glass big">
-      ${ring(mins, goal, 84)}
-      <div><b>${mins} of ${goal} min</b><small>Daily goal · ${mins >= goal ? "done today 🎉" : "two minutes at a time"}</small>
-        <div class="stepper" role="group" aria-label="Daily goal">
-          <button type="button" data-goal="-5" aria-label="Lower the daily goal">−</button><span>${goal} min</span><button type="button" data-goal="5" aria-label="Raise the daily goal">+</button>
-        </div></div>
+    <article class="acard metrics3">
+      <div><b class="lav2">${minsToday}m</b><span>Focused</span></div><i></i>
+      <div><b class="lav2">${logs.length}</b><span>Sessions</span></div><i></i>
+      <div><b class="c-green">${todayTasks.filter((t) => t.done).length}/${todayTasks.length}</b><span>Tasks today</span></div>
     </article>
 
-    <section class="panel glass">
-      <p class="caps">Your weekly trend</p>
-      <div class="bars" role="img" aria-label="Focus minutes this week: ${w.days.map((d, i) => `${D.weekdayShort(d)} ${w.perDay[i]}`).join(", ")}">
-        ${w.days.map((d, i) => `<div class="bar ${d === D.today() ? "today" : ""}"><span class="v">${w.perDay[i] || ""}</span>
-          <i style="height:${Math.max(3, (w.perDay[i] / max) * 100)}%"></i><span class="d">${D.weekdayShort(d).slice(0, 2)}</span></div>`).join("")}
+    <article class="acard">
+      <h2 class="ch">${I.target}<span>Daily Goal</span></h2>
+      <p class="muted">Choose a realistic amount of focused study time for today.</p>
+      <div class="goal-row"><b>${goal} minutes (${fmt(goal)})</b>
+        <div class="stepper2" role="group" aria-label="Daily goal">
+          <button type="button" data-goal="-15" aria-label="Lower the daily goal">−</button><i></i><button type="button" data-goal="15" aria-label="Raise the daily goal">+</button>
+        </div></div>
+      <div class="goal-bar" aria-hidden="true"><i style="width:${Math.min(100, (minsToday / goal) * 100)}%"></i></div>
+      <small class="muted">${minsToday} of ${goal} minutes today${minsToday >= goal ? " · goal reached 🎉" : ""}</small>
+    </article>
+
+    <article class="acard journal-card">
+      <div class="card-head"><div><h2 class="ch">${I.book}<span>Study Journal</span></h2>
+        <p class="muted">A real record of what you studied, learned, and chose next.</p></div><span class="books">${I.books}</span></div>
+      <div class="metrics3 inner">
+        <div><b class="mist">${weekMin}m</b><span>This week</span></div><i></i>
+        <div><b class="lav2">${weekLogs.length}</b><span>Sessions</span></div><i></i>
+        <div><b class="c-green">${calmer}</b><span>Felt calmer</span></div>
       </div>
-      <p class="hint left">${w.minutes} min this week across ${plural(w.sessions, "session")}.</p>
-    </section>
+      ${recent.length ? `<ul class="journal2">${recent.map((e) => `
+        <li><span class="check-g">${I.check}</span>
+          <span class="j-text"><b>${esc(e.nextStep || e.task || "Focus session")}</b><small>${Math.max(1, Math.round((e.seconds || 0) / 60))} min · ${journalTime(e)}</small></span>
+          <span class="brain">${I.brain}</span></li>`).join("")}</ul>`
+        : `<button class="btn purple" type="button" data-act="go-focus">${I.play}<span>Complete a focus session</span></button>`}
+      <button class="soft-btn wide" type="button" data-act="journal">${I.book}<span>Open full journal</span></button>
+    </article>
 
-    <div class="stats4">
-      <div><b>${D.streak()}</b><span>day streak</span></div>
-      <div><b>${D.log.all().length}</b><span>sessions</span></div>
-      <div><b>${D.cards.all().length}</b><span>memory cards</span></div>
-      <div><b>${accAll === null ? "–" : accAll + "%"}</b><span>remembered</span></div>
-    </div>
+    <article class="acard">
+      <h2 class="ch">${I.calendar}<span>Weekly Review</span></h2>
+      <p class="muted">See where your focused time actually went and choose one adjustment for tomorrow.</p>
+      <ul class="wr">${days.map((d, i) => `<li class="${d === D.today() ? "today" : ""}"><span>${D.weekdayShort(d)}</span>
+        <i><b style="width:${perDay[i] ? Math.max(4, (perDay[i] / maxDay) * 100) : 0}%"></b></i><em>${(perDay[i] / 60).toFixed(1)}h</em></li>`).join("")}</ul>
+    </article>
 
-    <button class="btn primary" type="button" data-act="story">▶ My week in Session</button>
+    <article class="acard">
+      <h2 class="ch"><span>Your Weekly Trend</span></h2>
+      ${trendSvg(days, perDay.map((m) => m / 60))}
+    </article>
 
-    <section class="panel glass">
-      <p class="caps">Your victory vault</p>
-      <form class="win-form" id="win-form" autocomplete="off">
-        <input class="text-in" id="win-input" maxlength="100" placeholder="Something you’re proud of, big or small" enterkeyhint="done">
-        <button class="btn primary small" type="submit">Save this win</button>
-      </form>
-      ${winList.length ? `<ul class="items">${winList.map((v) => `<li class="item"><span class="note-ico" aria-hidden="true">🏆</span>
-        <div class="item-text"><b>${esc(v.text)}</b><small>${D.relativeDay(v.day)}</small></div>
-        <button class="more" type="button" data-del-win="${v.id}" aria-label="Delete this win">✕</button></li>`).join("")}</ul>`
-        : `<p class="hint left">Keep the evidence. On a hard day, this list is proof you can do it.</p>`}
-    </section>
+    <article class="acard">
+      <h2 class="ch"><span>Settings</span></h2>
+      <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bell}</span><b>Reminders</b>${I.chev}</button>
+      <button class="set-row" type="button" data-act="privacy"><span class="tile green">${I.hand}</span><b>Privacy & data</b>${I.chev}</button>
+    </article>
 
-    <section class="panel glass">
-      <p class="caps">Study journal</p>
-      ${journal.length ? `<ul class="journal">${journal.map((j) => `<li><small>${D.niceDate(j.day)} · ${esc(j.task || "Focus")}${j.mood ? " · " + MOODS[j.mood - 1] : ""}</small>
-        ${j.explain ? `<p><b>What became clearer:</b> ${esc(j.explain).replace(/\n/g, " · ")}</p>` : ""}
-        ${j.nextStep ? `<p><b>Next:</b> ${esc(j.nextStep)}</p>` : ""}</li>`).join("")}</ul>`
-        : `<p class="hint left">After a focus session, write one line about what became clearer. It shows up here.</p>`}
-    </section>
+    <article class="acard">
+      <h2 class="ch">${I.access}<span>Accessibility</span></h2>
+      <label class="tog"><span>Reduce motion</span><input type="checkbox" role="switch" data-pref="calm" ${prefs.get("calm", false) ? "checked" : ""}><i></i></label>
+      <label class="tog"><span>Haptic feedback</span><input type="checkbox" role="switch" data-pref="haptics" ${prefs.get("haptics", true) ? "checked" : ""}><i></i></label>
+      <label class="tog"><span>Feel the page</span><input type="checkbox" role="switch" data-pref="feel" ${prefs.get("feel", false) ? "checked" : ""}><i></i></label>
+      <p class="muted small">Touch a page of notes to hear the line under your finger. Key ideas pulse. Works with VoiceOver.</p>
+      <hr>
+      <button class="link-row" type="button" data-act="intro">${I.question}<span>Show the getting started guide again</span></button>
+    </article>
 
-    <section class="panel glass">
-      <p class="caps">Your data</p>
-      <p class="hint left">Everything you make is saved on this device automatically, and stays when you close the app.
-        ${standalone ? "" : "Tip: add Session to your Home Screen and use it from there. Safari keeps a separate copy."}
-        A backup lets you move it to another device, or keep it extra safe.</p>
-      <div class="row">
-        <button class="btn glass small" type="button" data-act="backup">⬆︎ Back up</button>
-        <button class="btn glass small" type="button" data-act="restore">⬇︎ Restore</button>
-      </div>
-      <p class="tiny">${D.store.get("session.lastBackup", null) ? `Last backup: ${new Date(D.store.get("session.lastBackup")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No backup yet."}</p>
-    </section>
-
-    <section class="block settings">
-      <button class="btn link" type="button" data-act="intro">Replay the introduction</button>
-      ${D.sampleLoaded() ? `<button class="btn link" type="button" data-act="sample-clear">Remove the sample week</button>` : `<button class="btn link" type="button" data-act="sample-week">Load a sample week</button>`}
-      <button class="btn link" type="button" data-act="cards-sheet">Manage my cards</button>
-      <a class="btn link" href="#" data-feedback>Send feedback</a>
-      <button class="btn link danger-text" type="button" data-act="reset-all">Delete all my data</button>
-      <p class="tiny center">Everything stays in this browser on this device. Nothing is uploaded.</p>
-    </section>`;
+    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>`;
 }
+
+// ---------- one sheet for lists: notes, search, subjects, journal, settings ----------
+function openList(title, body, onReady) {
+  $("#ls-title").textContent = title;
+  $("#ls-body").innerHTML = body;
+  $("#list-sheet").hidden = false;
+  $("#ls-body").scrollTop = 0;
+  onReady?.();
+}
+const closeList = () => ($("#list-sheet").hidden = true);
+
+function noteRows(notes) {
+  return notes.length ? `<ul class="items">${notes.map((n) => `
+    <li class="item note-row" style="--c:${D.subjectInfo(n.subject).color}">
+      <span class="subj-ico small">${subjectIcon(n.subject)}</span>
+      <div class="item-text"><b>${esc(n.title)}</b><small>${n.subject ? esc(n.subject) + " · " : ""}${plural(linesOf(n.text).length, "line")} · ${D.relativeDay(n.created)}</small></div>
+      <button class="chip" type="button" data-note-two="${n.id}">2 min</button>
+      <button class="chip" type="button" data-note-coach="${n.id}">Coach</button>
+      <button class="more" type="button" data-del-note="${n.id}" aria-label="Delete ${esc(n.title)}">${I.trash}</button>
+    </li>`).join("")}</ul>` : `<p class="muted">No notes yet. Add a page, or scan one with your camera.</p>`;
+}
+
+function openNotesList() {
+  const notes = D.library.all().slice().reverse();
+  openList("Notes", `<button class="btn purple" type="button" data-act="add-notes">${I.plusCircle}<span>New note</span></button>${noteRows(notes)}`);
+}
+
+function openSubject(name) {
+  const n = D.subjectCounts(name);
+  const notes = D.library.all().filter((x) => (x.subject || "").toLowerCase() === name.toLowerCase()).reverse();
+  const tasks = D.tasks.all().filter((t) => (t.subject || "").toLowerCase() === name.toLowerCase() && !t.done);
+  const due = D.cards.all().filter((c) => (c.subject || "").toLowerCase() === name.toLowerCase() && c.due <= D.today());
+  openList(name, `
+    <div class="metrics3 inner"><div><b class="lav2">${n.materials}</b><span>Notes</span></div><i></i><div><b class="lav2">${n.reviews}</b><span>Cards</span></div><i></i><div><b class="c-green">${n.tasks}</b><span>Open tasks</span></div></div>
+    ${due.length ? `<button class="btn purple" type="button" data-review-subject="${esc(name)}">${I.stack}<span>Review ${plural(due.length, "card")} now</span></button>` : ""}
+    <h3 class="ls-h">Notes</h3>${noteRows(notes)}
+    <button class="soft-btn wide" type="button" data-add-material="${esc(name)}">${I.docPlus}<span>Add notes for ${esc(name)}</span></button>
+    ${tasks.length ? `<h3 class="ls-h">Tasks</h3><ul class="items">${tasks.map(taskRow).join("")}</ul>` : ""}`);
+}
+
+function openSearch() {
+  openList("Find anything you studied", `
+    <label class="search-field">${I.search}<input id="search-input" type="search" placeholder="A topic, subject, task or note" autocomplete="off" enterkeyhint="search"></label>
+    <div id="search-results"><p class="muted">Try searching for “Napoleon”, “triangle” or “Physics”.</p></div>`,
+    () => { if (matchMedia("(pointer: fine)").matches) $("#search-input").focus(); });
+}
+
+function runSearch(q) {
+  const query = q.trim().toLowerCase();
+  const box = $("#search-results");
+  if (query.length < 2) { box.innerHTML = `<p class="muted">Try searching for “Napoleon”, “triangle” or “Physics”.</p>`; return; }
+  const has = (t) => String(t || "").toLowerCase().includes(query);
+  const notes = D.library.all().filter((n) => has(n.title) || has(n.text) || has(n.subject));
+  const cards = D.cards.all().filter((c) => has(c.question) || has(c.answer) || has(c.topic));
+  const tasks = D.tasks.all().filter((t) => has(t.title) || has(t.subject));
+  const tests = D.tests.all().filter((t) => has(t.title) || has(t.subject));
+  const line = (n) => {
+    const hit = linesOf(n.text).find((l) => l.toLowerCase().includes(query));
+    return hit ? `<small class="hit">“${esc(hit.length > 90 ? hit.slice(0, 90) + "…" : hit)}”</small>` : "";
+  };
+  if (!notes.length && !cards.length && !tasks.length && !tests.length) {
+    box.innerHTML = `<p class="muted">No result for “${esc(q.trim())}”. Try a shorter topic, subject name, or task.</p>`;
+    return;
+  }
+  box.innerHTML = `
+    ${notes.length ? `<h3 class="ls-h">Notes</h3><ul class="items">${notes.map((n) => `<li class="item"><span class="subj-ico small" style="--c:${D.subjectInfo(n.subject).color}">${subjectIcon(n.subject)}</span>
+      <div class="item-text"><b>${esc(n.title)}</b>${line(n)}</div><button class="chip" type="button" data-note-coach="${n.id}">Open</button></li>`).join("")}</ul>` : ""}
+    ${cards.length ? `<h3 class="ls-h">Cards</h3><ul class="items">${cards.slice(0, 8).map((c) => `<li class="item"><span class="note-ico">🗂</span>
+      <div class="item-text"><b>${esc(c.question).replace("_____", `<u>${esc(c.answer)}</u>`)}</b><small>${esc(c.topic || "")} · back ${D.relativeDay(c.due)}</small></div></li>`).join("")}</ul>` : ""}
+    ${tests.length ? `<h3 class="ls-h">Tests</h3><ul class="items">${tests.map(testRow).join("")}</ul>` : ""}
+    ${tasks.length ? `<h3 class="ls-h">Tasks</h3><ul class="items">${tasks.map(taskRow).join("")}</ul>` : ""}`;
+}
+
+function openTour() {
+  const rows = [
+    ["⚡", "The First Two Minutes", "A page of notes becomes one two-minute step.", true],
+    ["🗂", "Spaced review", "Cards come back just before you’d forget them.", true],
+    ["✨", "Study Coach", "Summarize, explain, quiz and plan from your notes. In the app it uses Apple Intelligence; here it uses on-device language analysis.", true],
+    ["⏱", "Focus", "One task, a timer, parked thoughts and a short reflection.", true],
+    ["📅", "Schedule & timetable", "Tasks, tests and your classes, with a warm-up before class.", true],
+    ["💬", "Learn Spanish", "A few words a day, in small levels.", true],
+    ["📖", "Your week", "What you learned this week, as a story.", true],
+    ["🖐", "Feel the page", "Touch a page to hear each line. Turn it on in Progress → Accessibility.", true],
+    ["🎙", "Talk it through", "A study buddy that asks about each idea. In the iPhone app.", false],
+    ["🔒", "Live Activity", "Your focus timer on the Lock Screen. In the iPhone app.", false],
+    ["📸", "Timetable from a photo", "Snap your timetable and it’s read on the device. In the iPhone app.", false],
+  ];
+  openList("Everything in SESSION", `<p class="muted">Here’s everything SESSION does. The web version has most of it; a few things need the iPhone app.</p>
+    <ul class="tour">${rows.map(([e, t, d, web]) => `<li><span class="t-ico">${e}</span><span><b>${t}</b><small>${d}</small></span>${web ? `<em class="on">On the web</em>` : `<em>iPhone app</em>`}</li>`).join("")}</ul>`);
+}
+
+function openJournal() {
+  const logs = D.log.all().slice().reverse();
+  const winList = D.wins.all().slice().reverse();
+  openList("Study Journal", `
+    <p class="caps-lav">Your victory vault</p>
+    <form class="win-form" id="win-form" autocomplete="off">
+      <input class="text-in" id="win-input" maxlength="100" placeholder="Something you’re proud of, big or small" enterkeyhint="done">
+      <button class="btn primary small" type="submit">Save this win</button>
+    </form>
+    ${winList.length ? `<ul class="items">${winList.map((v) => `<li class="item"><span class="note-ico">🏆</span><div class="item-text"><b>${esc(v.text)}</b><small>${D.relativeDay(v.day)}</small></div>
+      <button class="more" type="button" data-del-win="${v.id}" aria-label="Delete this win">${I.trash}</button></li>`).join("")}</ul>` : `<p class="muted small">Keep the evidence. On a hard day, this list is proof you can do it.</p>`}
+    <p class="caps-lav">Your learning trail</p>
+    ${logs.length ? `<ul class="journal">${logs.map((j) => `<li><small>${journalTime(j)} · ${esc(j.task || "Focus")} · ${Math.max(1, Math.round((j.seconds || 0) / 60))} min${j.mood ? " · " + MOODS[j.mood - 1] : ""}</small>
+      ${j.explain ? `<p><b>What became clearer:</b> ${esc(j.explain).replace(/\n/g, " · ")}</p>` : ""}${j.nextStep ? `<p><b>Next:</b> ${esc(j.nextStep)}</p>` : ""}</li>`).join("")}</ul>` : `<p class="muted">After a focus session, write one line about what became clearer. It shows up here.</p>`}`);
+}
+
+function openPrivacy() {
+  openList("Privacy & data", `
+    <div class="privacy-hero"><span class="tile green big">${I.hand}</span><p><b>Everything stays on this device.</b> Your notes, cards and plans are saved in this browser, automatically, and nothing is uploaded.</p></div>
+    <p class="muted">${standalone ? "You’re using Session from your Home Screen, so it keeps everything you save." : "Tip: add Session to your Home Screen and use it from there. Safari keeps a separate copy."} A backup lets you move it to another device, or keep it extra safe.</p>
+    <div class="two-btns"><button class="soft-btn" type="button" data-act="backup">⬆︎<span>Back up</span></button><button class="soft-btn" type="button" data-act="restore">⬇︎<span>Restore</span></button></div>
+    <p class="muted small">${D.store.get("session.lastBackup", null) ? `Last backup: ${new Date(D.store.get("session.lastBackup")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No backup yet."}</p>
+    <hr>
+    ${D.sampleLoaded() ? `<button class="link-row" type="button" data-act="sample-clear"><span>Remove the sample week</span></button>` : `<button class="link-row" type="button" data-act="sample-week"><span>Load the sample week</span></button>`}
+    <button class="link-row" type="button" data-act="cards-sheet"><span>Manage my cards</span></button>
+    <a class="link-row" href="#" data-feedback><span>Send feedback</span></a>
+    <button class="link-row danger-text" type="button" data-act="reset-all"><span>Delete all my data</span></button>`);
+}
+
+function openReminders() {
+  openList("Reminders", `
+    <div class="privacy-hero"><span class="tile orange big">${I.bell}</span><p><b>Reminders need the iPhone app.</b> A web page can’t ring at the right time without a server, and Session doesn’t use one, so nothing leaves your device.</p></div>
+    <p class="muted">Instead, Home always shows what’s due: cards to review, your next class and the next test. Two minutes a day is enough.</p>`);
+}
+
+function openAddSubject() {
+  openList("Add a subject", `
+    <form class="win-form" id="subject-form" autocomplete="off">
+      <input class="text-in" id="subject-input" maxlength="30" placeholder="Music, Art, German…" enterkeyhint="done">
+      <button class="btn primary small" type="submit">Add</button>
+    </form>
+    <p class="muted small">It shows up in Subjects, and you can pick it for notes, tasks and classes.</p>`,
+    () => { if (matchMedia("(pointer: fine)").matches) $("#subject-input").focus(); });
+}
+
+$("#list-sheet").addEventListener("click", (e) => {
+  if (e.target === $("#list-sheet") || e.target.closest("#ls-close")) { closeList(); return; }
+  const t = e.target.closest("button, a");
+  if (!t) return;
+  const d = t.dataset;
+  // anything that leaves the sheet closes it first
+  if (d.noteTwo || d.noteCoach || d.reviewSubject || d.act === "add-notes" || d.addMaterial || d.act === "cards-sheet" || d.act === "sample-week" || d.act === "sample-clear") closeList();
+  if (d.delNote) {
+    if (!confirm("Delete this note? Its cards stay.")) return;
+    D.library.remove(d.delNote);
+    t.closest("li").remove();
+    render();
+    return;
+  }
+  if (d.reviewSubject) {
+    startReview(D.cards.all().filter((c) => (c.subject || "").toLowerCase() === d.reviewSubject.toLowerCase() && c.due <= D.today()));
+    return;
+  }
+  handleTap(t, e);
+});
+$("#list-sheet").addEventListener("input", (e) => { if (e.target.id === "search-input") runSearch(e.target.value); });
+$("#list-sheet").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (e.target.id === "subject-form") {
+    const added = D.addSubject($("#subject-input").value);
+    closeList();
+    toast(added ? `${added.name} added to Subjects.` : "That subject is already there.");
+    render();
+  }
+  if (e.target.id === "win-form") {
+    const text = $("#win-input").value.trim();
+    if (!text) return;
+    D.wins.add({ id: D.uid(), text, day: D.today() });
+    toast("Saved to your victory vault 🏆");
+    openJournal();
+  }
+});
 
 // "My week in Session": a short story you tap through
 function openStory() {
@@ -968,8 +1353,13 @@ function openStory() {
 // ======================================================================
 $("#tabs").addEventListener("click", (e) => {
   const t = e.target.closest("button, a");
-  if (!t) return;
+  if (t) handleTap(t, e);
+});
+
+function handleTap(t) {
   const d = t.dataset;
+  if (d.subject) { openSubject(d.subject); return; }
+  if (d.addMaterial) { openPaste(d.addMaterial); return; }
 
   if (d.tabGo) { select(d.tabGo); return; }
   if (d.toggleTask) {
@@ -1098,8 +1488,39 @@ $("#tabs").addEventListener("click", (e) => {
       toast("Plan added to your schedule.");
       break;
     }
+    case "search": openSearch(); break;
+    case "notes": openNotesList(); break;
+    case "talk": select("coach"); toast("On the web, Talk opens the Study Coach. Pick notes and tap Quiz me."); break;
+    case "go-focus": select("focus"); break;
+    case "go-coach": select("coach"); break;
+    case "language": {
+      const words = D.languageSession();
+      if (words.length) startReview(words);
+      else toast("No Spanish words are due. Come back tomorrow!");
+      break;
+    }
+    case "tour": openTour(); break;
+    case "plan-multi": {
+      const note = D.library.all().slice(-1)[0];
+      if (!note) { openPaste(); break; }
+      coach.material = note.id;
+      select("coach");
+      runTool("plan");
+      break;
+    }
+    case "replan": {
+      const late = D.tasks.all().filter((x) => !x.done && x.due < D.today());
+      late.forEach((x) => D.tasks.update(x.id, { due: D.today() }));
+      toast(`${plural(late.length, "task")} moved to today. Nothing gets lost.`);
+      render();
+      break;
+    }
+    case "add-subject": openAddSubject(); break;
+    case "journal": openJournal(); break;
+    case "privacy": openPrivacy(); break;
+    case "reminders": openReminders(); break;
   }
-});
+}
 
 $("#tabs").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1127,6 +1548,14 @@ $("#tabs").addEventListener("submit", (e) => {
   }
 });
 
+$("#tabs").addEventListener("change", (e) => {
+  const key = e.target.dataset?.pref;
+  if (!key) return;
+  prefs.set(key, e.target.checked);
+  applyPrefs();
+  if (key === "feel" && e.target.checked) toast("Feel the page is on. Open any page of notes and touch a line.");
+});
+
 $("#tabs").addEventListener("input", (e) => {
   if (e.target.id === "focus-task") { D.store.set("session.focusTask", e.target.value); D.store.remove("session.focusTaskId"); }
 });
@@ -1141,10 +1570,10 @@ function warmUp(subject) {
 }
 
 // ---------- add notes to the library (for the Coach and Home) ----------
-function openPaste() {
+function openPaste(subject = "") {
   fillSubjects();
   $("#paste-name").value = "";
-  $("#paste-subject").value = "";
+  $("#paste-subject").value = subject;
   $("#paste-input").value = "";
   $("#paste-error").textContent = "";
   openSheet("#paste-sheet");

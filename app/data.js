@@ -60,7 +60,17 @@ export const SUBJECTS = [
   { name: "Computer Science", emoji: "💻", color: "#5775ff" },
   { name: "Languages", emoji: "💬", color: "#fa7366" },
 ];
-export const subjectInfo = (name) => SUBJECTS.find((s) => s.name.toLowerCase() === String(name || "").toLowerCase()) || { name: name || "", emoji: "📘", color: "#8db6ff" };
+export const customSubjects = () => store.get("session.subjects", []);
+export const allSubjects = () => [...SUBJECTS, ...customSubjects().filter((c) => !SUBJECTS.some((s) => s.name.toLowerCase() === c.name.toLowerCase()))];
+export function addSubject(name) {
+  const clean = name.trim().slice(0, 30);
+  if (!clean || allSubjects().some((s) => s.name.toLowerCase() === clean.toLowerCase())) return null;
+  const colors = ["#ff6fa8", "#5b8cff", "#ffb340", "#1fc29e", "#a46bff", "#fa7366"];
+  const item = { name: clean, emoji: "📘", color: colors[customSubjects().length % colors.length] };
+  store.set("session.subjects", [...customSubjects(), item]);
+  return item;
+}
+export const subjectInfo = (name) => allSubjects().find((s) => s.name.toLowerCase() === String(name || "").toLowerCase()) || { name: name || "", emoji: "📘", color: "#8db6ff" };
 
 // guesses a page's subject from its words, like the app does after The First Two Minutes
 export function guessSubject(text) {
@@ -109,7 +119,7 @@ export const wins = list("session.wins");           // {id, text, day}
 export const reviews = list("session.reviews");     // {day, right, total}
 
 export const settings = {
-  goal: () => store.get("session.goal", 20),
+  goal: () => store.get("session.goal", 60),
   setGoal: (m) => store.set("session.goal", m),
   onboarded: () => store.get("session.onboarded", false),
   setOnboarded: () => store.set("session.onboarded", true),
@@ -141,7 +151,7 @@ export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = 
 export const dueCards = () => cards.all().filter((c) => c.due <= today());
 
 export function logSession(entry) {
-  return log.add({ id: uid(), day: today(), seconds: 0, kind: "focus", parked: 0, ...entry });
+  return log.add({ id: uid(), day: today(), at: new Date().toISOString(), seconds: 0, kind: "focus", parked: 0, ...entry });
 }
 
 export const minutesOn = (day) => Math.round(log.all().filter((e) => e.day === day).reduce((s, e) => s + (e.seconds || 0), 0) / 60);
@@ -308,7 +318,7 @@ export function loadSampleWeek() {
     [1, 5, "Languages", "Spanish words", "focus", 2, 1, 0],
   ];
   log.save([...log.all(), ...plan.map(([ago, minutes, subject, task, kind, , after, parked]) => ({
-    id: uid(), day: dayString(-ago), seconds: minutes * 60, kind, task, subject, explain: "", nextStep: "", mood: 6 - after, parked, ...tag,
+    id: uid(), day: dayString(-ago), at: `${dayString(-ago)}T17:00:00`, seconds: minutes * 60, kind, task, subject, explain: "", nextStep: "", mood: 6 - after, parked, ...tag,
   }))]);
 
   store.set("session.sampleLoaded", true);
@@ -348,4 +358,53 @@ export function restoreBackup(backup) {
   resetEverything();
   for (const [k, v] of Object.entries(backup.data)) if (k.startsWith("session.") && typeof v === "string") localStorage.setItem(k, v);
   store.set("session.lastBackup", backup.saved);
+}
+
+// ---------- a language course (Learn Spanish), like the app's ----------
+export const SPANISH = [
+  [["la madre", "the mother"], ["el padre", "the father"], ["el hermano", "the brother"], ["la hermana", "the sister"], ["el abuelo", "the grandfather"], ["la abuela", "the grandmother"], ["el amigo", "the friend"], ["el niño", "the child"]],
+  [["la casa", "the house"], ["la cocina", "the kitchen"], ["el dormitorio", "the bedroom"], ["la puerta", "the door"], ["la ventana", "the window"], ["la mesa", "the table"], ["la silla", "the chair"], ["la cama", "the bed"]],
+  [["el pan", "the bread"], ["el agua", "the water"], ["la leche", "the milk"], ["el queso", "the cheese"], ["la manzana", "the apple"], ["el huevo", "the egg"], ["el pollo", "the chicken"], ["el arroz", "the rice"]],
+  [["el libro", "the book"], ["el cuaderno", "the notebook"], ["el lápiz", "the pencil"], ["la mochila", "the backpack"], ["el profesor", "the teacher"], ["la clase", "the class"], ["los deberes", "the homework"], ["el examen", "the exam"]],
+  [["la calle", "the street"], ["la tienda", "the shop"], ["el parque", "the park"], ["la estación", "the station"], ["el banco", "the bank"], ["la biblioteca", "the library"], ["el coche", "the car"], ["el autobús", "the bus"]],
+  [["el día", "the day"], ["la semana", "the week"], ["el mes", "the month"], ["el año", "the year"], ["hoy", "today"], ["mañana", "tomorrow"], ["ayer", "yesterday"], ["la hora", "the hour"]],
+  [["comer", "to eat"], ["beber", "to drink"], ["hablar", "to speak"], ["leer", "to read"], ["escribir", "to write"], ["dormir", "to sleep"], ["aprender", "to learn"], ["ir", "to go"]],
+  [["grande", "big"], ["pequeño", "small"], ["feliz", "happy"], ["triste", "sad"], ["cansado", "tired"], ["rápido", "fast"], ["fácil", "easy"], ["difícil", "difficult"]],
+];
+
+export function languageProgress() {
+  const mine = cards.all().filter((c) => c.topic === "Spanish");
+  const known = mine.filter((c) => (c.interval || 1) >= 8).length;
+  const learning = mine.length - known;
+  const words = SPANISH.flat();
+  const seen = new Set(mine.map((c) => c.answer));
+  const unitDone = SPANISH.findIndex((u) => u.some(([term]) => !seen.has(term)));
+  const level = unitDone === -1 ? SPANISH.length : unitDone + 1;
+  return { known, learning, level, total: words.length, started: mine.length, due: mine.filter((c) => c.due <= today()).length };
+}
+
+// the words to practise now: what's due, plus three new ones when few are being learned
+export function languageSession() {
+  const p = languageProgress();
+  if (p.learning < 3) {
+    const seen = new Set(cards.all().filter((c) => c.topic === "Spanish").map((c) => c.answer));
+    const fresh = SPANISH.flat().filter(([term]) => !seen.has(term)).slice(0, 3);
+    cards.save([...cards.all(), ...fresh.map(([term, meaning]) => ({
+      id: uid(), question: `${meaning} = _____`, answer: term, context: `${term} – ${meaning}`,
+      topic: "Spanish", subject: "Languages", due: today(), interval: 1, isNew: true,
+    }))]);
+  }
+  return cards.all().filter((c) => c.topic === "Spanish" && c.due <= today());
+}
+
+// counts for the Subjects card
+export function subjectCounts(name) {
+  const n = name.toLowerCase();
+  const same = (x) => String(x.subject || "").toLowerCase() === n;
+  return {
+    tasks: tasks.all().filter((t) => same(t) && !t.done).length,
+    reviews: cards.all().filter(same).length,
+    due: cards.all().filter((c) => same(c) && c.due <= today()).length,
+    materials: library.all().filter(same).length,
+  };
 }

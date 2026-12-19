@@ -305,6 +305,15 @@
 
   <datalist id="subject-list"></datalist>
 
+  <!-- Notes, search, a subject, the journal, settings -->
+  <div class="sheet-backdrop" id="list-sheet" hidden>
+    <div class="sheet list-sheet" role="dialog" aria-modal="true" aria-labelledby="ls-title">
+      <div class="ls-head"><h2 id="ls-title"></h2>
+        <button class="icon-btn" id="ls-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="ls-body" id="ls-body"></div>
+    </div>
+  </div>
+
   <!-- Timetable -->
   <div class="sheet-backdrop" id="tt-sheet" hidden>
     <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="tt-title">

@@ -254,6 +254,24 @@ function setRead(title, subtitle) {
   $("#read-sub").textContent = subtitle;
 }
 
+// Feel the page: touch the page to hear the line under your finger; key ideas pulse
+let feltLine = null;
+function feelAt(x, y) {
+  if (document.body.dataset.feel !== "on") return;
+  const line = document.elementFromPoint(x, y)?.closest(".paper .line");
+  if (!line || line === feltLine) return;
+  feltLine = line;
+  $$(".paper .line.felt").forEach((l) => l.classList.remove("felt"));
+  line.classList.add("felt");
+  speech.read([line.textContent.replace(/^\d/, "").trim()]);
+}
+for (const paper of $$(".paper")) {
+  paper.addEventListener("pointerdown", (e) => feelAt(e.clientX, e.clientY));
+  paper.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse" || e.buttons) feelAt(e.clientX, e.clientY); });
+  paper.addEventListener("pointerup", () => (feltLine = null));
+  paper.addEventListener("touchmove", (e) => { if (document.body.dataset.feel === "on") { e.preventDefault(); feelAt(e.touches[0].clientX, e.touches[0].clientY); } }, { passive: false });
+}
+
 $("#read-page").addEventListener("click", (e) => {
   const lines = $$("#read-paper .line");
   toggleRead(e.currentTarget, lines.map((l) => l.textContent.replace(/^\d/, "").trim()), (i) => {
@@ -410,6 +428,15 @@ function renderCard(subtitle) {
   setActions(checkable
     ? [{ label: "Show me the answer", cls: "link", on: reveal }]
     : [{ label: "Show answer", cls: "primary", on: reveal }]);
+  // a brand-new word is shown first: you can't recall what you've never seen
+  if (prompt.isNew && state.mode === "review") {
+    form.hidden = true;
+    $("#card").classList.add("flipped");
+    $("#card-label").textContent = "New word";
+    $("#recall-sub").textContent = "A new word. Say it out loud twice: the word, then what it means.";
+    setFeedback("", "");
+    setActions([{ label: "Got it →", cls: "primary", on: () => answer(true) }]);
+  }
   if (checkable && matchMedia("(pointer: fine)").matches) setTimeout(() => $("#answer").focus({ preventScroll: true }), 300);
 }
 
@@ -447,6 +474,7 @@ $("#answer-form").addEventListener("submit", (e) => {
   $("#card").classList.add("flipped");
   if (E.isCorrect(typed, prompt.answer)) {
     setFeedback(`✓ Correct. You typed “${typed}”.`, "good");
+    if (D.store.get("session.pref.haptics", true)) navigator.vibrate?.(18);
     setActions([{ label: "Next →", cls: "primary", on: () => answer(true) }]);
   } else {
     setFeedback(`Not quite. You typed “${typed}”. ${comesBack()}`, "miss");
@@ -578,8 +606,10 @@ function finishReview() {
     const card = cards.find((k) => k.id === c.id);
     if (!card) return;
     const right = state.results.get(i) === true;
-    // each review lands just before the memory fades, and every one makes it fade slower
-    card.interval = right ? Math.max(2, (card.interval || 1) * 2) : 1;
+    // each review lands just before the memory fades, and every one makes it fade slower;
+    // a word seen for the first time just now comes back tomorrow
+    card.interval = card.isNew ? 1 : right ? Math.max(2, (card.interval || 1) * 2) : 1;
+    card.isNew = false;
     card.due = dayString(card.interval);
     next = Math.min(next, card.interval);
   });
