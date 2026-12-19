@@ -78,7 +78,14 @@ const COMMON_VERBS = new Set([
   "occur", "result", "provide", "require", "control", "protect", "store", "transport",
   // a few more that show up in school notes
   "push", "pull", "equal", "measure", "kick", "brake", "slide", "speed", "stay", "act", "found",
+  // irregular past forms, so "It _____ in Britain" isn't asked
+  "began", "became", "made", "took", "went", "grew", "gave", "led", "came", "built", "brought", "fought",
+  "won", "lost", "wrote", "spoke", "rose", "fell", "held", "kept", "left", "meant", "ran", "sent", "spread",
+  "thought", "told", "understood", "broke", "chose", "drew", "drove", "knew", "saw", "showed", "sold", "set",
 ]);
+
+// adverbs and fillers a tagger would skip
+const FILLERS = new Set(["around", "later", "fast", "soon", "almost", "quite", "rather", "ever", "well", "across", "away", "instead"]);
 
 // ---------- Small helpers ----------
 
@@ -130,8 +137,10 @@ export function contentLemmas(text, language = "en") {
     const isAcronym = surface.length >= 2 && [...surface].every((c) => isUpper(c) || isDigit(c));
     if (surface.length < 3 && !isAcronym) continue;
     const lemma = language === "en" ? englishStem(lower) : lower;
-    if (IGNORED_LEMMAS.has(lemma)) continue;
-    words.push({ surface, lemma, index: match.index, isNounOrAdjective: !COMMON_VERBS.has(lemma) });
+    if (IGNORED_LEMMAS.has(lemma) || (language === "en" && FILLERS.has(lower))) continue;
+    // "powered", "carried", "moved" are actions, not the idea's key word
+    const looksLikeVerb = COMMON_VERBS.has(lemma) || (language === "en" && lower.length > 4 && lower.endsWith("ed") && !lower.endsWith("eed"));
+    words.push({ surface, lemma, index: match.index, isNounOrAdjective: !looksLikeVerb });
   }
   return words;
 }
@@ -297,6 +306,46 @@ export function lineImportance(lines) {
   const importance = {};
   units.forEach((u, i) => u.lineIndices.forEach((line) => (importance[line] = scores[i] / top)));
   return importance;
+}
+
+// For every key idea, the other sentence it's most connected to that isn't a key
+// idea itself. That's usually the example that goes with it.
+export function strongestNeighbours(lines, ideas) {
+  const units = sentenceUnits(lines);
+  if (units.length < 2) return {};
+  const { weights } = textRank(units);
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const ideaUnits = ideas
+    .map((idea) => ({ idea: idea.id, unit: units.findIndex((u) => same(u.lineIndices, idea.lineIndices)) }))
+    .filter((x) => x.unit >= 0);
+  const ideaSet = new Set(ideaUnits.map((x) => x.unit));
+  const used = new Set();
+  const result = {};
+  for (const { idea, unit } of ideaUnits) {
+    const candidates = units.map((_, i) => i).filter((i) => !ideaSet.has(i) && weights[unit][i] > 0);
+    const fresh = candidates.filter((i) => !used.has(i));
+    const pool = fresh.length ? fresh : candidates;
+    if (!pool.length) continue;
+    const best = pool.reduce((a, b) => (weights[unit][b] > weights[unit][a] ? b : a));
+    used.add(best);
+    result[idea] = units[best].text;
+  }
+  return result;
+}
+
+// The sentences on the page that best match a question, for "ask about your notes".
+export function bestSentences(lines, question, count = 2) {
+  const units = sentenceUnits(lines);
+  if (!units.length) return [];
+  const asked = new Set(contentLemmas(question, units[0].language).map((w) => w.lemma));
+  if (!asked.size) return [];
+  return units
+    .map((u, i) => ({ text: u.text, score: intersectionSize(asked, u.lemmas) / Math.sqrt(u.lemmas.size), i }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, count)
+    .sort((a, b) => a.i - b.i)
+    .map((x) => x.text);
 }
 
 // ---------- Cloze cards ----------

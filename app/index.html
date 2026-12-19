@@ -22,6 +22,8 @@
   <div class="mood" aria-hidden="true"><span class="m1"></span><span class="m2"></span><span class="m3"></span></div>
   <p class="sr-only" id="announcer" aria-live="polite"></p>
 
+  <!-- The First Two Minutes (full screen, like the app's first launch) -->
+  <div id="experience" hidden>
   <header class="topbar">
     <button class="icon-btn" id="restart" type="button" aria-label="Start again" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>
@@ -56,7 +58,7 @@
       <div class="actions">
         <button class="btn primary" id="start" type="button">I can’t get started</button>
         <button class="btn link" id="start-alt" type="button">Use my own notes</button>
-        <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>
+        <p class="footer-links"><button type="button" id="skip-intro">Skip the introduction</button><span>·</span><a href="#" data-feedback>Send feedback</a></p>
       </div>
       <aside class="install glass" id="install-tip" hidden>
         <p><b>Keep it on your Home Screen.</b> Tap <span class="share-ico" aria-label="Share">
@@ -207,10 +209,100 @@
         <p class="subtitle" id="reviewed-sub"></p>
       </div>
       <div class="actions">
-        <button class="btn primary" id="reviewed-home" type="button">Back to the start</button>
+        <button class="btn primary" id="reviewed-home" type="button">Done</button>
       </div>
     </section>
   </main>
+  </div>
+
+  <!-- The rest of Session: five tabs, like the app -->
+  <div id="tabs" hidden>
+    <div class="tab-view" id="view-home" data-tab="home"></div>
+    <div class="tab-view" id="view-focus" data-tab="focus" hidden></div>
+    <div class="tab-view" id="view-schedule" data-tab="schedule" hidden></div>
+    <div class="tab-view" id="view-coach" data-tab="coach" hidden></div>
+    <div class="tab-view" id="view-progress" data-tab="progress" hidden></div>
+    <nav class="tabbar" aria-label="Sections">
+      <button type="button" data-tab-go="home" aria-label="Home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1v-8Z"/></svg><span>Home</span>
+      </button>
+      <button type="button" data-tab-go="focus" aria-label="Focus">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg><span>Focus</span>
+      </button>
+      <button type="button" data-tab-go="schedule" aria-label="Schedule">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Schedule</span>
+      </button>
+      <button type="button" data-tab-go="coach" aria-label="Coach">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Zm6 11 .8 2.2 2.2.8-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14Z"/></svg><span>Coach</span>
+      </button>
+      <button type="button" data-tab-go="progress" aria-label="Progress">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V12M12 20V5M19 20v-9"/></svg><span>Progress</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add to Schedule -->
+  <div class="sheet-backdrop" id="item-sheet" hidden>
+    <form class="sheet glass" id="item-form" role="dialog" aria-modal="true" aria-labelledby="item-title" autocomplete="off">
+      <h2 id="item-title">Add to Schedule</h2>
+      <div class="segmented" role="radiogroup" aria-label="Kind">
+        <label><input type="radio" name="kind" value="task" checked><span>Task</span></label>
+        <label><input type="radio" name="kind" value="test"><span>Test or deadline</span></label>
+      </div>
+      <label class="field"><span>What is it?</span><input id="item-name" required maxlength="80" placeholder="Maths homework, page 42"></label>
+      <label class="field"><span>Subject</span><input id="item-subject" list="subjects" maxlength="40" placeholder="Maths"></label>
+      <datalist id="subjects"></datalist>
+      <label class="field"><span>When?</span><input id="item-date" type="date" required></label>
+      <div class="actions">
+        <button class="btn primary" type="submit">Add to Schedule</button>
+        <button class="btn link quiet" type="button" data-close-sheet>Cancel</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Small action menu -->
+  <div class="sheet-backdrop" id="menu-sheet" hidden>
+    <div class="sheet glass menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <h2 id="menu-title"></h2>
+      <div class="menu-actions" id="menu-actions"></div>
+      <button class="btn link quiet" type="button" data-close-sheet>Cancel</button>
+    </div>
+  </div>
+
+  <!-- Paste notes for the Coach -->
+  <div class="sheet-backdrop" id="paste-sheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="paste-title">
+      <h2 id="paste-title">Add notes</h2>
+      <p class="scan-tip"><span>📷</span><span>Tap the box, then <b>Scan Text</b> to read a paper page with your camera, or paste your notes.</span></p>
+      <label class="field"><span>Title</span><input id="paste-name" maxlength="60" placeholder="Photosynthesis, chapter 3"></label>
+      <label class="sr-only" for="paste-input">Your notes</label>
+      <textarea id="paste-input" rows="8" placeholder="One idea per line works best."></textarea>
+      <p class="error" id="paste-error" role="alert"></p>
+      <div class="actions">
+        <button class="btn primary" id="paste-save" type="button">Save to my notes</button>
+        <button class="btn link quiet" type="button" data-close-sheet>Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 30-second reset -->
+  <div class="overlay" id="reset" hidden role="dialog" aria-modal="true" aria-labelledby="reset-title">
+    <div class="reset-orb" id="reset-orb" aria-hidden="true"></div>
+    <h2 class="title center" id="reset-title">Breathe in…</h2>
+    <p class="subtitle center">Follow the circle. There is nothing else to solve right now.</p>
+    <p class="reset-count" id="reset-count">30</p>
+    <button class="btn glass small" id="reset-close" type="button">I’m ready</button>
+  </div>
+
+  <!-- My week story -->
+  <div class="overlay story" id="story" hidden role="dialog" aria-modal="true" aria-label="My week in Session">
+    <div class="story-bars" id="story-bars"></div>
+    <button class="icon-btn story-close" id="story-close" type="button" aria-label="Close">✕</button>
+    <div class="story-page" id="story-page"></div>
+    <p class="story-hint">Tap to go on</p>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
 
   <!-- Own notes -->
   <div class="sheet-backdrop" id="notes-sheet" hidden>
@@ -242,6 +334,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -3,33 +3,43 @@
 // Same flow and wording as the app. Nothing leaves the browser.
 
 import * as E from "./engine.js";
+import * as D from "./data.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, calm ? Math.min(ms, 120) : ms));
-const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const FOCUS_SECONDS = 120;
 const STAGES = ["read", "step", "focus", "recall", "proof"];
 
-// ---------- storage (works without it, e.g. in a private window) ----------
-const store = {
-  get(key, fallback) {
-    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
-  },
-  set(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* not saved, still works */ }
-  },
-};
+const store = D.store;
+const dayString = D.dayString;
+const today = D.today;
 
-const dayString = (offset = 0) => {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + offset);
-  return d.toISOString().slice(0, 10);
-};
-const today = () => dayString(0);
+// ---------- switching between this experience and the tabs ----------
+let exitHandler = () => {};
+export function setExitHandler(fn) { exitHandler = fn; }
+function exitToTabs(tab = "home") {
+  state.run++;
+  clearFocusTimers();
+  state.focusStart = null;
+  $("#message").hidden = true;
+  speech.stop();
+  D.settings.setOnboarded();
+  exitHandler(tab);
+}
+export function enterExperience() {
+  document.body.dataset.mode = "experience";
+  $("#experience").hidden = false;
+  $("#tabs").hidden = true;
+  const onboarded = D.settings.onboarded();
+  $("#restart").setAttribute("aria-label", onboarded ? "Close" : "Start again");
+  $("#restart").innerHTML = onboarded
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>';
+}
 
 // ---------- state ----------
 const state = {
@@ -103,7 +113,7 @@ function highlightIdea(paper, idea, number) {
 }
 
 // ---------- read aloud (the browser's own voices) ----------
-const speech = {
+export const speech = {
   ok: "speechSynthesis" in window,
   token: 0,
   voice(lang) {
@@ -143,7 +153,7 @@ const speech = {
 if (!speech.ok) $$("[data-speech]").forEach((b) => (b.hidden = true));
 if (speech.ok) speechSynthesis.getVoices(); // Safari loads voices lazily
 
-function wordSpans(text) {
+export function wordSpans(text) {
   let html = "";
   for (const m of text.matchAll(/\S+|\s+/g)) {
     html += /\s/.test(m[0]) ? m[0] : `<span class="word" data-at="${m.index}">${esc(m[0])}</span>`;
@@ -151,7 +161,7 @@ function wordSpans(text) {
   return html;
 }
 
-function toggleRead(button, items, onItem, onWord) {
+export function toggleRead(button, items, onItem, onWord) {
   if (button.classList.contains("is-on")) { speech.stop(); return; }
   button.classList.add("is-on");
   button.querySelector("span").dataset.label ??= button.querySelector("span").textContent;
@@ -182,10 +192,8 @@ function renderHook() {
   $("#cards-count").textContent = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
 }
 
-function useSample() {
-  state.lines = E.SAMPLE.transcript;
-  state.language = "en";
-  startReading();
+export function useSample() {
+  startExperience(E.SAMPLE.transcript);
 }
 
 $("#start").addEventListener("click", () => (isReturning() ? openNotes() : useSample()));
@@ -525,35 +533,24 @@ function drawCurve(first) {
     <text x="${R}" y="${H - 6}" text-anchor="end">2 weeks</text>`;
 }
 
+// Saves the cards, the page and the session, then opens the rest of Session
 $("#save").addEventListener("click", () => {
-  if (state.saved) return;
+  if (state.saved) { exitToTabs("home"); return; }
   state.saved = true;
-  const cards = store.get("session.cards", []);
-  const existing = new Set(cards.map((c) => c.question.toLowerCase()));
-  let added = 0;
-  for (const p of state.result.prompts) {
-    if (existing.has(p.question.toLowerCase())) continue;
-    const days = state.remembered.has(p.id) && !state.requeued.has(p.id) ? 2 : 1;
-    cards.push({
-      id: `${Date.now().toString(36)}-${p.id}`,
-      question: p.question, answer: p.answer, context: p.context,
-      topic: state.result.topic, due: dayString(days), interval: days,
-    });
-    added += 1;
-  }
-  store.set("session.cards", cards);
-  const log = store.get("session.log", []);
-  log.push({ day: today(), seconds: state.focusSeconds, ideas: state.result.ideas.length, parked: state.parked });
-  store.set("session.log", log);
+  const added = D.addCards(state.result.prompts, state.result.topic, state.remembered, state.requeued);
+  D.addToLibrary(state.result.topic === "your notes" ? "My notes" : state.result.topic, state.lines);
+  D.logSession({
+    seconds: state.focusSeconds, kind: "two-minutes", task: state.result.topic,
+    explain: state.result.ideas.map((i) => i.sentence).join("\n"), parked: state.parked,
+  });
 
   const save = $("#save");
-  save.disabled = true;
-  save.textContent = "✓ Saved";
+  save.textContent = "Open Session →";
   const note = document.createElement("p");
   note.className = "saved-note";
   note.textContent = added
-    ? "Open Session again tomorrow and your cards will be waiting."
-    : "These cards were already saved.";
+    ? `✓ ${added} card${added === 1 ? "" : "s"} saved. They come back just before you’d forget them.`
+    : "✓ Saved. These cards were already in your deck.";
   save.after(note);
 });
 
@@ -562,8 +559,9 @@ function dueCards() {
   return store.get("session.cards", []).filter((c) => c.due <= today());
 }
 
-function startReview(cards = dueCards()) {
+export function startReview(cards = dueCards()) {
   if (!cards.length) return;
+  enterExperience();
   state.reviewCards = cards;
   startRecall(cards.map((c, i) => ({ ...c, cardId: c.id, id: i })), "review");
 }
@@ -583,6 +581,7 @@ function finishReview() {
   store.set("session.cards", cards);
   show("reviewed");
   const right = [...state.results.values()].filter(Boolean).length;
+  D.reviews.add({ day: today(), right, total: state.reviewCards.length });
   $("#reviewed-sub").textContent = `${right} of ${state.reviewCards.length} on the first try. ` +
     (next === 1 ? "The ones you missed come back tomorrow." : `Your next review is in ${next} days.`);
 }
@@ -635,16 +634,18 @@ $("#practice-all").addEventListener("click", () => {
 });
 
 // ---------- feedback (opens an email, nothing is sent by itself) ----------
-$$("[data-feedback]").forEach((a) => a.addEventListener("click", (e) => {
+// one listener for the whole page, so links drawn later (in the tabs) work too
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-feedback]")) return;
   e.preventDefault();
   const device = `${navigator.userAgent}\nScreen: ${screen.width}×${screen.height}\nHome Screen app: ${standalone ? "yes" : "no"}`;
   const body = `What happened, or what would you change?\n\n\n---\n${device}`;
   location.href = `mailto:nagybalazsdeveloper@icloud.com?subject=${encodeURIComponent("Session web feedback")}&body=${encodeURIComponent(body)}`;
-}));
+});
 
 // ---------- own notes ----------
 const sheet = $("#notes-sheet");
-function openNotes() {
+export function openNotes() {
   $("#notes-input").value = store.get("session.notes", "");
   $("#notes-error").textContent = "";
   sheet.hidden = false;
@@ -667,16 +668,22 @@ $("#notes-go").addEventListener("click", () => {
     return;
   }
   store.set("session.notes", text);
-  state.lines = lines;
-  state.language = E.dominantLanguage(lines.join(" "));
   closeNotes();
-  startReading();
+  startExperience(lines);
 });
 
 $("#notes-sample").addEventListener("click", () => {
   closeNotes();
   useSample();
 });
+
+// Runs The First Two Minutes on any lines (your notes, a saved page)
+export function startExperience(lines) {
+  state.lines = lines;
+  state.language = E.dominantLanguage(lines.join(" "));
+  enterExperience();
+  startReading();
+}
 
 // ---------- navigation ----------
 function goHome() {
@@ -685,9 +692,22 @@ function goHome() {
   state.focusStart = null;
   state.mode = "learn";
   $("#message").hidden = true;
+  if (D.settings.onboarded()) { exitToTabs("home"); return; }
   show("hook");
   renderHook();
 }
+
+// the very first look: the 47-minute page
+export function startIntro() {
+  state.lines = E.SAMPLE.transcript;
+  state.language = "en";
+  enterExperience();
+  show("hook");
+  renderHook();
+  countMinutes();
+}
+
+$("#skip-intro").addEventListener("click", () => exitToTabs("home"));
 
 $("#to-step").addEventListener("click", startStep);
 $("#to-focus").addEventListener("click", startFocus);
@@ -695,12 +715,13 @@ $("#restart").addEventListener("click", goHome);
 $("#again").addEventListener("click", () => {
   state.lines = E.SAMPLE.transcript;
   state.language = "en";
+  if (D.settings.onboarded()) { state.run++; startExperience(E.SAMPLE.transcript); return; }
   goHome();
 });
 
 // ---------- Home Screen tip (iPhone and iPad in Safari) ----------
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 if (isIOS && !standalone && !store.get("session.tipHidden", false)) $("#install-tip").hidden = false;
 $("#install-close").addEventListener("click", () => {
   $("#install-tip").hidden = true;
@@ -713,6 +734,5 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
-// ---------- go ----------
-renderHook();
-countMinutes();
+export function openCardsSheet() { renderCardList(); cardsSheet.hidden = false; }
+export { dueCards };
