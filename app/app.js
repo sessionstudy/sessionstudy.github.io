@@ -233,7 +233,11 @@ async function startReading() {
   state.result = result;
   paper.className = "paper settled";
   const lineCount = state.lines.filter((l) => l.trim()).length;
-  setRead(`${lineCount} lines.\n${result.ideas.length} ideas that matter.`, "Picked by on-device language analysis, right in your browser. Everything else can wait.");
+  if (result.vocabulary) {
+    setRead(`${result.wordCount} words.\n${result.ideas.length} to start with.`, `Look-alike words are easy. These ${result.ideas.length} need practice, picked right in your browser.`);
+  } else {
+    setRead(`${lineCount} lines.\n${result.ideas.length} ideas that matter.`, "Picked by on-device language analysis, right in your browser. Everything else can wait.");
+  }
 
   for (const [i, idea] of result.ideas.entries()) {
     await wait(i === 0 ? 250 : 650);
@@ -394,7 +398,7 @@ function renderCard(subtitle) {
   $("#recall-sub").textContent = subtitle
     ?? (checkable ? "Type the missing word. Your browser checks it, nothing leaves it." : "Answer in your head, then flip the card. Be honest; it’s just for you.");
   $("#card").classList.remove("flipped");
-  $("#card-label").textContent = state.mode === "review" ? (prompt.topic || "Review") : `Idea ${prompt.id + 1}`;
+  $("#card-label").textContent = state.mode === "review" ? (prompt.topic || "Review") : `${state.result?.vocabulary ? "Word" : "Idea"} ${prompt.id + 1}`;
   $("#card-q").innerHTML = esc(prompt.question).replace("_____", '<span class="blank">_____</span>');
   $("#card-a").textContent = prompt.answer;
   $("#card-ctx").textContent = prompt.context !== prompt.answer ? prompt.context : "";
@@ -537,10 +541,11 @@ function drawCurve(first) {
 $("#save").addEventListener("click", () => {
   if (state.saved) { exitToTabs("home"); return; }
   state.saved = true;
-  const added = D.addCards(state.result.prompts, state.result.topic, state.remembered, state.requeued);
-  D.addToLibrary(state.result.topic === "your notes" ? "My notes" : state.result.topic, state.lines);
+  const subject = D.guessSubject(state.lines.join("\n"));
+  const added = D.addCards(state.result.prompts, state.result.topic, state.remembered, state.requeued, subject);
+  D.addToLibrary(state.result.topic === "your notes" ? "My notes" : state.result.topic, state.lines, subject);
   D.logSession({
-    seconds: state.focusSeconds, kind: "two-minutes", task: state.result.topic,
+    seconds: state.focusSeconds, kind: "two-minutes", task: state.result.topic, subject,
     explain: state.result.ideas.map((i) => i.sentence).join("\n"), parked: state.parked,
   });
 

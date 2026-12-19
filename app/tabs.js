@@ -2,7 +2,7 @@
 
 import * as E from "./engine.js";
 import * as D from "./data.js";
-import { esc, speech, toggleRead, startExperience, startReview, openNotes, useSample, openCardsSheet, startIntro } from "./app.js";
+import { esc, speech, toggleRead, startExperience, startReview, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -12,6 +12,8 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, "0")}`;
 const linesOf = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const MOODS = ["😣", "😕", "😐", "🙂", "😄"];
+// "12" → "Room 12", but "Lab 2" and "Gym" stay as they are
+const room = (r) => (/^\d/.test(r) ? `Room ${r}` : r);
 
 let current = "home";
 
@@ -77,7 +79,7 @@ function taskRow(t) {
   const late = !t.done && t.due < D.today();
   return `<li class="item ${t.done ? "done" : ""}">
     <button class="check" type="button" data-toggle-task="${t.id}" aria-label="${t.done ? "Mark as not done" : "Mark as done"}: ${esc(t.title)}"></button>
-    <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "No subject")} · <span class="${late ? "late" : ""}">${late ? "was due " : "due "}${D.relativeDay(t.due)}</span></small></div>
+    <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "No subject")}${t.minutes ? ` · ${t.minutes} min` : ""} · <span class="${late ? "late" : ""}">${late ? "was due " : "due "}${D.relativeDay(t.due)}</span></small></div>
     <button class="more" type="button" data-task-menu="${t.id}" aria-label="More for ${esc(t.title)}">•••</button>
   </li>`;
 }
@@ -86,7 +88,7 @@ function testRow(t) {
   const days = D.daysBetween(D.today(), t.date);
   return `<li class="item test">
     <span class="test-ico" aria-hidden="true">📝</span>
-    <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "")}${t.subject ? " · " : ""}${D.niceDate(t.date)}</small></div>
+    <div class="item-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "")}${t.subject ? " · " : ""}${D.niceDate(t.date)}${t.time ? ` · ${t.time}` : ""}${t.room ? ` · ${esc(room(t.room))}` : ""}${t.result ? ` · ${{ good: "😊", okay: "😐", hard: "😣" }[t.result]}` : ""}</small></div>
     <span class="countdown">${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`}</span>
     <button class="more" type="button" data-test-menu="${t.id}" aria-label="More for ${esc(t.title)}">•••</button>
   </li>`;
@@ -109,14 +111,21 @@ function renderHome() {
   const nextTest = D.tests.all().filter((t) => t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date))[0];
   const mins = D.minutesOn(D.today());
   const goal = D.settings.goal();
-  const lib = D.library.all().slice().reverse().slice(0, 4);
+  const lib = D.library.all().slice().reverse().slice(0, 5);
   const isEmpty = !D.log.all().length && !D.tasks.all().length && D.library.all().length === 0;
+  const cls = D.nextClass();
+  const clsNotes = cls ? D.notesFor(cls.subject) : null;
+  const askHow = D.tests.all().filter((t) => !t.result && t.date < D.today() && D.daysBetween(t.date, D.today()) <= 7);
 
   el.innerHTML = `
     <header class="tab-head">
       <p class="caps">${D.niceDate(D.today())}</p>
       <h1 class="tab-title" tabindex="-1">${greet}</h1>
     </header>
+
+    ${D.sampleLoaded() ? `<div class="sample-banner"><span>🧪 <b>Sample week</b> · made-up notes, cards and plans to try everything</span>
+      <button class="link-btn" type="button" data-act="sample-clear">Remove</button></div>` : ""}
+
 
     <article class="hero-card">
       <p class="caps">The First Two Minutes</p>
@@ -127,6 +136,25 @@ function renderHome() {
         <button class="btn glass small" type="button" data-act="two-sample">Sample page</button>
       </div>
     </article>
+
+    ${cls ? `
+    <article class="card-row glass class-card">
+      <span class="big-ico" style="background:${D.subjectInfo(cls.subject).color}33" aria-hidden="true">${D.subjectInfo(cls.subject).emoji}</span>
+      <div><b>${esc(cls.subject)}${cls.room ? ` · ${esc(room(cls.room))}` : ""}</b><small>${/ at \d/.test(cls.when) ? `${cls.when}–${D.minutesToClock(cls.end)}` : `${cls.when} · ${D.minutesToClock(cls.start)}–${D.minutesToClock(cls.end)}`}</small></div>
+      ${clsNotes ? (D.warmedUp(cls.subject, cls.date) ? `<span class="done-pill">✓ Warmed up</span>`
+        : `<button class="btn glass small" type="button" data-warmup="${esc(cls.subject)}" data-when="${esc(cls.when)}" data-date="${cls.date}">Warm up · 2 min</button>`) : ""}
+    </article>` : ""}
+
+    ${askHow.map((t) => `
+    <article class="panel glass">
+      <p class="caps">How did it go?</p>
+      <b class="ask-title">${esc(t.title)} · ${D.relativeDay(t.date)}</b>
+      <div class="how-row">
+        <button type="button" data-test-result="${t.id}|good">😊 Went well</button>
+        <button type="button" data-test-result="${t.id}|okay">😐 Okay</button>
+        <button type="button" data-test-result="${t.id}|hard">😣 Hard</button>
+      </div>
+    </article>`).join("")}
 
     ${due.length ? `
     <article class="card-row glass">
@@ -139,7 +167,8 @@ function renderHome() {
     <article class="card-row glass">
       <span class="big-ico" aria-hidden="true">📝</span>
       <div><b>${esc(nextTest.title)} ${D.relativeDay(nextTest.date)}</b><small>${D.niceDate(nextTest.date)}. A two-minute warm-up keeps it from piling up.</small></div>
-      <button class="btn glass small" type="button" data-act="warmup" data-subject="${esc(nextTest.subject || nextTest.title)}">Warm up</button>
+      ${D.notesFor(nextTest.subject) ? `<button class="btn glass small" type="button" data-warmup="${esc(nextTest.subject)}" data-when="${esc(cap(nextTest.title))} ${D.relativeDay(nextTest.date)}" data-date="${nextTest.date}">Warm up</button>`
+        : `<button class="btn glass small" type="button" data-act="warmup" data-subject="${esc(nextTest.subject || nextTest.title)}">Warm up</button>`}
     </article>` : ""}
 
     <section class="block">
@@ -159,8 +188,8 @@ function renderHome() {
       <div class="block-head"><h3>Your notes</h3><button class="link-btn" type="button" data-act="add-notes">+ Add</button></div>
       <ul class="items">${lib.map((n) => `
         <li class="item">
-          <span class="note-ico" aria-hidden="true">📄</span>
-          <div class="item-text"><b>${esc(n.title)}</b><small>${plural(linesOf(n.text).length, "line")} · added ${D.relativeDay(n.created)}</small></div>
+          <span class="note-ico" aria-hidden="true">${n.subject ? D.subjectInfo(n.subject).emoji : "📄"}</span>
+          <div class="item-text"><b>${esc(n.title)}</b><small>${n.subject ? esc(n.subject) + " · " : ""}${plural(linesOf(n.text).length, "line")} · added ${D.relativeDay(n.created)}</small></div>
           <button class="chip" type="button" data-note-two="${n.id}">2 min</button>
           <button class="chip" type="button" data-note-coach="${n.id}">Coach</button>
         </li>`).join("")}
@@ -360,6 +389,10 @@ function renderSchedule() {
   const dayTasks = tasks.filter((t) => t.due === selectedDay || (selectedDay === D.today() && !t.done && t.due < D.today()));
   const dayTests = tests.filter((t) => t.date === selectedDay);
   const upcoming = tests.filter((t) => t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date));
+  const weekday = D.isoWeekday(selectedDay);
+  const classes = D.timetable.all().filter((c) => c.day === weekday).sort((a, b) => a.start - b.start);
+  const now = D.nowMinutes();
+  const isToday = selectedDay === D.today();
 
   el.innerHTML = `
     <header class="tab-head"><p class="caps">Schedule & Deadlines</p><h1 class="tab-title" tabindex="-1">${cap(D.relativeDay(selectedDay).replace(/^on /, ""))}</h1>
@@ -368,9 +401,24 @@ function renderSchedule() {
       ${days.map((d) => `<button type="button" role="tab" aria-selected="${d === selectedDay}" class="${d === selectedDay ? "on" : ""} ${d === D.today() ? "today" : ""}" data-day="${d}">
         <span>${D.weekdayShort(d)}</span><b>${D.toDate(d).getDate()}</b><i class="${has(d) ? "dot" : ""}"></i></button>`).join("")}
     </div>
-    ${dayTests.length || dayTasks.length ? `<ul class="items">${dayTests.map(testRow).join("")}${dayTasks.map(taskRow).join("")}</ul>`
-      : `<p class="empty center">Nothing planned for this day yet.</p>`}
-    <button class="btn primary" type="button" data-act="add-item">+ Add to Schedule</button>
+    ${classes.length ? `<section class="block">
+      <div class="block-head"><h3>Classes</h3><button class="link-btn" type="button" data-act="timetable">Edit timetable</button></div>
+      <ul class="classes">${classes.map((c) => {
+        const live = isToday && c.start <= now && now < c.end;
+        const past = isToday && c.end <= now;
+        const info = D.subjectInfo(c.subject);
+        return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${info.color}">
+          <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
+          <span class="subj"><b>${info.emoji} ${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span>
+          ${live ? `<span class="now-pill">Now</span>` : D.notesFor(c.subject) && !past ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : cap(D.relativeDay(selectedDay).replace(/^on /, ""))} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : ""}
+        </li>`;
+      }).join("")}</ul></section>` : ""}
+    ${dayTests.length || dayTasks.length ? `<section class="block"><div class="block-head"><h3>To do</h3></div><ul class="items">${dayTests.map(testRow).join("")}${dayTasks.map(taskRow).join("")}</ul></section>`
+      : `<p class="empty center">${classes.length ? "No homework or tests for this day." : "Nothing planned for this day yet."}</p>`}
+    <div class="row">
+      <button class="btn primary" type="button" data-act="add-item">+ Add</button>
+      <button class="btn glass" type="button" data-act="timetable">🗓 Timetable</button>
+    </div>
     ${upcoming.length ? `<section class="block"><div class="block-head"><h3>Upcoming assessments</h3></div><ul class="items">${upcoming.map(testRow).join("")}</ul>
       <p class="hint left">Before a test, two-minute warm-ups beat one long night. Try first, then read.</p></section>` : ""}`;
   $(".week-strip .on")?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -380,11 +428,189 @@ function openAddItem(kind = "task") {
   $("#item-form").reset();
   $(`#item-form input[name="kind"][value="${kind}"]`).checked = true;
   $("#item-date").value = selectedDay >= D.today() ? selectedDay : D.today();
-  const subjects = [...new Set([...D.tasks.all(), ...D.tests.all()].map((t) => t.subject).filter(Boolean))];
-  $("#subjects").innerHTML = subjects.map((s) => `<option value="${esc(s)}">`).join("");
+  fillSubjects();
   openSheet("#item-sheet");
   if (matchMedia("(pointer: fine)").matches) $("#item-name").focus();
 }
+
+// subject suggestions: the app's subjects plus any she has used
+function fillSubjects() {
+  const used = [...D.tasks.all(), ...D.tests.all(), ...D.timetable.all(), ...D.library.all()].map((t) => t.subject).filter(Boolean);
+  const names = [...new Set([...D.SUBJECTS.map((s) => s.name), ...used])];
+  const html = names.map((s) => `<option value="${esc(s)}">`).join("");
+  $("#subjects").innerHTML = html;
+  $("#subject-list").innerHTML = html;
+}
+
+// ---------- timetable editor ----------
+let ttDay = Math.min(5, D.isoWeekday(D.today()));
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+function renderTimetableSheet() {
+  $("#tt-days").innerHTML = DAY_NAMES.map((n, i) => `<label><input type="radio" name="ttday" value="${i + 1}" ${ttDay === i + 1 ? "checked" : ""}><span>${n}</span></label>`).join("");
+  const classes = D.timetable.all().filter((c) => c.day === ttDay).sort((a, b) => a.start - b.start);
+  $("#tt-list").innerHTML = classes.length
+    ? classes.map((c) => `<li class="item"><span class="note-ico" aria-hidden="true">${D.subjectInfo(c.subject).emoji}</span>
+        <div class="item-text"><b>${esc(c.subject)}</b><small>${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}${c.room ? ` · ${esc(room(c.room))}` : ""}</small></div>
+        <button class="more" type="button" data-del-class="${c.id}" aria-label="Delete ${esc(c.subject)}">✕</button></li>`).join("")
+    : `<li class="empty">No classes on ${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"][ttDay - 1]} yet.</li>`;
+  const last = classes[classes.length - 1];
+  if (last) {
+    $("#tt-start").value = D.minutesToClock(last.end + 10);
+    $("#tt-end").value = D.minutesToClock(last.end + 55);
+  }
+  $("#tt-clear").hidden = !D.timetable.all().length;
+}
+
+function openTimetable() {
+  fillSubjects();
+  renderTimetableSheet();
+  openSheet("#tt-sheet");
+}
+
+$("#tt-sheet").addEventListener("change", (e) => {
+  if (e.target.name === "ttday") { ttDay = Number(e.target.value); renderTimetableSheet(); }
+});
+$("#tt-sheet").addEventListener("click", (e) => {
+  if (e.target === $("#tt-sheet")) { closeSheets(); render(); return; }
+  if (e.target.closest("[data-close-sheet]")) { render(); return; }
+  const del = e.target.closest("[data-del-class]")?.dataset.delClass;
+  if (del) { D.timetable.remove(del); renderTimetableSheet(); }
+});
+$("#tt-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const start = D.clockToMinutes($("#tt-start").value);
+  const end = D.clockToMinutes($("#tt-end").value);
+  const subject = $("#tt-subject").value.trim();
+  if (!subject || end <= start) { toast("Check the times: a class has to end after it starts."); return; }
+  D.timetable.add({ id: D.uid(), day: ttDay, start, end, subject, room: $("#tt-room").value.trim() });
+  $("#tt-subject").value = "";
+  $("#tt-room").value = "";
+  renderTimetableSheet();
+  toast(`${subject} added to ${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"][ttDay - 1]}.`);
+});
+$("#tt-sample").addEventListener("click", () => {
+  if (D.timetable.all().length && !confirm("Replace your timetable with the sample one (Year 10)?")) return;
+  D.timetable.save(D.sampleTimetable());
+  renderTimetableSheet();
+  toast("Sample timetable loaded.");
+});
+$("#tt-clear").addEventListener("click", () => {
+  if (!confirm("Delete every class in your timetable?")) return;
+  D.timetable.save([]);
+  renderTimetableSheet();
+});
+
+// ---------- two-minute warm-up before a class or test ----------
+// try first, then read: two quick questions, then the three ideas from your notes
+let warm = null;
+function openWarmup(subject, when, date) {
+  const note = D.notesFor(subject);
+  if (!note) { openNotes(); return; }
+  const lines = linesOf(note.text);
+  const d = E.distill(lines);
+  const questions = d.prompts.filter(E.canCheck).slice(0, 2);
+  warm = { subject, date, questions, answered: 0 };
+  $("#wu-title").textContent = `Warm up for ${subject}`;
+  $("#wu-when").textContent = when || "";
+  $("#wu-questions").innerHTML = questions.length ? `
+    <p class="wu-step"><span>1</span>What do you remember?</p>
+    <p class="hint left">Try first, then read. Trying to remember makes the reading stick.</p>
+    ${questions.map((q, i) => `<form class="wu-q" data-q="${i}" autocomplete="off">
+      <p class="quiz-q">${esc(q.question).replace("_____", '<span class="blank">_____</span>')}</p>
+      <div class="quiz-form"><input class="text-in" placeholder="Missing word" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <button class="btn primary small" type="submit">Check</button></div><p class="wu-result"></p></form>`).join("")}
+    <button class="link-btn" type="button" id="wu-show">I don’t remember, show me</button>` : "";
+  $("#wu-ideas").innerHTML = `
+    <p class="wu-step"><span>${questions.length ? 2 : 1}</span>The ${d.vocabulary ? "words" : "three ideas"} from your notes</p>
+    <p class="hint left">From <i>${esc(note.title)}</i></p>
+    <ol class="ideas">${d.ideas.map((i) => `<li>${esc(i.sentence)}</li>`).join("")}</ol>`;
+  $("#wu-ideas").hidden = questions.length > 0;
+  $("#warmup").hidden = false;
+  $("#warmup").scrollTop = 0;
+}
+
+$("#warmup").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const form = e.target.closest(".wu-q");
+  if (!form || form.dataset.done) return;
+  const q = warm.questions[Number(form.dataset.q)];
+  const typed = form.querySelector("input").value.trim();
+  const ok = typed && E.isCorrect(typed, q.answer);
+  form.dataset.done = "1";
+  form.querySelector("input").disabled = true;
+  form.querySelector("button").disabled = true;
+  const r = form.querySelector(".wu-result");
+  r.textContent = ok ? `✓ Right: ${q.answer}` : `It’s ${q.answer}`;
+  r.className = `wu-result ${ok ? "good" : "miss"}`;
+  warm.answered += 1;
+  if (warm.answered >= warm.questions.length) $("#wu-ideas").hidden = false;
+});
+$("#warmup").addEventListener("click", (e) => {
+  if (e.target.closest("#wu-show")) {
+    $$(".wu-q", $("#warmup")).forEach((f, i) => {
+      if (f.dataset.done) return;
+      f.dataset.done = "1";
+      f.querySelector("input").disabled = true;
+      f.querySelector("button").disabled = true;
+      const r = f.querySelector(".wu-result");
+      r.textContent = `It’s ${warm.questions[i].answer}`;
+      r.className = "wu-result miss";
+    });
+    $("#wu-ideas").hidden = false;
+    $("#wu-ideas").scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  }
+  if (e.target.closest("#wu-close")) $("#warmup").hidden = true;
+  if (e.target.closest("#wu-ready")) {
+    D.markWarmedUp(warm.subject, warm.date);
+    D.logSession({ seconds: 120, kind: "two-minutes", task: `Warm-up: ${warm.subject}`, subject: warm.subject });
+    $("#warmup").hidden = true;
+    toast(`Ready for ${warm.subject}. You walk in already thinking about it.`);
+    render();
+  }
+});
+
+// ---------- backup: so nothing she made is lost ----------
+async function saveBackup() {
+  const backup = D.makeBackup();
+  const name = `Session-backup-${D.today()}.json`;
+  const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+  D.store.set("session.lastBackup", backup.saved);
+  try {
+    const file = new File([blob], name, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Session backup" });
+      toast("Backup ready. Keep it in Files or iCloud Drive.");
+      render();
+      return;
+    }
+  } catch (err) {
+    if (err?.name === "AbortError") return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast("Backup saved to your downloads.");
+  render();
+}
+
+$("#restore-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const backup = JSON.parse(await file.text());
+    const when = backup.saved ? new Date(backup.saved).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "an earlier day";
+    if (!confirm(`Replace everything on this device with the backup from ${when}?`)) return;
+    D.restoreBackup(backup);
+    location.reload();
+  } catch {
+    toast("That file isn’t a Session backup.");
+  }
+});
 
 $("#item-form").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -471,6 +697,7 @@ function say(me, html) {
 }
 
 function ideasFor(lines, count) {
+  if (E.vocabularyPairs(lines)) return E.distill(lines, count);
   const units = E.sentenceUnits(lines).length;
   return E.distill(lines, Math.min(count, Math.max(1, units)));
 }
@@ -480,7 +707,17 @@ function runTool(tool) {
   if (!mat) return;
   const { title, lines } = mat;
   const units = E.sentenceUnits(lines).length;
-  if (units < 2) { say(null, `<p>These notes are a bit short for that. Add a few full sentences and try again.</p>`); return; }
+  const words = E.vocabularyPairs(lines);
+  if (!words && units < 2) { say(null, `<p>These notes are a bit short for that. Add a few full sentences and try again.</p>`); return; }
+
+  // a word list: practise the words that don't look like their meaning
+  if (words && (tool === "summary" || tool === "explain")) {
+    const d = E.distill(lines, 3);
+    say(tool === "summary" ? "Summarize this" : "Explain the key ideas", `<p><b>${esc(title)}</b> is a list of ${words.length} words. Look-alike ones are easy, so start with these ${d.ideas.length}:</p>
+      <ol>${d.ideas.map((i) => `<li>${esc(i.sentence)}</li>`).join("")}</ol>
+      <p class="muted">Say each one out loud twice: the word, then what it means. Then try <b>Quiz me</b>.</p>`);
+    return;
+  }
 
   if (tool === "summary") {
     const d = ideasFor(lines, units > 9 ? 5 : 3);
@@ -674,6 +911,18 @@ function renderProgress() {
         : `<p class="hint left">After a focus session, write one line about what became clearer. It shows up here.</p>`}
     </section>
 
+    <section class="panel glass">
+      <p class="caps">Your data</p>
+      <p class="hint left">Everything you make is saved on this device automatically, and stays when you close the app.
+        ${standalone ? "" : "Tip: add Session to your Home Screen and use it from there. Safari keeps a separate copy."}
+        A backup lets you move it to another device, or keep it extra safe.</p>
+      <div class="row">
+        <button class="btn glass small" type="button" data-act="backup">⬆︎ Back up</button>
+        <button class="btn glass small" type="button" data-act="restore">⬇︎ Restore</button>
+      </div>
+      <p class="tiny">${D.store.get("session.lastBackup", null) ? `Last backup: ${new Date(D.store.get("session.lastBackup")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No backup yet."}</p>
+    </section>
+
     <section class="block settings">
       <button class="btn link" type="button" data-act="intro">Replay the introduction</button>
       ${D.sampleLoaded() ? `<button class="btn link" type="button" data-act="sample-clear">Remove the sample week</button>` : `<button class="btn link" type="button" data-act="sample-week">Load a sample week</button>`}
@@ -773,6 +1022,15 @@ $("#tabs").addEventListener("click", (e) => {
     return;
   }
   if (d.delWin) { D.wins.remove(d.delWin); render(); return; }
+  if (d.warmup) { openWarmup(d.warmup, d.when, d.date); return; }
+  if (d.testResult) {
+    const [id, result] = d.testResult.split("|");
+    const test = D.tests.update(id, { result });
+    toast(result === "hard" ? `Noted. Make cards from your ${test.subject || ""} notes in Coach, so it’s easier next time.`
+      : result === "good" ? "Nice! That’s what the small steps were for." : "Okay is fine. Small steps keep adding up.");
+    render();
+    return;
+  }
   if (d.goal) {
     D.settings.setGoal(Math.min(180, Math.max(5, D.settings.goal() + Number(d.goal))));
     render();
@@ -790,6 +1048,9 @@ $("#tabs").addEventListener("click", (e) => {
     case "sample-clear": D.clearSampleWeek(); toast("Sample week removed."); render(); break;
     case "intro": startIntro(); break;
     case "cards-sheet": openCardsSheet(); break;
+    case "timetable": openTimetable(); break;
+    case "backup": saveBackup(); break;
+    case "restore": $("#restore-file").click(); break;
     case "story": openStory(); break;
     case "reset-all":
       if (confirm("Delete all your notes, cards, plans and progress on this device? This can’t be undone.")) {
@@ -881,7 +1142,9 @@ function warmUp(subject) {
 
 // ---------- add notes to the library (for the Coach and Home) ----------
 function openPaste() {
+  fillSubjects();
   $("#paste-name").value = "";
+  $("#paste-subject").value = "";
   $("#paste-input").value = "";
   $("#paste-error").textContent = "";
   openSheet("#paste-sheet");
@@ -893,7 +1156,7 @@ $("#paste-save").addEventListener("click", () => {
     return;
   }
   const title = $("#paste-name").value.trim() || (E.topic(lines) !== "your notes" ? E.topic(lines) : "My notes");
-  const note = D.addToLibrary(title, lines);
+  const note = D.addToLibrary(title, lines, $("#paste-subject").value.trim());
   coach.material = note.id;
   closeSheets();
   toast("Saved to your notes.");

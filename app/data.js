@@ -32,6 +32,11 @@ export const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / 864000
 export const weekdayShort = (day) => toDate(day).toLocaleDateString("en-GB", { weekday: "short" });
 export const weekdayLong = (day) => toDate(day).toLocaleDateString("en-GB", { weekday: "long" });
 export const niceDate = (day) => toDate(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+// 1 = Monday … 7 = Sunday
+export const isoWeekday = (day) => ((toDate(day).getDay() + 6) % 7) + 1;
+export const minutesToClock = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+export const clockToMinutes = (t) => { const [h, m] = String(t).split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+export const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 export function relativeDay(day) {
   const d = daysBetween(today(), day);
@@ -41,6 +46,42 @@ export function relativeDay(day) {
   if (d < 0) return `${-d} days ago`;
   if (d < 7) return `on ${weekdayLong(day)}`;
   return `in ${d} days`;
+}
+
+// ---------- subjects (the app's built-in ones) ----------
+export const SUBJECTS = [
+  { name: "Math", emoji: "📐", color: "#5b8cff" },
+  { name: "Physics", emoji: "⚛️", color: "#a46bff" },
+  { name: "History", emoji: "📜", color: "#ff9f43" },
+  { name: "Biology", emoji: "🌿", color: "#4cd964" },
+  { name: "Literature", emoji: "📕", color: "#ff6fa8" },
+  { name: "Geography", emoji: "🌍", color: "#1fc29e" },
+  { name: "Chemistry", emoji: "🧪", color: "#f2b829" },
+  { name: "Computer Science", emoji: "💻", color: "#5775ff" },
+  { name: "Languages", emoji: "💬", color: "#fa7366" },
+];
+export const subjectInfo = (name) => SUBJECTS.find((s) => s.name.toLowerCase() === String(name || "").toLowerCase()) || { name: name || "", emoji: "📘", color: "#8db6ff" };
+
+// guesses a page's subject from its words, like the app does after The First Two Minutes
+export function guessSubject(text) {
+  const t = text.toLowerCase();
+  const keywords = [
+    ["Math", ["equation", "algebra", "function", "theorem", "integral", "derivative", "triangle", "angle", "matematika"]],
+    ["Physics", ["force", "energy", "velocity", "newton", "gravity", "inertia", "fizika"]],
+    ["History", ["war", "empire", "revolution", "king", "treaty", "century", "napoleon", "történelem"]],
+    ["Biology", ["cell", "mitosis", "dna", "organism", "photosynthesis", "biológia", "sejt"]],
+    ["Literature", ["poem", "novel", "author", "character", "irodalom"]],
+    ["Geography", ["climate", "river", "continent", "population", "földrajz"]],
+    ["Chemistry", ["atom", "molecule", "reaction", "acid", "element", "kémia"]],
+    ["Computer Science", ["algorithm", "code", "program", "variable", "array"]],
+    ["Languages", [" – the ", " - the ", "spanish", "french", "german", "words"]],
+  ];
+  let best = ["", 0];
+  for (const [name, words] of keywords) {
+    const hits = words.filter((w) => t.includes(w)).length;
+    if (hits > best[1]) best = [name, hits];
+  }
+  return best[0];
 }
 
 // ---------- collections ----------
@@ -58,13 +99,14 @@ const list = (key) => ({
   remove(id) { store.set(key, store.get(key, []).filter((i) => i.id !== id)); },
 });
 
-export const cards = list("session.cards");      // {id, question, answer, context, topic, due, interval}
-export const log = list("session.log");          // {id, day, seconds, kind, task, explain, nextStep, mood, parked}
-export const library = list("session.library");  // {id, title, text, created}
-export const tasks = list("session.tasks");      // {id, title, subject, due, done}
-export const tests = list("session.tests");      // {id, title, subject, date}
-export const wins = list("session.wins");        // {id, text, day}
-export const reviews = list("session.reviews");  // {day, right, total}
+export const cards = list("session.cards");         // {id, question, answer, context, topic, subject, due, interval}
+export const log = list("session.log");             // {id, day, seconds, kind, task, subject, explain, nextStep, mood, parked}
+export const library = list("session.library");     // {id, title, subject, text, created}
+export const tasks = list("session.tasks");         // {id, title, subject, due, done, minutes}
+export const tests = list("session.tests");         // {id, title, subject, date, time, room, details, result}
+export const timetable = list("session.timetable"); // {id, day 1–5, start, end (minutes), subject, room}
+export const wins = list("session.wins");           // {id, text, day}
+export const reviews = list("session.reviews");     // {day, right, total}
 
 export const settings = {
   goal: () => store.get("session.goal", 20),
@@ -74,22 +116,21 @@ export const settings = {
 };
 
 // ---------- helpers ----------
-export function addToLibrary(title, lines) {
+export function addToLibrary(title, lines, subject = "") {
   const text = lines.join("\n");
-  const items = library.all();
-  const existing = items.find((i) => i.text === text);
+  const existing = library.all().find((i) => i.text === text);
   if (existing) return existing;
-  return library.add({ id: uid(), title: title || "My notes", text, created: today() });
+  return library.add({ id: uid(), title: title || "My notes", subject: subject || guessSubject(text), text, created: today() });
 }
 
-export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = new Set()) {
+export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = new Set(), subject = "") {
   const items = cards.all();
   const seen = new Set(items.map((c) => c.question.toLowerCase()));
   let added = 0;
   for (const p of prompts) {
     if (seen.has(p.question.toLowerCase())) continue;
     const days = rememberedIds.has(p.id) && !missedIds.has(p.id) ? 2 : 1;
-    items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, due: dayString(days), interval: days });
+    items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, subject, due: dayString(days), interval: days });
     seen.add(p.question.toLowerCase());
     added += 1;
   }
@@ -120,72 +161,161 @@ export function weekDays() {
   return Array.from({ length: 7 }, (_, i) => dayString(mondayOffset + i));
 }
 
-// ---------- sample week: made-up notes, cards and plans to try everything ----------
+// newest notes for a subject (for class warm-ups)
+export const notesFor = (subject) => library.all().filter((n) => n.subject && n.subject.toLowerCase() === String(subject).toLowerCase()).pop() || null;
+
+// The next class: later today first, then the coming school days
+export function nextClass() {
+  const classes = timetable.all();
+  if (!classes.length) return null;
+  const now = nowMinutes();
+  for (let offset = 0; offset <= 7; offset++) {
+    const day = dayString(offset);
+    const weekday = isoWeekday(day);
+    const todays = classes.filter((c) => c.day === weekday && (offset > 0 || c.end > now)).sort((a, b) => a.start - b.start);
+    if (!todays.length) continue;
+    const c = todays[0];
+    let when;
+    if (offset === 0) {
+      const left = c.start - now;
+      when = left <= 0 ? "On now" : left < 60 ? `Starts in ${left} minute${left === 1 ? "" : "s"}` : `Today at ${minutesToClock(c.start)}`;
+    } else when = `${offset === 1 ? "Tomorrow" : weekdayLong(day)} at ${minutesToClock(c.start)}`;
+    return { ...c, date: day, when };
+  }
+  return null;
+}
+
+export const warmedUp = (subject, date) => store.get("session.warmups", []).includes(`${subject}|${date}`);
+export const markWarmedUp = (subject, date) => store.set("session.warmups", [...store.get("session.warmups", []), `${subject}|${date}`]);
+
+// ---------- the sample week: the same made-up week as the app ----------
+const SAMPLE_TIMES = ["8:00-8:45", "8:55-9:40", "9:50-10:35", "10:45-11:30", "11:40-12:25", "12:35-13:20"];
+const SAMPLE_CLASSES = [
+  [["Math", "12"], ["Physics", "Lab 2"], ["History", "7"], ["Literature", "12"], ["Geography", "5"], ["PE", "Gym"]],
+  [["Chemistry", "Lab 1"], ["Math", "12"], ["Computer Science", "3"], ["History", "7"], ["Literature", "12"], ["", ""]],
+  [["Physics", "Lab 2"], ["Geography", "5"], ["Math", "12"], ["PE", "Gym"], ["Chemistry", "Lab 1"], ["Literature", "12"]],
+  [["History", "7"], ["Computer Science", "3"], ["Physics", "Lab 2"], ["Math", "12"], ["Geography", "5"], ["", ""]],
+  [["Literature", "12"], ["Chemistry", "Lab 1"], ["Math", "12"], ["Physics", "Lab 2"], ["Computer Science", "3"], ["PE", "Gym"]],
+];
+
+export function sampleTimetable(tag = {}) {
+  const times = SAMPLE_TIMES.map((r) => r.split("-").map(clockToMinutes));
+  const entries = [];
+  SAMPLE_CLASSES.forEach((lessons, d) => lessons.forEach(([subject, room], lesson) => {
+    if (!SUBJECTS.some((s) => s.name === subject)) return; // like the app: no subject, no class (PE)
+    entries.push({ id: uid(), day: d + 1, start: times[lesson][0], end: times[lesson][1], subject, room, ...tag });
+  }));
+  return entries;
+}
+
+// the next such weekday after today (1 = Monday … 7 = Sunday)
+function nextWeekday(weekday) {
+  const current = isoWeekday(today());
+  let ahead = (weekday - current + 7) % 7;
+  if (ahead === 0) ahead = 7;
+  return dayString(ahead);
+}
+
 const SAMPLE_NOTES = [
-  // the same page as The First Two Minutes, so it isn't saved twice
-  { title: "Forces and motion", text: SAMPLE.transcript.join("\n") },
   {
-    title: "The Industrial Revolution",
-    text: [
-      "The Industrial Revolution",
-      "It began in Britain around 1760.",
-      "Steam engines powered the first factories.",
-      "Railways carried coal and goods across the country.",
-      "Cities grew fast as people moved to find work.",
-      "Factory work was long and children often worked too.",
-      "New laws later limited working hours for children.",
-      "The revolution spread to Europe and the United States.",
-    ].join("\n"),
+    title: "The French Revolution (test Tuesday)", subject: "History", created: -3,
+    body: [
+      "The revolution began in 1789, when people in Paris stormed the Bastille.",
+      "France was deep in debt and bread had become very expensive.",
+      "King Louis XVI called the Estates-General to raise more money.",
+      "The Third Estate declared itself the National Assembly.",
+      "The Declaration of the Rights of Man said all citizens are equal.",
+      "In 1792 France became a republic.",
+      "The Terror began in 1793, and thousands were executed.",
+      "Napoleon took power in 1799, and the revolution ended.",
+      "Remember: 1789 Bastille, 1792 republic, 1799 Napoleon",
+    ],
   },
+  {
+    title: "Spanish words: food (quiz Friday)", subject: "Languages", created: -2,
+    body: [
+      "la fresa – the strawberry", "la naranja – the orange", "el pescado – the fish", "la carne – the meat",
+      "el azúcar – the sugar", "la sal – the salt", "el tomate – the tomato",
+    ],
+  },
+  {
+    title: "Triangles", subject: "Math", created: -4,
+    body: [
+      "The angles of a triangle always add up to 180 degrees.",
+      "A right angle is exactly 90 degrees.",
+      "In a right triangle, a² + b² = c² (Pythagoras).",
+      "The longest side of a right triangle is the hypotenuse.",
+      "An equilateral triangle has three equal sides and three equal angles.",
+    ],
+  },
+  { title: "Forces and motion", subject: "Physics", created: -5, body: SAMPLE.transcript.slice(1), titleLine: SAMPLE.transcript[0] },
+];
+
+const SPANISH_UNITS = [
+  [["la madre", "the mother"], ["el padre", "the father"], ["el hermano", "the brother"], ["la hermana", "the sister"],
+    ["el abuelo", "the grandfather"], ["la abuela", "the grandmother"], ["el amigo", "the friend"], ["el niño", "the child"]],
+  [["la casa", "the house"], ["la cocina", "the kitchen"], ["el dormitorio", "the bedroom"]],
 ];
 
 export function loadSampleWeek() {
+  clearSampleWeek(); // never twice
   const tag = { sample: true };
-  const lib = library.all();
-  for (const n of SAMPLE_NOTES) {
-    if (!lib.some((l) => l.text === n.text)) lib.push({ id: uid(), title: n.title, text: n.text, created: dayString(-3), ...tag });
-  }
-  library.save(lib);
 
-  const friday = weekDays()[4] >= today() ? weekDays()[4] : dayString(4);
-  tests.save([...tests.all(), { id: uid(), title: "Physics test", subject: "Physics", date: friday, ...tag }]);
+  library.save([...library.all(), ...SAMPLE_NOTES.map((n) => ({
+    id: uid(), title: n.title, subject: n.subject, created: dayString(n.created),
+    text: [n.titleLine || n.title, ...n.body].join("\n"), ...tag,
+  }))]);
+
+  const tuesday = nextWeekday(2);
+  const cardList = [
+    { question: "The French Revolution began in _____.", answer: "1789", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1 },
+    { question: "In 1789 people in Paris stormed the _____.", answer: "Bastille", subject: "History", topic: "The French Revolution", due: dayString(0), interval: 1 },
+    { question: "Napoleon took power in _____.", answer: "1799", subject: "History", topic: "The French Revolution", due: dayString(1), interval: 2 },
+    { question: "The angles of a triangle add up to _____ degrees.", answer: "180", subject: "Math", topic: "Triangles", due: dayString(0), interval: 2 },
+    // Spanish: the first unit known, three words of the second being learned
+    ...SPANISH_UNITS[0].map(([term, meaning], i) => ({ question: `${meaning} = _____`, answer: term, subject: "Languages", topic: "Spanish", due: dayString(3 + (i % 4)), interval: 8 })),
+    ...SPANISH_UNITS[1].map(([term, meaning], i) => ({ question: `${meaning} = _____`, answer: term, subject: "Languages", topic: "Spanish", due: dayString(i === 2 ? 1 : 0), interval: 1 })),
+  ];
+  cards.save([...cards.all(), ...cardList.map((c) => ({ id: uid(), context: c.question.replace("_____", c.answer), ...c, ...tag }))]);
+
+  tests.save([
+    ...tests.all(),
+    { id: uid(), title: "French Revolution test", subject: "History", date: tuesday, time: "08:00", room: "7", details: "Chapter 4: from 1789 to Napoleon.", ...tag },
+    { id: uid(), title: "Spanish quiz: food", subject: "Languages", date: nextWeekday(5), time: "08:00", room: "", details: "The food words.", ...tag },
+    // last week's quiz, so Home asks how it went
+    { id: uid(), title: "Math quiz: angles", subject: "Math", date: dayString(-1), time: "09:00", room: "12", details: "", ...tag },
+  ]);
+
   tasks.save([
     ...tasks.all(),
-    { id: uid(), title: "Read the forces notes once", subject: "Physics", due: today(), done: false, ...tag },
-    { id: uid(), title: "History essay plan", subject: "History", due: today(), done: false, ...tag },
-    { id: uid(), title: "Maths homework, page 42", subject: "Maths", due: dayString(1), done: false, ...tag },
-    { id: uid(), title: "Revise the steam engine timeline", subject: "History", due: dayString(2), done: false, ...tag },
-    { id: uid(), title: "Bring the lab report", subject: "Physics", due: dayString(-1), done: true, ...tag },
+    { id: uid(), title: "Read the French Revolution notes once", subject: "History", minutes: 15, due: dayString(0), done: false, ...tag },
+    { id: uid(), title: "Five triangle problems", subject: "Math", minutes: 25, due: dayString(0), done: true, ...tag },
+    { id: uid(), title: "Today’s Spanish words", subject: "Languages", minutes: 5, due: dayString(0), done: false, ...tag },
+    { id: uid(), title: "Physics lab report", subject: "Physics", minutes: 40, due: dayString(2), done: false, ...tag },
   ]);
 
-  cards.save([
-    ...cards.all(),
-    { id: uid(), question: "First law: _____ keeps an object still or in motion.", answer: "inertia", context: "First law: inertia keeps an object still or in motion.", topic: "Forces and motion", due: today(), interval: 1, ...tag },
-    { id: uid(), question: "Second law: force equals mass times _____.", answer: "acceleration", context: "Second law: force equals mass times acceleration.", topic: "Forces and motion", due: today(), interval: 2, ...tag },
-    { id: uid(), question: "_____ engines powered the first factories.", answer: "Steam", context: "Steam engines powered the first factories.", topic: "The Industrial Revolution", due: today(), interval: 1, ...tag },
-    { id: uid(), question: "Railways carried _____ and goods across the country.", answer: "coal", context: "Railways carried coal and goods across the country.", topic: "The Industrial Revolution", due: dayString(2), interval: 2, ...tag },
-  ]);
+  // a timetable only if there isn't one: two would clash
+  if (!timetable.all().length) timetable.save(sampleTimetable(tag));
 
-  const past = [
-    [-6, 600, "Maths homework", "How to factor a quadratic", 4],
-    [-5, 1500, "History reading", "Why railways mattered", 3],
-    [-4, 120, "Forces and motion", "", 4, "two-minutes"],
-    [-3, 900, "Physics practice questions", "F = ma with units", 5],
-    [-1, 1500, "Essay outline", "My three main arguments", 4],
+  // a few days of focus, so Progress has a week to show (two began with The First Two Minutes)
+  const plan = [
+    [6, 15, "Math", "Angles", "focus", 4, 3, 1],
+    [5, 25, "History", "French Revolution notes", "focus", 4, 2, 2],
+    [4, 10, "Languages", "Spanish words", "two-minutes", 3, 3, 0],
+    [3, 30, "Physics", "Forces and motion", "focus", 4, 2, 3],
+    [2, 20, "History", "French Revolution notes", "two-minutes", 3, 3, 1],
+    [1, 25, "Math", "Five triangle problems", "focus", 3, 1, 0],
+    [1, 5, "Languages", "Spanish words", "focus", 2, 1, 0],
   ];
-  log.save([
-    ...log.all(),
-    ...past.map(([d, seconds, task, explain, mood, kind]) => ({
-      id: uid(), day: dayString(d), seconds, kind: kind || "focus", task, explain, nextStep: "", mood, parked: d % 2 ? 1 : 0, ...tag,
-    })),
-  ]);
-  wins.save([...wins.all(), { id: uid(), text: "Finished the lab report a day early", day: dayString(-2), ...tag }]);
-  reviews.save([...reviews.all(), { day: dayString(-2), right: 3, total: 4, ...tag }]);
+  log.save([...log.all(), ...plan.map(([ago, minutes, subject, task, kind, , after, parked]) => ({
+    id: uid(), day: dayString(-ago), seconds: minutes * 60, kind, task, subject, explain: "", nextStep: "", mood: 6 - after, parked, ...tag,
+  }))]);
+
   store.set("session.sampleLoaded", true);
 }
 
 export function clearSampleWeek() {
-  for (const c of [cards, log, library, tasks, tests, wins, reviews]) c.save(c.all().filter((i) => !i.sample));
+  for (const c of [cards, log, library, tasks, tests, wins, reviews, timetable]) c.save(c.all().filter((i) => !i.sample));
   store.set("session.sampleLoaded", false);
 }
 
@@ -195,4 +325,27 @@ export function resetEverything() {
   try {
     Object.keys(localStorage).filter((k) => k.startsWith("session.")).forEach((k) => localStorage.removeItem(k));
   } catch { /* nothing stored */ }
+}
+
+// ---------- keeping her work safe ----------
+// asks the browser not to clear this site's data when space runs low
+export async function askToKeepData() {
+  try {
+    if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch { /* not supported, fine */ }
+}
+
+export function makeBackup() {
+  const data = {};
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("session.")) data[k] = localStorage.getItem(k);
+  } catch { /* nothing stored */ }
+  return { app: "Session web", version: 1, saved: new Date().toISOString(), data };
+}
+
+export function restoreBackup(backup) {
+  if (!backup || backup.app !== "Session web" || typeof backup.data !== "object") throw new Error("This isn’t a Session backup.");
+  resetEverything();
+  for (const [k, v] of Object.entries(backup.data)) if (k.startsWith("session.") && typeof v === "string") localStorage.setItem(k, v);
+  store.set("session.lastBackup", backup.saved);
 }

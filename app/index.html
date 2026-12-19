@@ -63,7 +63,7 @@
       <aside class="install glass" id="install-tip" hidden>
         <p><b>Keep it on your Home Screen.</b> Tap <span class="share-ico" aria-label="Share">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M6 11v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8"/></svg></span>
-          then <b>Add to Home Screen</b>. It opens like an app and works offline.</p>
+          then <b>Add to Home Screen</b>. It opens like an app, works offline, and keeps everything you save there.</p>
         <button class="icon-btn small" id="install-close" type="button" aria-label="Hide this tip">✕</button>
       </aside>
     </section>
@@ -275,6 +275,7 @@
       <h2 id="paste-title">Add notes</h2>
       <p class="scan-tip"><span>📷</span><span>Tap the box, then <b>Scan Text</b> to read a paper page with your camera, or paste your notes.</span></p>
       <label class="field"><span>Title</span><input id="paste-name" maxlength="60" placeholder="Photosynthesis, chapter 3"></label>
+      <label class="field"><span>Subject</span><input id="paste-subject" list="subject-list" maxlength="40" placeholder="Biology"></label>
       <label class="sr-only" for="paste-input">Your notes</label>
       <textarea id="paste-input" rows="8" placeholder="One idea per line works best."></textarea>
       <p class="error" id="paste-error" role="alert"></p>
@@ -301,6 +302,47 @@
     <div class="story-page" id="story-page"></div>
     <p class="story-hint">Tap to go on</p>
   </div>
+
+  <datalist id="subject-list"></datalist>
+
+  <!-- Timetable -->
+  <div class="sheet-backdrop" id="tt-sheet" hidden>
+    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="tt-title">
+      <h2 id="tt-title">Timetable</h2>
+      <div class="segmented" id="tt-days" role="tablist" aria-label="Day"></div>
+      <ul class="items" id="tt-list"></ul>
+      <form class="tt-form" id="tt-form" autocomplete="off">
+        <p class="caps">Add a class</p>
+        <div class="tt-grid">
+          <label class="field"><span>Starts</span><input id="tt-start" type="time" value="08:00" required></label>
+          <label class="field"><span>Ends</span><input id="tt-end" type="time" value="08:45" required></label>
+          <label class="field"><span>Subject</span><input id="tt-subject" list="subject-list" maxlength="40" required placeholder="Math"></label>
+          <label class="field"><span>Room</span><input id="tt-room" maxlength="16" placeholder="12"></label>
+        </div>
+        <button class="btn glass" type="submit">+ Add class</button>
+      </form>
+      <div class="actions">
+        <button class="btn link" id="tt-sample" type="button">Use the sample timetable</button>
+        <button class="btn link danger-text" id="tt-clear" type="button">Clear the timetable</button>
+        <button class="btn primary" type="button" data-close-sheet>Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Two-minute warm-up before a class -->
+  <div class="overlay warmup" id="warmup" hidden role="dialog" aria-modal="true" aria-labelledby="wu-title">
+    <div class="warmup-inner">
+      <button class="icon-btn wu-close" id="wu-close" type="button" aria-label="Close">✕</button>
+      <p class="caps">Warm-up · 2 min</p>
+      <h2 class="title" id="wu-title">Warm up</h2>
+      <p class="subtitle" id="wu-when"></p>
+      <section class="wu-section" id="wu-questions"></section>
+      <section class="wu-section" id="wu-ideas" hidden></section>
+      <button class="btn primary" id="wu-ready" type="button">✓ Ready for class</button>
+    </div>
+  </div>
+
+  <input type="file" id="restore-file" accept=".json,application/json" hidden>
 
   <div class="toast" id="toast" role="status" hidden></div>
 

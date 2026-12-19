@@ -77,7 +77,7 @@ const COMMON_VERBS = new Set([
   "work", "grow", "split", "join", "break", "build", "connect", "depend", "describe", "explain",
   "occur", "result", "provide", "require", "control", "protect", "store", "transport",
   // a few more that show up in school notes
-  "push", "pull", "equal", "measure", "kick", "brake", "slide", "speed", "stay", "act", "found",
+  "push", "pull", "equal", "measure", "kick", "brake", "slide", "speed", "stay", "act", "found", "add", "raise", "say",
   // irregular past forms, so "It _____ in Britain" isn't asked
   "began", "became", "made", "took", "went", "grew", "gave", "led", "came", "built", "brought", "fought",
   "won", "lost", "wrote", "spoke", "rose", "fell", "held", "kept", "left", "meant", "ran", "sent", "spread",
@@ -85,7 +85,10 @@ const COMMON_VERBS = new Set([
 ]);
 
 // adverbs and fillers a tagger would skip
-const FILLERS = new Set(["around", "later", "fast", "soon", "almost", "quite", "rather", "ever", "well", "across", "away", "instead"]);
+const FILLERS = new Set([
+  "around", "later", "fast", "soon", "almost", "quite", "rather", "ever", "well", "across", "away", "instead",
+  "exactly", "nearly", "mostly", "usually", "simply", "probably", "especially", "roughly", "deep", "itself", "themselves",
+]);
 
 // ---------- Small helpers ----------
 
@@ -151,6 +154,8 @@ export function contentLemmas(text, language = "en") {
 export function topic(lines) {
   const first = (lines[0] || "").trim();
   if (!first || first.length > 60 || first.endsWith(".")) return "your notes";
+  // "la fresa – the strawberry" is a word, not a title
+  if (lines.length > 1 && / [–—=→] | - /.test(first) && first.split(/\s+/).length <= 9 && !first.includes("(")) return "your notes";
   let title = first;
   const paren = title.indexOf("(");
   if (paren >= 0) title = title.slice(0, paren);
@@ -398,9 +403,69 @@ const lowercasedFirstWord = (text) => {
   return text[0].toLowerCase() + text.slice(1);
 };
 
+// ---------- Word lists ("la fresa – the strawberry") ----------
+// A page of vocabulary is learned word by word. Look-alike words ("el tomate –
+// the tomato") are easy, so the three picked are the ones that need practice.
+const SEPARATORS = [" – ", " — ", " - ", " = ", " → ", " -> ", ": ", "\t"];
+const isShortPart = (text) => {
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length >= 1 && words.length <= 4 && text.length <= 32 && !text.includes("=");
+};
+
+export function vocabularyPairs(lines) {
+  const start = topic(lines) !== "your notes" ? 1 : 0; // the title line isn't a word
+  const found = [];
+  for (let index = start; index < lines.length; index++) {
+    const line = lines[index];
+    for (const sep of SEPARATORS) {
+      const at = line.indexOf(sep);
+      if (at < 0) continue;
+      const term = line.slice(0, at).trim();
+      const meaning = line.slice(at + sep.length).trim().replace(/^[.,;\s]+|[.,;\s]+$/g, "");
+      if (isShortPart(term) && isShortPart(meaning)) { found.push({ line: index, term, meaning }); break; }
+    }
+  }
+  const body = Math.max(lines.length - start, 1);
+  return found.length >= 4 && found.length >= body * 0.6 ? found : null;
+}
+
+const core = (text) => withoutArticle(normalized(text));
+function wordDifficulty(pair) {
+  const term = core(pair.term);
+  const meaning = core(pair.meaning);
+  return editDistance(term, meaning) / Math.max(term.length, meaning.length, 1);
+}
+
+function vocabularyDistillation(lines, pairs, pageTopic, count) {
+  const chosen = pairs
+    .slice()
+    .sort((a, b) => {
+      const da = wordDifficulty(a), db = wordDifficulty(b);
+      if (Math.abs(da - db) > 0.001) return db - da;               // least alike first
+      if (core(a.term).length !== core(b.term).length) return core(b.term).length - core(a.term).length;
+      return a.line - b.line;
+    })
+    .slice(0, count)
+    .sort((a, b) => a.line - b.line);
+  const ideas = chosen.map((p, i) => ({ id: i, sentence: lines[p.line].trim(), lineIndices: [p.line] }));
+  // producing the word is harder (and more useful) than recognising it
+  const prompts = chosen.map((p, i) => ({ id: i, question: `${p.meaning} = ${BLANK}`, answer: p.term, context: `${p.term} – ${p.meaning}` }));
+  return {
+    topic: pageTopic,
+    ideas,
+    prompts,
+    vocabulary: true,
+    wordCount: pairs.length,
+    firstStep: `Say these ${chosen.length} words out loud, twice each: the word, then what it means.`,
+    smallerStep: "Say just the first word out loud, twice. That’s all.",
+  };
+}
+
 // Three key ideas, one tiny first step and three recall cards.
 export function distill(lines, count = IDEA_COUNT) {
   const pageTopic = topic(lines);
+  const pairs = vocabularyPairs(lines);
+  if (pairs) return vocabularyDistillation(lines, pairs, pageTopic, count);
   const units = sentenceUnits(lines);
   const ranked = rankedUnitIndices(units, count);
   const ideas = ranked.map((u, position) => ({ id: position, sentence: units[u].text, lineIndices: units[u].lineIndices }));
