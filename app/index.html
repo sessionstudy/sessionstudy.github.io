@@ -59,6 +59,7 @@
         <button class="btn primary" id="start" type="button">I can’t get started</button>
         <button class="btn link" id="start-alt" type="button">Use my own notes</button>
         <p class="footer-links"><button type="button" id="skip-intro">Skip the introduction</button><span>·</span><a href="#" data-feedback>Send feedback</a></p>
+        <p class="footer-links"><button type="button" id="paste-work" hidden>Tried it in Safari? Bring my work from Safari</button></p>
       </div>
       <aside class="install glass" id="install-tip" hidden>
         <p><b>Keep it on your Home Screen.</b> Tap <span class="share-ico" aria-label="Share">
@@ -382,6 +383,28 @@
       <div class="actions">
         <button class="btn primary" id="practice-all" type="button">Practice all now</button>
         <button class="btn link quiet" id="cards-close" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Get Session onto the Home Screen -->
+  <div class="gate" id="install-gate" hidden role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="gate-inner">
+      <img class="gate-icon" src="icons/icon-512.png" alt="" width="92" height="92">
+      <h1 class="gate-title" id="gate-title">Get Session</h1>
+      <p class="gate-sub" id="gate-sub"></p>
+      <ol class="gate-steps" id="gate-steps"></ol>
+      <div class="gate-carry" id="gate-carry" hidden>
+        <b id="gate-carry-title"></b>
+        <p id="gate-carry-note"></p>
+        <button class="btn glass small" id="gate-copy-work" type="button"></button>
+      </div>
+      <div class="gate-actions">
+        <button class="btn purple" id="gate-install" type="button" hidden></button>
+        <button class="btn glass" id="gate-copy-link" type="button" hidden></button>
+        <button class="btn purple" id="gate-done" type="button"></button>
+        <button class="btn link" id="gate-back" type="button" hidden></button>
+        <button class="btn link quiet" id="gate-skip" type="button"></button>
       </div>
     </div>
   </div>

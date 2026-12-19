@@ -188,3 +188,13 @@ function focusTimer(running) {
     draw();
   }, 1000);
 }
+
+// ---------- Get Session: the steps in English or Hungarian ----------
+const langButtons = [...document.querySelectorAll(".lang-switch button")];
+function setLang(lang) {
+  document.querySelectorAll("#get [data-en]").forEach((el) => (el.textContent = el.dataset[lang]));
+  langButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+}
+langButtons.forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+// a Hungarian phone sees Hungarian button names, so start in Hungarian there
+if (/^hu\b/i.test(navigator.language || "")) setLang("hu");

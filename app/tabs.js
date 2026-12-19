@@ -2,6 +2,7 @@
 
 import * as E from "./engine.js";
 import * as D from "./data.js";
+import { canInstall, openGate, pasteWork } from "./install.js";
 import { esc, speech, toggleRead, startExperience, startReview, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -239,6 +240,12 @@ function renderHome() {
         </div>
       </div>
     </header>
+
+    ${canInstall ? `
+    <button class="acard get-app" type="button" data-act="get-app">
+      <img src="icons/icon-192.png" alt="" width="44" height="44">
+      <span><b>Put Session on your Home Screen</b><small>Then it opens like an app and keeps your work safe.</small></span>${I.chev}
+    </button>` : ""}
 
     ${D.sampleLoaded() ? `
     <article class="acard sample-week">
@@ -1516,6 +1523,8 @@ function openPrivacy() {
     <p class="muted">${standalone ? "You’re using Session from your Home Screen, so it keeps everything you save." : "Tip: add Session to your Home Screen and use it from there. Safari keeps a separate copy."} A backup lets you move it to another device, or keep it extra safe.</p>
     <div class="two-btns"><button class="soft-btn" type="button" data-act="backup">⬆︎<span>Back up</span></button><button class="soft-btn" type="button" data-act="restore">⬇︎<span>Restore</span></button></div>
     <p class="muted small">${D.store.get("session.lastBackup", null) ? `Last backup: ${new Date(D.store.get("session.lastBackup")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No backup yet."}</p>
+    ${canInstall ? `<button class="btn purple" type="button" data-act="get-app">📲<span>Put Session on your Home Screen</span></button>` : ""}
+    ${standalone ? `<button class="soft-btn wide" type="button" data-act="paste-work">⬇︎<span>Bring my work from Safari</span></button>` : ""}
     <hr>
     ${D.sampleLoaded() ? `<button class="link-row" type="button" data-act="sample-clear"><span>Remove the sample week</span></button>` : `<button class="link-row" type="button" data-act="sample-week"><span>Load the sample week</span></button>`}
     <button class="link-row" type="button" data-act="cards-sheet"><span>Manage my cards</span></button>
@@ -1790,6 +1799,8 @@ function handleTap(t) {
       break;
     }
     case "search": openSearch(); break;
+    case "get-app": closeList(); openGate(); break;
+    case "paste-work": closeList(); pasteWork(); break;
     case "pick-focus-task": openFocusPicker(); break;
     case "week-timetable": openWeekTimetable(); break;
     case "cal-today": calMonth = D.today().slice(0, 7); selectedDay = D.today(); renderSchedule(); break;
