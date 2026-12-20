@@ -738,14 +738,12 @@ $("#practice-all").addEventListener("click", () => {
   openReview({ practice: true });
 });
 
-// ---------- feedback (opens an email, nothing is sent by itself) ----------
+// ---------- feedback (opens a chat with @sessionstudyapp on Instagram, nothing is sent by itself) ----------
 // one listener for the whole page, so links drawn later (in the tabs) work too
 document.addEventListener("click", (e) => {
   if (!e.target.closest("[data-feedback]")) return;
   e.preventDefault();
-  const device = `${navigator.userAgent}\nScreen: ${screen.width}×${screen.height}\nHome Screen app: ${standalone ? "yes" : "no"}`;
-  const body = `What happened, or what would you change?\n\n\n---\n${device}`;
-  location.href = `mailto:nagybalazsdeveloper@icloud.com?subject=${encodeURIComponent("Session web feedback")}&body=${encodeURIComponent(body)}`;
+  location.href = "https://ig.me/m/sessionstudyapp";
 });
 
 // ---------- own notes ----------
