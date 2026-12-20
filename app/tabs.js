@@ -375,7 +375,7 @@ function renderHome() {
 
     ${autopilotCardHtml()}
 
-    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>`;
+    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
 }
 
 function classRow(c, pill, live, note) {
@@ -1420,7 +1420,7 @@ function renderProgress() {
       <button class="link-row" type="button" data-act="intro">${I.question}<span>Show the getting started guide again</span></button>
     </article>
 
-    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>`;
+    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
 }
 
 // ---------- one sheet for lists: notes, search, subjects, journal, settings ----------

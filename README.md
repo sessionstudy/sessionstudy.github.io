@@ -1,4 +1,4 @@
-# Balázs Nagy · portfolio
+# Session · website
 
 My personal site. It shows **Session**, the study app I'm building for the Swift Student Challenge 2027.
 
