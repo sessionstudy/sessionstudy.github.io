@@ -12,6 +12,7 @@ import { subjectStyle, subjectSymbol } from "./look.js";
 import { openPlanner, openPlanBuilder, setPlannerHooks } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openSubjectWorkspace, savePracticeExam } from "./subjects.js";
 import { openWeekRecap, weekRecap, recapLine, miniBars } from "./recap.js";
+import { autopilotCardHtml, handleAutopilotTap } from "./autopilot.js";
 import { esc, speech, toggleRead, startExperience, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -214,6 +215,7 @@ function renderHome() {
   const due = D.dueCards();
   const total = D.cards.all().length;
   const lang = homeLanguage();
+  const goalPct = Math.min(1, D.minutesOn(D.today()) / Math.max(D.settings.goal(), 1));
   const week = weekRecap();
   const allTasks = D.tasks.all();
   const todayTasks = allTasks.filter((t) => t.due === D.today());
@@ -237,17 +239,16 @@ function renderHome() {
   const warmTarget = coming.find((c) => D.notesFor(c.subject) && !D.warmedUp(c.subject, c.date));
 
   el.innerHTML = `
-    <header class="home-head">
-      <div>
-        <p class="date-caps">${dateCaps}</p>
-        <h1 class="logo" tabindex="-1">SESSION</h1>
-        <p class="tagline">Learn in Flow.</p>
-      </div>
-      <div class="hh-right">
-        <p class="flow">${I.spark4}FLOW ONLINE</p>
+    <header class="home-head hx">
+      <div class="hx-row"><p class="date-caps">${dateCaps}</p><p class="flow ${goalPct >= 1 ? "secured" : ""}">${I.spark4}${goalPct >= 1 ? "FLOW SECURED" : "FLOW ONLINE"}</p></div>
+      <div class="hx-row mid">
+        <div class="hx-id"><h1 class="logo" tabindex="-1">SESSION</h1><p class="tagline">Learn in Flow.</p></div>
         <div class="hh-btns">
           <button class="round-btn dark" type="button" data-act="search" aria-label="Search everything you studied">${I.search}</button>
-          <span class="orb-btn" aria-hidden="true"><i></i></span>
+          <span class="goal-orb" role="img" aria-label="Daily focus goal, ${Math.round(goalPct * 100)} percent complete">
+            <svg viewBox="0 0 43 43" aria-hidden="true"><defs><linearGradient id="orbring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ccd1fa"/><stop offset=".5" stop-color="#b59ce3"/><stop offset="1" stop-color="#8f67c7"/></linearGradient></defs>
+              <circle cx="21.5" cy="21.5" r="20" class="trk"/><circle cx="21.5" cy="21.5" r="20" class="arc" stroke-dasharray="${(2 * Math.PI * 20).toFixed(2)}" stroke-dashoffset="${(2 * Math.PI * 20 * (1 - Math.max(goalPct, 0.025))).toFixed(2)}"/></svg>
+            <i></i><b></b></span>
         </div>
       </div>
     </header>
@@ -259,11 +260,11 @@ function renderHome() {
     </button>` : ""}
 
     ${D.sampleLoaded() ? `
-    <article class="acard sample-week lum">
-      <span class="sw-ico">${I.tray}</span>
+    <div class="sw-banner">
+      <span class="swb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5.7 4.5h12.6c.9 0 1.6.6 1.9 1.4L22 11.5v6.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6.5l1.8-5.6c.3-.8 1-1.4 1.9-1.4zM4.4 11.2h4.3l1.3 2.3h4l1.3-2.3h4.3l-1.6-5H6z"/><path class="f" d="M7 7.6h10v1.3H7zM6.4 9.6h11.2v1.3H6.4z" opacity=".55"/></svg></span>
       <div><b>Sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
-      <button class="pill" type="button" data-act="sample-clear">Remove</button>
-    </article>` : ""}
+      <button class="glass-cap" type="button" data-act="sample-clear">Remove</button>
+    </div>` : ""}
 
     <article class="acard ftm lum">
       <button class="ftm-main" type="button" data-act="intro" aria-label="Start The First Two Minutes">
@@ -309,8 +310,8 @@ function renderHome() {
       <span class="wk-play">${I.playCircle}</span>
     </button>`}
 
-    <button class="acard row-link slim" type="button" data-act="tour">
-      <span class="rl-ico plain">${I.map}</span><span class="rl-text"><b>See everything SESSION can do</b></span>${I.chev}
+    <button class="quiet-row" type="button" data-act="tour">
+      <span class="qr-ico mist">${I.map}</span><span class="qr-text"><b>See everything SESSION can do</b></span>${I.chev}
     </button>
 
     ${askHow.map((t) => `
@@ -366,12 +367,13 @@ function renderHome() {
     </article>` : ""}
 
     ${!hasTasks || !hasTimetable ? `
-    <button class="acard row-link" type="button" data-tab-go="schedule">
-      <span class="rl-ico lav">${I.calPlus}</span>
-      <span class="rl-text"><b>Plan your week</b><small>Tasks, your timetable, tests</small></span>${I.chev}
+    <button class="quiet-row" type="button" data-tab-go="schedule">
+      <span class="qr-ico ice">${I.calPlus}</span><span class="qr-text"><b>Plan your week</b><small>Tasks, your timetable, tests</small></span>${I.chev}
     </button>` : ""}
 
     ${subjectsCardHtml()}
+
+    ${autopilotCardHtml()}
 
     <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">Made by Balázs Nagy</a></p>`;
 }
@@ -425,15 +427,18 @@ Object.assign(I, {
 // ======================================================================
 // FOCUS, like the app: one task, a slider, a big ring, Begin
 // ======================================================================
+const FO_SCOPE = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>';
 function ringSvg(progress, id = "f-ring") {
   const C = 2 * Math.PI * 100;
-  return `<svg viewBox="0 0 240 240" aria-hidden="true">
-    <defs><linearGradient id="ringGrad" x1="0.1" y1="0" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#7cc8f2"/><stop offset="0.45" stop-color="#cfc9ff"/><stop offset="1" stop-color="#9b6fe0"/></linearGradient></defs>
-    <circle class="dots" cx="120" cy="120" r="114"/>
-    <circle class="track" cx="120" cy="120" r="100"/>
-    <circle class="fill" id="${id}" cx="120" cy="120" r="100" stroke="url(#ringGrad)" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - progress)}"/>
-  </svg>`;
+  return `<span class="dial-glow" aria-hidden="true"></span>
+    <svg class="dial-dash" viewBox="0 0 264 264" aria-hidden="true"><defs><linearGradient id="dashGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="rgba(204,209,250,.24)"/><stop offset=".35" stop-color="rgba(181,156,227,.2)"/><stop offset=".7" stop-color="rgba(143,103,199,.18)"/><stop offset="1" stop-color="rgba(91,89,168,.18)"/></linearGradient></defs>
+      <circle cx="132" cy="132" r="131.5"/></svg>
+    <span class="dial-track" aria-hidden="true"></span>
+    <span class="dial-ring blur" id="${id}-b" style="--p:${progress}" aria-hidden="true"></span>
+    <span class="dial-ring-wrap" aria-hidden="true"><span class="dial-ring" id="${id}-c" style="--p:${progress}"></span></span>
+    <span class="dial-hair" aria-hidden="true"></span>
+    <svg class="dial-compat" viewBox="0 0 240 240" aria-hidden="true"><circle id="${id}" cx="120" cy="120" r="100" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - progress)}"/></svg>`;
 }
 
 function renderFocus() {
@@ -444,6 +449,9 @@ function renderFocus() {
 
   const length = Math.min(90, Math.max(5, D.store.get("session.focusLength", 25)));
   const task = D.store.get("session.focusTask", "");
+  const linked = D.tasks.all().find((t) => t.id === D.store.get("session.focusTaskId", null));
+  // the icon takes the linked task's priority colour, like the app
+  const foTone = !task ? "mist" : linked?.priority === "high" ? "high" : linked?.priority === "low" ? "low" : "normal";
   const todayLogs = D.log.all().filter((e) => e.day === D.today());
   const todayMin = Math.round(todayLogs.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
   el.innerHTML = `
@@ -456,8 +464,8 @@ function renderFocus() {
 
     <article class="acard focus-setup">
       <button class="focus-on" type="button" data-act="pick-focus-task">
-        <span class="fo-ico">${I.checklist}</span>
-        <span class="fo-text"><small>Focus on</small><b>${esc(task || "Choose one task")}</b></span>
+        <span class="fo-ico ${foTone}">${task ? I.checklist : FO_SCOPE}</span>
+        <span class="fo-text"><small>Focus on</small><b>${esc(task || "Choose one clear task")}</b></span>
         <span class="updown">${I.updown}</span>
       </button>
       <div class="len-head"><span class="caps-gray">Focus length</span><b class="lav-num" id="len-label">${length} min</b></div>
@@ -532,6 +540,7 @@ function tickFocus() {
     const ring = $("#f-ring");
     const C = 2 * Math.PI * Number(ring.getAttribute("r"));
     ring.style.strokeDashoffset = String(C * (1 - left / (a.minutes * 60)));
+    for (const r of [$("#f-ring-c"), $("#f-ring-b")]) r?.style.setProperty("--p", String(left / (a.minutes * 60)));
   }
 }
 
@@ -1641,6 +1650,7 @@ $("#tabs").addEventListener("click", (e) => {
 function handleTap(t) {
   const d = t.dataset;
   if (handleSubjectTap(t)) return;
+  if (handleAutopilotTap(t)) return;
   if (d.subject) { closeList(); openSubjectWorkspace(d.subject); return; }
   if (d.cal) {
     const [y, m] = calMonth.split("-").map(Number);

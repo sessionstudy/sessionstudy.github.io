@@ -10,10 +10,14 @@ function current() { return bar.querySelector('button[aria-current="page"]') || 
 function place(btn, { instant = false } = {}) {
   if (!btn || !bubble) return;
   const from = parseFloat(bubble.style.getPropertyValue("--bx")) || 0;
-  const to = btn.offsetLeft;
+  // like iOS 26 the selection pill is a little wider than its tab (81pt for a 69pt tab), kept inside the bar
+  const inset = parseFloat(getComputedStyle(bar).paddingLeft) || 3;
+  const wide = innerWidth < 768;
+  const width = wide ? Math.min(btn.offsetWidth + 12, bar.clientWidth - inset * 2) : btn.offsetWidth;
+  const to = Math.max(inset, Math.min(bar.clientWidth - inset - width, btn.offsetLeft - (width - btn.offsetWidth) / 2));
   if (instant || calm()) bubble.classList.add("instant");
   bubble.style.setProperty("--bx", `${to}px`);
-  bubble.style.setProperty("--bw", `${btn.offsetWidth}px`);
+  bubble.style.setProperty("--bw", `${width}px`);
   if (instant || calm()) { void bubble.offsetWidth; bubble.classList.remove("instant"); return; }
   // a longer jump stretches more, like a drop of liquid
   if (Math.abs(to - from) > 4) {
