@@ -1,0 +1,87 @@
+// The iOS 26 tab bar's Liquid Glass behaviour: the selected tab sits in a
+// glass bubble that slides (and stretches like liquid) to the new tab, swells
+// like a lens while pressed, and follows the finger when it drags across.
+const bar = document.querySelector(".tabbar");
+const bubble = bar?.querySelector(".tab-bubble");
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.body.classList.contains("calm");
+
+function current() { return bar.querySelector('button[aria-current="page"]') || bar.querySelector("button"); }
+
+function place(btn, { instant = false } = {}) {
+  if (!btn || !bubble) return;
+  const from = parseFloat(bubble.style.getPropertyValue("--bx")) || 0;
+  const to = btn.offsetLeft;
+  if (instant || calm()) bubble.classList.add("instant");
+  bubble.style.setProperty("--bx", `${to}px`);
+  bubble.style.setProperty("--bw", `${btn.offsetWidth}px`);
+  if (instant || calm()) { void bubble.offsetWidth; bubble.classList.remove("instant"); return; }
+  // a longer jump stretches more, like a drop of liquid
+  if (Math.abs(to - from) > 4) {
+    bubble.style.setProperty("--stretch", `${1 + Math.min(Math.abs(to - from) / btn.offsetWidth, 3) * 0.12}`);
+    bubble.classList.remove("squish");
+    void bubble.offsetWidth;
+    bubble.classList.add("squish");
+  }
+}
+
+if (bar && bubble) {
+  // follow the selection, wherever it's changed from
+  new MutationObserver(() => place(current())).observe(bar, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
+  addEventListener("resize", () => place(current(), { instant: true }));
+  // the first time the tabs show, no slide
+  new MutationObserver(() => { if (!bar.closest("[hidden]")) place(current(), { instant: true }); })
+    .observe(document.getElementById("tabs"), { attributes: true, attributeFilter: ["hidden"] });
+  requestAnimationFrame(() => place(current(), { instant: true }));
+  // label widths settle once the fonts are in
+  document.fonts?.ready.then(() => place(current(), { instant: true }));
+  matchMedia("(min-width: 768px)").addEventListener?.("change", () => setTimeout(() => place(current(), { instant: true }), 50));
+
+  // press: the bubble swells into a lens; drag: it follows the finger
+  let down = null;
+  const buttons = () => [...bar.querySelectorAll("button")];
+  const nearest = (x) => buttons().reduce((best, b) => {
+    const r = b.getBoundingClientRect();
+    const d = Math.abs(r.left + r.width / 2 - x);
+    return d < best.d ? { b, d } : best;
+  }, { b: null, d: Infinity }).b;
+
+  bar.addEventListener("pointerdown", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    down = { x: e.clientX, id: e.pointerId, moved: false, start: btn };
+    bar.classList.add("pressing");
+    // the lens grows from the tab that was touched
+    place(btn);
+  });
+  bar.addEventListener("pointermove", (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    if (Math.abs(e.clientX - down.x) > 8) {
+      if (!down.moved) { down.moved = true; try { bar.setPointerCapture(e.pointerId); } catch { /* fine */ } }
+      const r = bar.getBoundingClientRect();
+      const w = parseFloat(bubble.style.getPropertyValue("--bw")) || 60;
+      const x = Math.max(4, Math.min(r.width - w - 4, e.clientX - r.left - w / 2));
+      bubble.classList.add("dragging");
+      bubble.style.setProperty("--bx", `${x}px`);
+    }
+  });
+  const release = (e) => {
+    if (!down) return;
+    const was = down;
+    down = null;
+    bar.classList.remove("pressing");
+    bubble.classList.remove("dragging");
+    if (was.moved) {
+      const target = nearest(e.clientX);
+      if (target) {
+        // the click that follows a drag would land on the first tab: take it over
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        bar.addEventListener("click", swallow, { capture: true });
+        setTimeout(() => { bar.removeEventListener("click", swallow, { capture: true }); target.click(); }, 30);
+      }
+    } else if (e.type === "pointercancel") place(current());
+  };
+  bar.addEventListener("pointerup", release);
+  bar.addEventListener("pointercancel", release);
+  // a tap that didn't change tabs: settle back
+  bar.addEventListener("click", () => setTimeout(() => place(current()), 0));
+}

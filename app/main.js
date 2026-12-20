@@ -4,6 +4,7 @@ import { setExitHandler, startIntro } from "./app.js";
 import { showTabs, toast, applyPrefs } from "./tabs.js";
 import * as D from "./data.js";
 import { startInstallGuide, pasteWork } from "./install.js";
+import "./tabbar.js";
 
 applyPrefs();
 
