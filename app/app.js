@@ -834,7 +834,20 @@ if (standalone) $("#brand").setAttribute("href", "https://sessionstudy.github.io
 
 // ---------- offline ----------
 if ("serviceWorker" in navigator && location.protocol === "https:") {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  // a new version takes over: load it once, so you see it straight away
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+    .then((reg) => {
+      // look for an update whenever Session comes back to the front
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+    })
+    .catch(() => {});
 }
 
 export function openCardsSheet() { renderCardList(); cardsSheet.hidden = false; }

@@ -1,13 +1,13 @@
 // Keeps Session working offline. It always tries the network first, so updates
 // show up straight away, and falls back to the saved copy when there's no signal.
-const CACHE = "session-web-v18";
+const CACHE = "session-web-v19";
 const FILES = [
   "./", "./index.html", "./app.css", "./main.js", "./app.js", "./tabs.js", "./data.js", "./engine.js", "./install.js", "./ui.js", "./review.js", "./courses.js", "./words.js", "./buddy.js", "./notes.js", "./look.js", "./planner.js", "./subjects.js", "./recap.js", "./tabbar.js", "./autopilot.js", "./assess.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -22,7 +22,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
   event.respondWith(
-    fetch(request)
+    fetch(request.url, { cache: "no-cache", credentials: "same-origin" })
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
