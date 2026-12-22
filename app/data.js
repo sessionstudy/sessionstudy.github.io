@@ -356,8 +356,50 @@ export function loadSampleWeek() {
   store.set("session.sampleLoaded", true);
 }
 
+// Recognises what was made from the sample week while it was in: one of its
+// titles (or a test of it, like "Practice exam: French Revolution test"), or a
+// sentence that is mostly words from one of its notes. Short or loose matches
+// don't count, so her own work on the same subjects stays. The Forces page is
+// left out: it's also The First Two Minutes' page, and those cards are hers.
+const SAMPLE_TASK_TITLES = ["Read the French Revolution notes once", "Five triangle problems", "Today’s Spanish words", "Physics lab report"];
+const SAMPLE_TEST_TITLES = ["French Revolution test", "Spanish quiz: food", "Math quiz: angles"];
+const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/’/g, "'").trim();
+const wordsOf = (s) => new Set(fold(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
+export function madeFromSample() {
+  const notes = SAMPLE_NOTES.filter((n) => n.title !== "Forces and motion");
+  const titles = new Set([...notes.map((n) => n.title), ...SAMPLE_TEST_TITLES, ...SAMPLE_TASK_TITLES].map(fold));
+  const tests = SAMPLE_TEST_TITLES.map(fold);
+  const lines = notes.flatMap((n) => n.body).map(wordsOf).filter((w) => w.size >= 3);
+  const matches = (text) => {
+    const folded = fold(text);
+    if (titles.has(folded) || tests.some((t) => folded.includes(t))) return true;
+    const words = [...wordsOf(text)];
+    if (words.length < 3) return false;
+    return lines.some((line) => words.filter((w) => line.has(w)).length >= words.length * 0.7);
+  };
+  matches.quotesNotes = (text) => String(text || "").split("\n").filter(matches).length >= 2;
+  return matches;
+}
+
 export function clearSampleWeek() {
-  for (const c of [cards, log, library, tasks, tests, wins, reviews, timetable]) c.save(c.all().filter((i) => !i.sample));
+  const made = madeFromSample();
+  const sampleIds = new Set([...cards.all(), ...tasks.all(), ...tests.all(), ...library.all()].filter((i) => i.sample).map((i) => i.id));
+  // a study plan for one of its tests or notes goes with it: its tasks, cards, test and guide too
+  const plans = store.get("session.autopilot", []);
+  const gonePlans = plans.filter((p) => sampleIds.has(p.sourceId) || sampleIds.has(p.eventId) || made(p.examTitle));
+  const fromPlans = new Set(gonePlans.flatMap((p) => [...(p.taskIds || []), ...(p.cardIds || []), p.eventId]));
+  const guides = new Set(gonePlans.map((p) => `Autopilot: ${p.examTitle}`));
+  if (gonePlans.length) store.set("session.autopilot", plans.filter((p) => !gonePlans.includes(p)));
+  // and what was made from its notes, tests and tasks (word cards belong to a language course, which stays)
+  const sampleNoteTitles = new Set(library.all().filter((n) => n.sample).map((n) => n.title));
+  cards.save(cards.all().filter((c) => !c.sample && !fromPlans.has(c.id) && (c.language || !made(c.context || String(c.question || "").replace("_____", c.answer || "")))));
+  tasks.save(tasks.all().filter((t) => !t.sample && !fromPlans.has(t.id) && !made(t.title)));
+  tests.save(tests.all().filter((t) => !t.sample && !fromPlans.has(t.id) && !made(t.title)));
+  library.save(library.all().filter((n) => !n.sample && !guides.has(n.title)));
+  log.save(log.all().filter((l) => !l.sample && !made(l.task)));
+  const exams = store.get("session.exams", []);
+  store.set("session.exams", exams.filter((x) => !made(x.title) && !sampleNoteTitles.has(x.source) && !made.quotesNotes(x.content)));
+  for (const c of [wins, reviews, timetable]) c.save(c.all().filter((i) => !i.sample));
   const backup = store.get("session.languageDaysBackup", null);
   if (backup) { store.set("session.languageDays", [...new Set([...backup, ...languageDays().filter((d) => d >= today())])]); store.remove("session.languageDaysBackup"); }
   store.set("session.sampleLoaded", false);

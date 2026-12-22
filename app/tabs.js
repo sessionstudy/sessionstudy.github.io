@@ -404,6 +404,7 @@ function elapsed(a) {
 Object.assign(I, {
   updown: '<svg viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>',
   reset: '<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.7 5.8M12 4V1.5M12 4 9 6.5"/><path class="f" d="M12 9.5v3l2 1.5"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" class="f"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" class="f"/></svg>',
   chevLeft: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
   chevRight: '<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
@@ -480,8 +481,9 @@ function renderFocus() {
 
     <div class="begin-row">
       <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span>Begin</span></button>
-      <button class="round-btn big-round" type="button" data-act="reset" aria-label="Begin the 30-second reset">${I.reset}</button>
+      <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
     </div>
+    <button class="link-row breathe-link" type="button" data-act="reset">${I.sparkles}<span>Feeling stuck? Take a 30-second breath</span></button>
 
     <article class="acard metrics3">
       <div><b class="lav2">${todayLogs.length}</b><span>Sessions</span></div><i></i>
@@ -510,8 +512,11 @@ function renderRunning(el, a) {
       <button class="btn primary small" type="submit">Park it</button>
     </form>
     ${a.parked.length ? `<ul class="parked-list">${a.parked.map((p) => `<li>📥 ${esc(p)}</li>`).join("")}</ul><p class="hint">Parked for later. It’ll be waiting.</p>` : ""}
-    <button class="btn purple" type="button" data-act="focus-finish">${I.check}<span>Finish early & reflect</span></button>
-    <p class="hint">Finishing early still counts.</p>`;
+    <div class="begin-row">
+      <button class="btn purple begin" type="button" data-act="focus-finish">${I.check}<span>Finish early & reflect</span></button>
+      <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
+    </div>
+    <p class="hint">Finishing early still counts. ↺ starts the timer over.</p>`;
   tickFocus();
 }
 
@@ -638,7 +643,6 @@ let calMonth = D.today().slice(0, 7);
 function renderSchedule() {
   const el = $("#view-schedule");
   const tt = D.timetable.all();
-  const todayCount = tt.filter((c) => c.day === D.isoWeekday(D.today())).length;
   const [y, m] = calMonth.split("-").map(Number);
   const first = new Date(y, m - 1, 1, 12);
   const daysIn = new Date(y, m, 0).getDate();
@@ -669,14 +673,6 @@ function renderSchedule() {
   el.innerHTML = `
     <h1 class="big-title sched-title" tabindex="-1">Schedule & Deadlines</h1>
 
-    <button class="acard tt-card" type="button" data-act="week-timetable">
-      <span class="tt-ico">${I.ttStack}</span>
-      <span class="rl-text"><small class="caps-lav">Weekly timetable</small>
-        <b>${tt.length ? (todayCount ? `${plural(todayCount, "class", "classes")} today` : "No classes today") : "Add your weekly timetable"}</b>
-        <small>Subject colours and rooms stay easy to scan.</small></span>
-      ${I.chev}
-    </button>
-
     <article class="acard cal">
       <div class="cal-head">
         <button class="cal-month" type="button" data-act="cal-today">${monthName}${I.chevRight}</button>
@@ -703,17 +699,94 @@ function renderSchedule() {
           <button class="text-btn" type="button" data-act="add-event">${I.plus}<span>Event</span></button>
           <button class="text-btn" type="button" data-act="add-item">${I.checklist}<span>Task</span></button>
         </div></div>
-      ${dayClasses.length ? `<ul class="classes">${dayClasses.map((c) => {
-        const live = isToday && c.start <= now && now < c.end;
-        const past = isToday && c.end <= now;
-        return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${subjectColor(c.subject)}">
-          <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
-          <span class="subj"><b>${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</span>
-          ${live ? `<span class="now-pill">NOW</span>` : D.notesFor(c.subject) && !past ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : dayLabel} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : ""}
-        </li>`;
-      }).join("")}</ul>` : ""}
       ${dayTests.length || dayTasks.length ? `<ul class="items">${dayTests.map(testRow).join("")}${dayTasks.map(taskRow).join("")}</ul>` : ""}
-      ${!dayClasses.length && !dayTests.length && !dayTasks.length ? `<p class="muted big-empty">Nothing planned for this day yet.</p>` : ""}
+      ${!dayTests.length && !dayTasks.length ? `<p class="muted big-empty">Nothing planned for this day yet.</p>` : ""}
+    </article>
+
+    ${classesCard(tt, dayClasses, isToday, now, dayLabel)}`;
+}
+
+// Under the day's plans: that day's classes from the timetable, what's on right
+// now, and arrows (or a swipe) to page through the days. The timetable itself is
+// set up once in Progress › Customize.
+function classesCard(tt, dayClasses, isToday, now, dayLabel) {
+  const head = `<div class="card-head cls-head">
+      <div><small class="caps-mist">Classes</small><h2 class="ch"><span>${dayLabel}</span></h2></div>
+      <div class="cls-nav">
+        ${isToday ? "" : `<button class="text-btn" type="button" data-act="cal-today">Today</button>`}
+        <button class="cls-page" type="button" data-cls="-1" aria-label="Previous day">${I.chevLeft}</button>
+        <button class="cls-page" type="button" data-cls="1" aria-label="Next day">${I.chevRight}</button>
+      </div>
+    </div>`;
+  if (!tt.length) {
+    return `<article class="acard cls-card" id="cls-card">${head}
+      <p class="muted">No timetable yet. Set it up once in Progress › Customize, and your classes show up here every day.</p>
+      <button class="text-btn" type="button" data-act="timetable">${I.calPlus}<span>Set up timetable</span></button></article>`;
+  }
+  if (!dayClasses.length) {
+    const weekend = D.isoWeekday(selectedDay) > 5;
+    const name = D.toDate(selectedDay).toLocaleDateString("en-US", { weekday: "long" });
+    return `<article class="acard cls-card" id="cls-card">${head}
+      <p class="muted">${weekend ? `No school on ${name}.` : "No classes on this day."}</p></article>`;
+  }
+  const next = isToday ? dayClasses.find((c) => c.start > now) : null;
+  const rows = dayClasses.map((c) => {
+    const live = isToday && c.start <= now && now < c.end;
+    const past = isToday && c.end <= now;
+    const wait = c.start - now;
+    const timing = live ? `${c.end - now} min left` : past ? "Done" : c === next && wait < 60 ? `Starts in ${wait} min` : "";
+    const detail = [timing, c.room ? room(c.room) : ""].filter(Boolean).join(" · ");
+    const pill = live ? `<span class="now-pill">NOW</span>` : c === next ? `<span class="next-pill">NEXT</span>` : "";
+    const warm = !live && !past && D.notesFor(c.subject)
+      ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : dayLabel} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : "";
+    return `<li class="${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${subjectColor(c.subject)}">
+        <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
+        <span class="subj"><b>${esc(c.subject)} ${pill}</b>${detail ? `<small>${esc(detail)}</small>` : ""}</span>
+        ${warm}
+      </li>`;
+  }).join("");
+  const over = isToday && now >= dayClasses[dayClasses.length - 1].end;
+  return `<article class="acard cls-card" id="cls-card">${head}
+    <ul class="classes">${rows}</ul>
+    ${over ? `<p class="muted small">Classes are over for today.</p>` : ""}</article>`;
+}
+
+function pageDay(days) {
+  selectedDay = D.dayString(days, D.toDate(selectedDay));
+  calMonth = selectedDay.slice(0, 7);
+  renderSchedule();
+}
+
+// swipe the Classes card left or right to go to the next or previous day
+{
+  const view = $("#view-schedule");
+  let sx = 0, sy = 0, onCard = false;
+  view.addEventListener("touchstart", (e) => {
+    onCard = !!e.target.closest("#cls-card");
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+  }, { passive: true });
+  view.addEventListener("touchend", (e) => {
+    if (!onCard) return;
+    onCard = false;
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) pageDay(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+// Things set up once. Schedule then only shows them day by day.
+function customizeCard() {
+  const tt = D.timetable.all();
+  const todayCount = tt.filter((c) => c.day === D.isoWeekday(D.today())).length;
+  return `<article class="acard">
+      <h2 class="ch">${I.sliders}<span>Customize</span></h2>
+      <p class="muted small">Set up your school week once. Schedule then shows each day's classes and what's on now.</p>
+      <button class="tt-card tt-inner" type="button" data-act="week-timetable">
+        <span class="tt-ico">${I.ttStack}</span>
+        <span class="rl-text"><small class="caps-lav">Weekly timetable</small>
+          <b>${tt.length ? (todayCount ? `${plural(todayCount, "class", "classes")} today` : "No classes today") : "Build your school week"}</b>
+          <small>${tt.length ? "Subject colours and rooms stay easy to scan." : "Add class times and rooms once, then see every day at a glance."}</small></span>
+        ${I.chev}
+      </button>
     </article>`;
 }
 
@@ -1404,6 +1477,8 @@ function renderProgress() {
       ${trendSvg(days, perDay.map((m) => m / 60))}
     </article>
 
+    ${customizeCard()}
+
     <article class="acard">
       <h2 class="ch"><span>Settings</span></h2>
       <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bell}</span><b>Reminders</b>${I.chev}</button>
@@ -1705,6 +1780,7 @@ function handleTap(t) {
     ]);
     return;
   }
+  if (d.cls) { pageDay(Number(d.cls)); return; }
   if (d.day) { selectedDay = d.day; renderSchedule(); return; }
   if (d.pickTask) {
     const task = D.tasks.all().find((x) => x.id === d.pickTask);
@@ -1794,6 +1870,19 @@ function handleTap(t) {
     }
     case "focus-park": $("#park-form").hidden = false; $("#park-input").focus(); break;
     case "focus-finish": endFocus(false); break;
+    case "focus-reset": {
+      // like the app: the timer goes back to the start and nothing is logged
+      if (active()) {
+        clearInterval(focusTimer);
+        setActive(null);
+        toast("Timer reset. Press Begin when you're ready.");
+      } else {
+        D.store.set("session.focusLength", 25);
+        toast("Timer reset to 25 minutes.");
+      }
+      render("focus");
+      break;
+    }
     case "reflect-save": saveReflection(true); break;
     case "reflect-skip": saveReflection(false); break;
     case "reset": openReset(); break;

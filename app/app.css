@@ -2488,3 +2488,18 @@ body.calm .tab-bubble, body.calm .tab-bubble i { transition: none; animation: no
 #view-focus .acard.metrics3::before, #view-focus .acard.metrics3::after { display: none; }
 /* Focus sits in a NavigationStack in the app: its first line is 8pt higher than Home's */
 #view-focus { margin-top: -8px; }
+
+
+/* ---- 2026-12-22: Customize card, the Classes card with day paging, Focus reset ---- */
+.tt-inner { display: grid; width: 100%; padding: 16px; margin-top: 4px; border-radius: 20px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
+.cls-head { align-items: center; }
+.cls-head .ch { margin: 2px 0 0; }
+.caps-mist { font: 900 11px/1 var(--text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mist, #9fd8ff); }
+.cls-nav { display: flex; align-items: center; gap: 8px; }
+.cls-page { width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: #fff; background: rgba(255, 255, 255, 0.07); }
+.cls-page svg { width: 18px; height: 18px; stroke-width: 2.6; }
+.cls-card { touch-action: pan-y; }
+.next-pill { display: inline-block; vertical-align: 2px; margin-left: 6px; padding: 3px 7px; border-radius: 999px; font: 800 10.5px/1 var(--round); color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+.cls-card .now-pill { display: inline-block; vertical-align: 2px; margin-left: 6px; padding: 3px 7px; font-size: 10.5px; }
+.breathe-link { justify-content: center; width: 100%; font-size: 15px; color: var(--faint, rgba(255,255,255,.6)); }
+.breathe-link svg { width: 18px; height: 18px; }
