@@ -2886,3 +2886,53 @@ button.hw:active { transform: scale(0.975); }
 /* Your week on Progress: last week's story, new until it's watched */
 #view-progress { --rnd: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }
 .wk-new { margin-left: 7px; padding: 2px 6px; border-radius: 999px; font: 900 10px/1.3 var(--rnd); font-style: normal; vertical-align: 2px; color: #0a0916; background: var(--ice-blue, #7ab8e6); }
+
+/* Two minutes first: Home's next step, notes' 2 min button, Focus's keep going */
+.hw-ftm .hw-cta { width: 100%; border: 0; cursor: pointer; }
+.hw-next { display: grid; gap: 6px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(204, 209, 250, 0.18); }
+.hw-next small { font: 900 11px/1.2 var(--rnd, var(--text)); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hw-next b { font: 600 15px/1.35 var(--rnd, var(--text)); color: #fff; }
+.hw-other { min-height: 30px; border: 0; background: none; color: rgba(255, 255, 255, 0.6); font: 600 13px/1 var(--rnd, var(--text)); cursor: pointer; }
+.nt-row:has(.nt-two) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.nt-two { width: 52px; height: 52px; flex: none; border: 0; border-radius: 15px; display: grid; place-items: center; align-content: center; gap: 3px; cursor: pointer; color: #fff;
+  background: linear-gradient(135deg, #8f67c7, #5b59a8); box-shadow: 0 3px 8px rgba(143, 103, 199, 0.3); font: 800 11px/1 var(--round); }
+.nt-two svg { width: 14px; height: 14px; fill: #fff; stroke: none; }
+.nt-two .f { fill: #fff; }
+.two-start { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin-top: 4px; cursor: pointer; }
+.two-start b { display: block; font: 700 15px/1.25 var(--text); }
+.two-start small { display: block; margin-top: 2px; font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.two-start input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.two-start i { position: relative; width: 51px; height: 31px; border-radius: 999px; background: rgba(120, 120, 128, 0.32); transition: background 0.2s; }
+.two-start i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); transition: transform 0.25s var(--spring, ease); }
+.two-start input:checked + i { background: #8f67c7; }
+.two-start input:checked + i::after { transform: translateX(20px); }
+.two-start input:focus-visible + i { outline: 2px solid var(--lav); outline-offset: 2px; }
+.keep-going { display: grid; gap: 12px; padding: 18px; border-radius: 22px; text-align: center; box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.25); }
+.kg-title { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; color: var(--sys-green); font: 700 17px/1.25 var(--text); }
+.kg-title svg { width: 20px; height: 20px; stroke-width: 2.6; }
+.keep-going .soft-btn { color: #fff; }
+
+/* the intro's orb, now in the Home header; the next two minutes; the tour at a glance */
+.orb-head { display: grid; place-items: center; }
+.mini-orb { width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #f4eeff 0%, #b79cf2 30%, #7b55cf 65%, #4a2e8c 100%); box-shadow: 0 0 12px rgba(150, 110, 240, 0.6); }
+.hw-next2 { display: grid; gap: 12px; --acc: var(--brand-purple); }
+.n2-mid { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.n2-mid .orb { width: 48px; height: 48px; }
+.n2-text b { display: block; font: 700 15px/1.3 var(--rnd, var(--text)); color: #fff; }
+.n2-text small { display: block; margin-top: 4px; font: 600 12px/1.2 var(--rnd, var(--text)); color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n2-play { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #8f67c7; box-shadow: 0 4px 12px rgba(143, 103, 199, 0.45); }
+.n2-play svg { width: 16px; height: 16px; margin-left: 2px; fill: #fff; stroke: none; }
+.tour-pillars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 14px; }
+.tp-pillar { display: grid; justify-items: start; align-content: start; gap: 6px; min-height: 128px; padding: 14px; border: 0; border-radius: 18px; cursor: pointer; text-align: left; color: #fff; font: inherit;
+  background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent); }
+.tp-ico { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.tp-ico svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tp-ico .f { fill: currentColor; stroke: none; }
+.tp-ico .cut { stroke: #17151f; }
+.tp-pillar b { font: 700 16px/1.2 var(--text); }
+.tp-pillar small { font-size: 12px; line-height: 1.3; color: rgba(255, 255, 255, 0.62); }
+.tour-access { display: grid; gap: 10px; margin: 4px 0 14px; padding: 18px; border-radius: 22px; }
+.ta-title { font: 700 17px/1.25 var(--text); }
+.ta-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font: 600 14.5px/1.35 var(--text); color: rgba(255, 255, 255, 0.9); }
+.tour-access .soft-btn { justify-self: start; color: #fff; background: rgba(64, 200, 224, 0.28); }
+@media (max-width: 340px) { .tour-pillars { grid-template-columns: 1fr; } }

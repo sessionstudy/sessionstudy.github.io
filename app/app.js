@@ -320,7 +320,21 @@ function startStep() {
   $("#step-ideas").innerHTML = r.ideas.map((i) => `<li>${esc(i.sentence)}</li>`).join("");
   $("#smaller").hidden = r.ideas.length < 2;
   state.smaller = false;
+  // the first time, the intro ends here: Session opens, and the two minutes
+  // wait for whenever they're wanted (the orb on Home)
+  const first = !D.settings.onboarded();
+  $("#explore").hidden = !first;
+  $("#explore-note").hidden = !first;
+  $("#to-focus").classList.toggle("primary", !first);
+  $("#to-focus").classList.toggle("link", first);
+  $("#to-focus-label").textContent = first ? "Or try the two minutes now" : "Start my two minutes";
+  if (first) $("#smaller").hidden = true;
 }
+
+$("#explore").addEventListener("click", () => {
+  D.store.set("session.tourPending", true);
+  exitToTabs("home");
+});
 
 $("#smaller").addEventListener("click", () => {
   state.smaller = true;

@@ -69,6 +69,24 @@ function pagesOf(title, bodyLines) {
   return pages;
 }
 
+// The next two minutes, worked out from the latest note with enough in it:
+// its first page and first small step (TwoMinuteStart in the app)
+export function nextTwoMinutes() {
+  const stamp = (n) => n.updatedAt || `${n.updated || n.created || ""}T00:00:00`;
+  const note = D.library.all().slice().sort((a, b) => stamp(b).localeCompare(stamp(a)))
+    .find((n) => split(n).body.length >= MIN_LINES);
+  if (!note) return null;
+  const { title, body } = split(note);
+  const page = pagesOf(title, body)[0];
+  return { noteTitle: title || body[0] || "Your note", step: E.distill(page).firstStep, page };
+}
+
+// any note with enough in it is two minutes away from a first step
+function firstPageOf(note) {
+  const { title, body } = split(note);
+  return body.length >= MIN_LINES ? pagesOf(title, body)[0] : null;
+}
+
 function relative(note) {
   const day = note.updated || note.created || D.today();
   const d = D.daysBetween(day, D.today());
@@ -104,7 +122,8 @@ export function openNotesPage() {
             <button class="nt-open" type="button" data-nt-open="${n.id}">
               <span class="nt-ico ${words ? "words" : ""}">${words ? ICON.words : ICON.note}</span>
               <span class="nt-text"><b>${esc(title || lines[0] || "New note")}</b>${preview ? `<small>${esc(preview)}</small>` : ""}
-                <em>${esc([relative(n), n.summary || (n.subject ? n.subject : null)].filter(Boolean).join(" · "))}</em></span>${ICON.chev}</button>
+                <em>${esc([relative(n), n.summary || (n.subject ? n.subject : null)].filter(Boolean).join(" · "))}</em></span>${firstPageOf(n) ? "" : ICON.chev}</button>
+            ${firstPageOf(n) ? `<button class="nt-two" type="button" data-nt-two="${n.id}" aria-label="Two minutes with ${esc(title || "this note")}. Opens The First Two Minutes with this note">${ICON.play}<span>2 min</span></button>` : ""}
             <button class="nt-more" type="button" data-nt-more="${n.id}" aria-label="More for ${esc(title || "this note")}">${ICON.more}</button>
             <div class="nt-menu" hidden>
               <button type="button" data-nt-read="${n.id}">${ICON.speaker}<span>Read to me</span></button>
@@ -124,6 +143,12 @@ export function openNotesPage() {
     const d = t.dataset;
     if (d.nt === "new") { haptic(); openNoteEditor(null); return; }
     if (d.ntOpen) { openNoteEditor(d.ntOpen); return; }
+    if (d.ntTwo) {
+      const note = D.library.all().find((n) => n.id === d.ntTwo);
+      const first = note && firstPageOf(note);
+      if (first) { haptic(); closeAllPages(); startExperience(first); }
+      return;
+    }
     if (d.ntMore) {
       const menu = t.parentElement.querySelector(".nt-menu");
       const open = menu.hidden;

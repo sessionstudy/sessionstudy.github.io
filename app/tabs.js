@@ -8,7 +8,7 @@ import { openAssessment, pendingCheckIn } from "./assess.js";
 import { openReview } from "./review.js";
 import { openLanguages, openDailyWords, homeLanguage, onWriteWordList } from "./words.js";
 import { openBuddy } from "./buddy.js";
-import { openNotesPage, openNoteEditor } from "./notes.js";
+import { openNotesPage, openNoteEditor, nextTwoMinutes } from "./notes.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 import { openPlanner, openPlanBuilder, setPlannerHooks } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openSubjectWorkspace, savePracticeExam } from "./subjects.js";
@@ -35,6 +35,11 @@ export function showTabs(tab = current) {
   $("#experience").hidden = true;
   $("#tabs").hidden = false;
   select(tab);
+  // straight after the intro: everything Session does, at a glance
+  if (D.store.get("session.tourPending", false)) {
+    D.store.remove("session.tourPending");
+    setTimeout(openTour, 700);
+  }
 }
 
 function select(tab) {
@@ -247,6 +252,7 @@ function renderHome() {
     || (review0 ? { term: review0.answer, meaning: review0.question.replace(/ = _____$/, "") } : null)
     || lang.course.units[0]?.words[0] || { term: lang.course.greeting || "", meaning: "" };
   const reviewLine = due.length ? `${due.length} back today` : total ? "All caught up" : "No cards yet";
+  const next = nextTwoMinutes();
   const notesLine = notesCount ? plural(notesCount, "note") : "Write one";
 
   // Laid out like the Home Screen: first the way to start, then widgets,
@@ -257,6 +263,7 @@ function renderHome() {
       <div class="hx-row mid">
         <div class="hx-id"><h1 class="logo" tabindex="-1">SESSION</h1><p class="tagline">Learn in Flow.</p></div>
         <div class="hh-btns">
+          <button class="round-btn dark orb-head" type="button" data-act="intro" aria-label="The First Two Minutes. Plays the two-minute start again"><span class="mini-orb" aria-hidden="true"></span></button>
           <button class="round-btn dark" type="button" data-act="search" aria-label="Search everything you studied">${I.search}</button>
           <button class="round-btn dark" type="button" data-act="settings" aria-label="Settings">${I.gear}</button>
         </div>
@@ -276,15 +283,14 @@ function renderHome() {
       <button class="glass-cap" type="button" data-act="sample-clear">Remove</button>
     </div>` : ""}
 
-    <button class="acard lum hw hw-ftm" type="button" data-act="intro" aria-label="Can’t get started? Turn a page of notes into one two-minute step. Opens The First Two Minutes">
-      <span class="hw-row"><span class="hw-label" style="--hc:var(--lav)">${I.spark4}<span>Getting started</span></span><span class="hw-pill">${I.timer}<span>2 min</span></span></span>
-      <span class="hw-ftm-mid"><span class="orb" aria-hidden="true"></span><span class="hw-ftm-text"><b>Can’t get started?</b><small>Turn a page of notes into one two-minute step.</small></span></span>
-      <span class="hw-cta">${I.play}<span>Start the first two minutes</span></span>
-    </button>
-
     <button class="acard lum hw hw-tour" type="button" data-act="tour">
       <span class="hw-tico">${I.map}</span><span class="hw-ttext"><b>See everything SESSION can do</b><small>A one-minute tour</small></span>${I.chev}
     </button>
+
+    ${next ? `<button class="acard lum hw hw-next2" type="button" data-act="two-next" aria-label="Your next two minutes, from ${esc(next.noteTitle)}: ${esc(next.step)}. Opens The First Two Minutes with this note">
+      <span class="hw-row"><span class="hw-label" style="--hc:var(--lav)">${I.spark4}<span>Your next two minutes</span></span><span class="hw-pill">${I.timer}<span>2 min</span></span></span>
+      <span class="n2-mid"><span class="orb" aria-hidden="true"></span><span class="n2-text"><b>${esc(next.step)}</b><small>From ${esc(next.noteTitle)}</small></span><span class="n2-play" aria-hidden="true">${I.play}</span></span>
+    </button>` : ""}
 
     ${!D.sampleLoaded() && isEmpty ? `
     <article class="acard lum hw row-card" style="--acc:var(--ice-blue)">
@@ -440,6 +446,7 @@ function renderFocus() {
   if (reflect) return renderReflect(el);
 
   const length = Math.min(90, Math.max(5, D.store.get("session.focusLength", 25)));
+  const twoFirst = D.store.get(TWO_START, true);
   // like the app: with no task linked, the most important open one is (high
   // priority first, then the one due soonest)
   const linkedNow = D.tasks.all().find((x) => x.id === D.store.get("session.focusTaskId", null) && !x.done);
@@ -472,15 +479,17 @@ function renderFocus() {
       <div class="len-head"><span class="caps-gray">Focus length</span><b class="lav-num" id="len-label">${length} min</b></div>
       <input class="slider" id="focus-len" type="range" min="5" max="90" step="5" value="${length}" style="--p:${((length - 5) / 85) * 100}%" aria-label="Focus length in minutes">
       <div class="len-foot"><span>5 min</span><span>Slide to personalize</span><span>90 min</span></div>
+      <label class="two-start"><span><b>Start with two minutes</b><small>Then keep going if you want to. Starting is the hard part.</small></span>
+        <input type="checkbox" id="two-start" ${twoFirst ? "checked" : ""}><i aria-hidden="true"></i></label>
     </article>
 
     <div class="big-ring">
       ${ringSvg(1, "setup-ring")}
-      <div class="br-text"><b id="setup-time">${length}:00</b><small id="setup-sub">Your next ${length} minutes</small></div>
+      <div class="br-text"><b id="setup-time">${twoFirst ? "2:00" : `${length}:00`}</b><small id="setup-sub">${setupSub(length, twoFirst)}</small></div>
     </div>
 
     <div class="begin-row">
-      <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span>Begin</span></button>
+      <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span id="begin-label">${twoFirst ? "Start with 2 minutes" : "Begin"}</span></button>
       <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
     </div>
     <button class="link-row breathe-link" type="button" data-act="reset">${I.sparkles}<span>Feeling stuck? Take a 30-second breath</span></button>
@@ -492,7 +501,15 @@ function renderFocus() {
     </article>`;
 }
 
+// Every start asks for two minutes first, like The First Two Minutes; then
+// "keep going?" (TwoMinuteStart and FocusView in the app)
+const TWO_START = "session.twoMinuteStart";
+const TWO = 120;
+const setupSub = (length, twoFirst) => (twoFirst ? `Two minutes first, then up to ${length} if you like` : `Your next ${length} minutes`);
+const totalOf = (a) => (a.starter ? TWO : a.minutes * 60);
+
 function renderRunning(el, a) {
+  if (a.waiting) return renderKeepGoing(el, a);
   el.innerHTML = `
     <header class="focus-head">
       <div><p class="caps-lav spark">${I.spark4}<span>${a.pausedAt ? "Paused" : "Deep focus"}</span></p>
@@ -501,7 +518,7 @@ function renderRunning(el, a) {
     </header>
     <div class="big-ring running" role="timer" aria-label="Time remaining">
       ${ringSvg(1)}
-      <div class="br-text"><b id="f-time">${clock(a.minutes * 60)}</b><small>of your ${a.minutes} minutes</small></div>
+      <div class="br-text"><b id="f-time">${clock(totalOf(a))}</b><small>${a.starter ? "Just two minutes" : `of your ${a.minutes} minutes`}</small></div>
     </div>
     <div class="two-btns">
       <button class="soft-btn" type="button" data-act="focus-pause">${a.pausedAt ? I.play : I.pause}<span>${a.pausedAt ? "Resume" : "Pause"}</span></button>
@@ -518,6 +535,24 @@ function renderRunning(el, a) {
     </div>
     <p class="hint">Finishing early still counts. ↺ starts the timer over.</p>`;
   tickFocus();
+}
+
+// after the first two minutes: the hard part is done, and it's a choice
+function renderKeepGoing(el, a) {
+  const more = Math.max(1, a.minutes - 2);
+  el.innerHTML = `
+    <header class="focus-head">
+      <div><p class="caps-lav spark">${I.spark4}<span>Deep focus</span></p>
+        <h1 class="big-title run-title" tabindex="-1">${esc(a.task || "Focus without a linked task")}</h1></div>
+      <span class="ready-pill">YOU STARTED</span>
+    </header>
+    <div class="big-ring" aria-hidden="true">${ringSvg(0)}<div class="br-text"><b>2:00</b><small>You started</small></div></div>
+    <article class="acard keep-going" role="group" aria-label="Two minutes done">
+      <p class="kg-title">${I.check}<span>Two minutes done. You started.</span></p>
+      <p class="muted small">That was the hard part. Keep going for ${more} more minutes, or stop here with a win.</p>
+      <button class="btn purple" type="button" data-act="focus-keep">${I.play}<span>Keep going · ${more} min</span></button>
+      <button class="soft-btn" type="button" data-act="focus-stop"><span>Stop here</span></button>
+    </article>`;
 }
 
 function openFocusPicker() {
@@ -537,15 +572,25 @@ function openFocusPicker() {
 function tickFocus() {
   const a = active();
   if (!a) return;
-  const left = a.minutes * 60 - elapsed(a);
+  if (a.waiting) return;
+  const total = totalOf(a);
+  const left = total - elapsed(a);
+  if (left <= 0 && a.starter) {
+    // the first two minutes are over: stop and ask
+    clearInterval(focusTimer);
+    setActive({ ...a, waiting: true, pausedAt: Date.now() });
+    if (current === "focus" && !$("#tabs").hidden) render("focus");
+    else toast("Two minutes done. You started. Keep going?");
+    return;
+  }
   if (left <= 0) { endFocus(true); return; }
   const t = $("#f-time");
   if (t) {
     t.textContent = clock(Math.ceil(left));
     const ring = $("#f-ring");
     const C = 2 * Math.PI * Number(ring.getAttribute("r"));
-    ring.style.strokeDashoffset = String(C * (1 - left / (a.minutes * 60)));
-    for (const r of [$("#f-ring-c"), $("#f-ring-b")]) r?.style.setProperty("--p", String(left / (a.minutes * 60)));
+    ring.style.strokeDashoffset = String(C * (1 - left / total));
+    for (const r of [$("#f-ring-c"), $("#f-ring-b")]) r?.style.setProperty("--p", String(left / total));
   }
 }
 
@@ -1659,7 +1704,32 @@ function openTour() {
     ["🔒", "Live Activity", "Your focus timer on the Lock Screen. In the iPhone app.", false],
     ["📸", "Timetable from a photo", "Snap your timetable and it’s read on the device. In the iPhone app.", false],
   ];
-  openList("Everything in SESSION", `<p class="muted">Here’s everything SESSION does. Almost all of it works both here and in the iPhone app; a few things need the iPhone app.</p>
+  const pillar = (attr, icon, color, title, caption) => `<button class="tp-pillar" type="button" ${attr} style="--c:${color}"><span class="tp-ico">${icon}</span><b>${title}</b><small>${caption}</small></button>`;
+  openList("Everything in SESSION", `<p class="caps-mist">Session at a glance</p>
+    <p class="muted">One tap opens each part. Almost all of it works both here and in the iPhone app.</p>
+    <div class="tour-pillars">
+      ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "Two minutes first, then keep going")}
+      ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
+      ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Classes, tests and plans")}
+      ${pillar('data-tour-open="notes"', I.notes, "#ff9f0a", "Notes", "Key ideas while you write")}
+      ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
+      ${pillar('data-tour-tab="progress"', I.checklist, "#30d158", "Progress", "Your week, as a story")}
+    </div>
+    <p class="caps-gray">For every student</p>
+    <article class="acard lum tour-access" style="--acc:#40c8e0">
+      <b class="ta-title">Accessibility is part of every screen</b>
+      <p class="muted small">Session is made for students who read slowly, can’t see the page well, or can’t sit still for long.</p>
+      <ul class="ta-list">
+        <li>🔊 Every page can be read out loud, word by word</li>
+        <li>🖐 Touch a line to hear it: Feel the page</li>
+        <li>✍️ Answer by writing, typing or saying it</li>
+        <li>🔠 Text grows with your device’s text size</li>
+        <li>🗣 Labels for VoiceOver on every button</li>
+        <li>🐢 Calm motion when movement is too much</li>
+      </ul>
+      <button class="soft-btn" type="button" data-tour-open="settings">Accessibility settings</button>
+    </article>
+    <p class="caps-gray">Everything else</p>
     <ul class="tour">${rows.map(([e, t, d, web]) => `<li><span class="t-ico">${e}</span><span><b>${t}</b><small>${d}</small></span>${web
       ? `<em class="on" aria-label="Works on the web and in the iPhone app">Web + iPhone</em>`
       : `<em aria-label="Only in the iPhone app">iPhone only</em>`}</li>`).join("")}</ul>`);
@@ -1717,6 +1787,12 @@ $("#list-sheet").addEventListener("click", (e) => {
   const t = e.target.closest("button, a");
   if (!t) return;
   const d = t.dataset;
+  if (d.tourTab) { closeList(); select(d.tourTab); return; }
+  if (d.tourOpen) {
+    closeList();
+    ({ notes: openNotesPage, languages: openLanguages, settings: openSettings })[d.tourOpen]?.();
+    return;
+  }
   // anything that leaves the sheet closes it first
   if (d.noteTwo || d.noteCoach || d.pickNote || d.focusTask || d.openChat || d.reviewSubject || d.addMaterial
     || ["add-notes", "cards-sheet", "sample-week", "sample-clear", "timetable", "coach-photo", "coach-file"].includes(d.act)) closeList();
@@ -1916,6 +1992,7 @@ function handleTap(t) {
     case "sample-week": D.loadSampleWeek(); toast("Sample week loaded. Try every tab!"); render(); break;
     case "sample-clear": D.clearSampleWeek(); toast("Sample week removed."); render(); break;
     case "intro": startIntro(); break;
+    case "two-next": { const n = nextTwoMinutes(); if (n) startExperience(n.page); else startIntro(); break; }
     case "cards-sheet": openCardsSheet(); break;
     case "timetable": openTimetable(); break;
     case "backup": saveBackup(); break;
@@ -1939,7 +2016,8 @@ function handleTap(t) {
       const minutes = Number($("#focus-len")?.value || D.store.get("session.focusLength", 25));
       const taskId = task ? D.store.get("session.focusTaskId", null) : null;
       D.store.set("session.focusLength", minutes);
-      setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, parked: [] });
+      const starter = D.store.get(TWO_START, true) && minutes > 2;
+      setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, parked: [], starter });
       startFocusTimer();
       render("focus");
       break;
@@ -1953,6 +2031,15 @@ function handleTap(t) {
     }
     case "focus-park": $("#park-form").hidden = false; $("#park-input").focus(); break;
     case "focus-finish": endFocus(false); break;
+    case "focus-keep": {
+      // the two minutes count: the rest of the session goes on from there
+      const a = active();
+      setActive({ ...a, starter: false, waiting: false, start: Date.now() - TWO * 1000, paused: 0, pausedAt: null });
+      startFocusTimer();
+      render("focus");
+      break;
+    }
+    case "focus-stop": endFocus(false); break;
     case "focus-reset": {
       // like the app: the timer goes back to the start and nothing is logged
       if (active()) {
@@ -2070,14 +2157,21 @@ $("#tabs").addEventListener("change", (e) => {
   if (key === "feel" && e.target.checked) toast("Feel the page is on. Open any page of notes and touch a line.");
 });
 
+$("#tabs").addEventListener("change", (e) => {
+  if (e.target.id !== "two-start") return;
+  D.store.set(TWO_START, e.target.checked);
+  render("focus");
+});
+
 $("#tabs").addEventListener("input", (e) => {
   if (e.target.id === "focus-len") {
     const v = Number(e.target.value);
     D.store.set("session.focusLength", v);
     e.target.style.setProperty("--p", `${((v - 5) / 85) * 100}%`);
     $("#len-label").textContent = `${v} min`;
-    $("#setup-time").textContent = `${v}:00`;
-    $("#setup-sub").textContent = `Your next ${v} minutes`;
+    const twoFirst = D.store.get(TWO_START, true);
+    $("#setup-time").textContent = twoFirst ? "2:00" : `${v}:00`;
+    $("#setup-sub").textContent = setupSub(v, twoFirst);
     const mode = $("#view-focus .metrics3 .mist");
     if (mode) mode.textContent = `${v}m`;
     return;
