@@ -2503,3 +2503,216 @@ body.calm .tab-bubble, body.calm .tab-bubble i { transition: none; animation: no
 .cls-card .now-pill { display: inline-block; vertical-align: 2px; margin-left: 6px; padding: 3px 7px; font-size: 10.5px; }
 .breathe-link { justify-content: center; width: 100%; font-size: 15px; color: var(--faint, rgba(255,255,255,.6)); }
 .breathe-link svg { width: 18px; height: 18px; }
+
+/* lesson numbers next to classes, like the app's PeriodBadge */
+.classes li.lessons { grid-template-columns: 22px 56px 1fr auto; gap: 10px; }
+.lesson-no { font: 800 15px/1 var(--round); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.82); text-align: right; }
+
+/* Settings page (the gear on Home); sheets open above pages */
+body.has-page .sheet-backdrop { z-index: 60; }
+.settings-page { display: grid; gap: 20px; padding: 8px 16px 40px; }
+.settings-page .pg-head { display: grid; gap: 6px; }
+.settings-page .pg-head .big-title { margin: 0; font: 700 31px/1.15 var(--rnd, var(--round)); }
+.settings-page .acard { display: grid; gap: 10px; }
+
+/* Upcoming assessments on Schedule, like the app's card */
+.upc-card { display: grid; gap: 10px; }
+.upc-h { color: #ff9f0a; }
+.upc-h svg { color: #ff9f0a; }
+.upc-row { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 11px; width: 100%; padding: 12px; border: 0; border-radius: 15px; background: rgba(0, 0, 0, 0.16); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.upc-ico { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #ff9f0a; background: rgba(255, 159, 10, 0.12); }
+.upc-ico svg { width: 18px; height: 18px; }
+.upc-text { display: grid; gap: 3px; min-width: 0; }
+.upc-text b { font: 700 15px/1.25 var(--text); }
+.upc-text small { font-size: 12px; color: rgba(255, 255, 255, 0.57); }
+.upc-row > svg:last-child { width: 14px; height: 14px; color: rgba(255, 255, 255, 0.38); }
+
+/* Quick check-in row on Home (PostAssessmentCheckInCard) */
+.checkin-row { display: grid; grid-template-columns: 50px 1fr auto; align-items: center; gap: 14px; width: 100%; padding: 16px; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 22px; }
+.checkin-row .ci-ico { width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; color: #ff9f0a; background: rgba(255, 159, 10, 0.14); }
+.checkin-row .ci-ico svg { width: 24px; height: 24px; }
+.checkin-row .ci-text { display: grid; gap: 4px; min-width: 0; }
+.checkin-row .ci-caps { font: 900 11px/1 var(--text); letter-spacing: 0.08em; text-transform: uppercase; color: #ff9f0a; }
+.checkin-row b { font: 600 17px/1.25 var(--text); color: #fff; }
+.checkin-row .ci-text small:last-child { font-size: 12px; color: rgba(255, 255, 255, 0.61); }
+.checkin-row > svg:last-child { width: 14px; height: 14px; color: rgba(255, 255, 255, 0.38); }
+
+/* Assessment Details page */
+.assess-page { display: grid; gap: 17px; padding: 8px 16px 40px; }
+.as-head { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; }
+.as-ico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font: 900 20px/1 var(--text); color: #ffd60a; background: rgba(255, 214, 10, 0.16); }
+.as-kind { margin: 0; font: 900 11px/1 var(--text); letter-spacing: 0.08em; color: #ffd60a; }
+.as-head h2 { margin: 4px 0 2px; font: 700 22px/1.2 var(--text); }
+.as-head small { color: rgba(255, 255, 255, 0.55); }
+.as-alert { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 900 13px/1 var(--text); color: #1a1205; background: #ff9f0a; }
+.as-info { display: grid; gap: 10px; }
+.as-info p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; }
+.as-info svg { width: 18px; height: 18px; flex: none; color: rgba(255, 255, 255, 0.8); fill: none; stroke: currentColor; stroke-width: 2; }
+.as-prep { display: grid; gap: 4px; padding-top: 6px; }
+.as-after, .as-done { display: grid; gap: 10px; }
+.as-after h3, .as-done h3 { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 17px/1.2 var(--text); }
+.as-done h3 { color: #30d158; }
+.as-done h3 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.as-link { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; color: #0a84ff; font: 500 15px/1.3 var(--text); cursor: pointer; padding: 6px 0; }
+.as-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.as-row { justify-content: space-between; }
+.as-move { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.as-move input { padding: 10px 12px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; }
+.as-delete { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; color: #ff453a; font: 500 15px/1.3 var(--text); cursor: pointer; padding: 8px 0; }
+.as-delete svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.as-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.as-metrics b { display: block; font: 900 17px/1.2 var(--text); color: var(--lav); }
+.as-metrics small { font-size: 11px; color: rgba(255, 255, 255, 0.56); }
+.as-rate { display: grid; gap: 8px; }
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 2px; border-radius: 10px; background: rgba(118, 118, 128, 0.24); }
+.seg button { border: 0; padding: 8px 0; border-radius: 8px; background: none; color: #fff; font: 600 14px/1 var(--text); cursor: pointer; }
+.seg button[aria-checked="true"] { background: rgba(255, 255, 255, 0.24); }
+
+/* Today's Plan, like TodayPlanCard */
+.tp-card { display: grid; gap: 14px; }
+.tp-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
+.tp-title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 700 22px/1.2 var(--text); }
+.tp-title svg { width: 22px; height: 22px; }
+.tp-head .muted { margin: 0; font-size: 15px; color: rgba(255, 255, 255, 0.65); }
+.tp-add { width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; color: var(--lav); background: rgba(124, 99, 214, 0.2); cursor: pointer; }
+.tp-add svg { width: 18px; height: 18px; }
+.tp-links { display: flex; justify-content: space-between; gap: 10px; }
+.tp-links button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: var(--lav); font: 600 15px/1.2 var(--text); cursor: pointer; }
+.tp-links svg { width: 17px; height: 17px; }
+.tp-progress { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.tp-progress i { display: block; height: 100%; border-radius: 2px; background: var(--lav); }
+.tp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tp-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; padding: 4px 0; }
+.tp-check { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.6); background: none; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.tp-row.done .tp-check { border-color: #30d158; background: #30d158; color: #072512; }
+.tp-check svg { width: 14px; height: 14px; stroke-width: 3; }
+.tp-text { display: grid; gap: 3px; min-width: 0; }
+.tp-text b { font: 400 17px/1.3 var(--text); color: #fff; }
+.tp-row.done .tp-text b { color: rgba(255, 255, 255, 0.45); text-decoration: line-through; }
+.tp-text small { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.tp-play { width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; color: var(--lav); background: rgba(124, 99, 214, 0.22); cursor: pointer; }
+.tp-play svg { width: 12px; height: 12px; fill: currentColor; }
+.tp-more { width: 32px; height: 32px; border: 0; background: none; color: var(--lav); font: 700 15px/1 var(--text); cursor: pointer; }
+
+/* Your classes at a glance, like TodayTimetableCard */
+.gl-card { display: grid; gap: 14px; padding: 18px; border-radius: 26px; }
+.gl-headbtn { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 12px; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gl-head { display: grid; gap: 4px; }
+.gl-caps { font: 900 11px/1 var(--text); letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.48); }
+.gl-caps.mist { color: var(--mist); }
+.gl-title { font: 700 22px/1.2 var(--rnd, var(--round)); color: #fff; }
+.gl-sum { font-size: 15px; color: rgba(255, 255, 255, 0.64); }
+.gl-chev { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.055); color: rgba(255, 255, 255, 0.42); }
+.gl-chev svg { width: 14px; height: 14px; }
+.gl-status { display: grid; grid-template-columns: 22px 46px 1fr; align-items: center; gap: 10px; padding: 13px; border-radius: 18px; background: rgba(0, 0, 0, 0.15); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 15%, transparent); }
+.gl-status.em { background: color-mix(in srgb, var(--c) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 34%, transparent); }
+.gl-ico { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+.gl-ico svg { width: 22px; height: 22px; }
+.gl-text { display: grid; gap: 3px; min-width: 0; }
+.gl-top { display: flex; align-items: center; gap: 7px; font: 600 12px/1 var(--text); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.58); }
+.gl-pill { font: 900 10.5px/1 var(--text); font-style: normal; letter-spacing: 0.06em; padding: 4px 8px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
+.gl-status.em .gl-pill { color: #fff; background: var(--c); }
+.gl-text b { font: 600 17px/1.2 var(--text); color: #fff; }
+.gl-text small { font-size: 12px; color: rgba(255, 255, 255, 0.62); }
+.gl-empty { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 13px; padding: 13px; border-radius: 17px; background: rgba(0, 0, 0, 0.17); }
+.gl-eico { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--lav); background: rgba(124, 99, 214, 0.16); }
+.gl-empty b { display: block; font: 600 17px/1.2 var(--text); }
+.gl-empty small { font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+.gl-done { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px; border-radius: 17px; color: #30d158; background: rgba(48, 209, 88, 0.1); font: 600 17px/1.2 var(--text); }
+.gl-done svg { width: 20px; height: 20px; stroke-width: 2.6; }
+.gl-later { display: grid; gap: 9px; padding-top: 2px; }
+.gl-compact { display: grid; grid-template-columns: 22px 8px 82px 1fr auto; align-items: center; gap: 10px; }
+.gl-compact i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.gl-time { font: 600 12px/1 var(--text); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.58); }
+.gl-compact b { font: 600 15px/1.2 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-compact small { font-size: 11px; color: rgba(255, 255, 255, 0.48); }
+
+/* Deadline Radar, like DeadlineRadarCard */
+.dr-card { display: grid; gap: 12px; }
+.dr-head { display: flex; align-items: center; justify-content: space-between; }
+.dr-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 20px/1.2 var(--text); }
+.dr-head h2 svg { width: 20px; height: 20px; }
+.dr-next { font: 900 11px/1 var(--text); letter-spacing: 0.04em; color: #ff375f; }
+.dr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dr-list li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 12px; --k: var(--mist); }
+.dr-list li.test { --k: #ff9f0a; }
+.dr-ico { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
+.dr-ico svg { width: 15px; height: 15px; }
+.dr-text { display: grid; gap: 2px; min-width: 0; }
+.dr-text b { font: 600 15px/1.25 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr-text small { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.dr-count { font: 700 12px/1 var(--text); font-variant-numeric: tabular-nums; color: var(--k); white-space: nowrap; }
+.dr-open { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 0; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--lav); font: 600 15px/1.2 var(--text); cursor: pointer; }
+.dr-open svg { width: 17px; height: 17px; }
+
+/* ---- Coach at the app's exact sizes (StudyCoachView) ---- */
+#view-coach .coach-head { gap: 12px; padding: 14px 0 10px; }
+#view-coach .coach-orb { width: 44px; height: 44px; }
+#view-coach .coach-orb svg { width: 20px; height: 20px; }
+#view-coach .coach-title { font: 700 20px/1.2 var(--text); margin: 0; }
+#view-coach .on-dev { font: 700 11px/1.2 var(--text); margin-top: 3px; }
+#view-coach .on-dev svg { width: 10px; height: 10px; }
+#view-coach .coach-btns { gap: 8px; }
+#view-coach .coach-btns .round-btn { width: 36px; height: 36px; }
+#view-coach .coach-btns .round-btn svg { width: 17px; height: 17px; }
+#view-coach .acard.space { gap: 13px; padding: 16px; border-radius: 22px; }
+#view-coach .caps-green { font: 900 11px/1 var(--text); letter-spacing: 0.08em; }
+#view-coach .space-title { font: 600 17px/1.25 var(--text); margin: 3px 0 0; }
+#view-coach .metrics4 { padding: 9px 0; border-radius: 15px; background: rgba(255, 255, 255, 0.045); }
+#view-coach .metrics4 b { font: 700 20px/1.15 var(--text); }
+#view-coach .metrics4 span, #view-coach .metrics4 small { font-size: 11px; }
+#view-coach .metrics4 i { height: 34px; }
+#view-coach .src-btns { gap: 9px; }
+#view-coach .src-btns .src { min-height: 0; padding: 11px 0; border-radius: 14px; font: 700 12px/1.2 var(--text); }
+#view-coach .src-btns .src svg { width: 14px; height: 14px; }
+#view-coach .space .muted.small { font-size: 11px; }
+#view-coach .caps-white, #view-coach .tools-head { font: 900 11px/1 var(--text); letter-spacing: 0.08em; }
+#view-coach .tools-big { gap: 9px; }
+#view-coach .tool-big { gap: 8px; padding: 12px; border-radius: 17px; background: rgba(124, 77, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(181, 156, 240, 0.22); }
+#view-coach .tool-big .tb-ico { width: 40px; height: 40px; border-radius: 12px; }
+#view-coach .tool-big .tb-ico svg { width: 20px; height: 20px; }
+#view-coach .tool-big b { font: 700 15px/1.2 var(--text); }
+#view-coach .tool-big small { font-size: 11px; line-height: 1.25; }
+#view-coach .tools-small { gap: 9px; }
+#view-coach .tool-small { height: 68px; gap: 7px; border-radius: 16px; background: rgba(255, 255, 255, 0.055); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+#view-coach .tool-small span svg { width: 18px; height: 18px; }
+#view-coach .tool-small b { font: 700 11px/1.15 var(--text); }
+#view-coach .suggest .sugg { padding: 7px 11px; font: 600 12px/1.2 var(--text); }
+#view-coach .bubble-coach, #view-coach .bubble-me { font-size: 15px; }
+#view-coach .ask2 input { font-size: 15px; }
+#view-coach { padding-bottom: 80px; }
+#view-coach .tools-big .tool-big { min-height: 0; }
+#view-coach .tool-small { min-height: 0; }
+
+/* ---- Progress at the app's sizes (AnalyticsView) ---- */
+#view-progress .tab-head .caps-lav.big { font: 900 12px/1 var(--text); letter-spacing: 0.1em; }
+#view-progress .big-title { font: 700 31px/1.12 var(--rnd, var(--round)); }
+#view-progress .muted.lead { font-size: 17px; color: rgba(255, 255, 255, 0.64); }
+#view-progress .acard { padding: 16px; gap: 12px; }
+#view-progress .acard.metrics3 { padding: 18px 0; }
+#view-progress .metrics3 b { font: 900 20px/1.15 var(--text); }
+#view-progress .metrics3 span { font-size: 11px; }
+#view-progress .ch { font: 700 20px/1.2 var(--text); }
+#view-progress .ch svg { width: 20px; height: 20px; }
+#view-progress .acard > .muted, #view-progress .card-head .muted { font-size: 15px; color: rgba(255, 255, 255, 0.65); }
+#view-progress .goal-row b { font: 600 17px/1.2 var(--text); }
+#view-progress .stepper2 { height: 32px; }
+#view-progress .stepper2 button { width: 46px; font-size: 18px; }
+#view-progress .metrics3.inner { padding: 9px 0; }
+#view-progress .journal2 b { font: 600 15px/1.25 var(--text); }
+#view-progress .journal2 small { font-size: 11px; }
+
+/* ---- Schedule at the app's sizes (CalendarView) ---- */
+#view-schedule .sched-title { font: 700 34px/1.15 var(--text); margin: 0 0 4px; }
+#view-schedule .acard { padding: 16px; border-radius: 18px; }
+#view-schedule .today-card .ch { font: 700 20px/1.2 var(--text); }
+#view-schedule .today-card .study-line { font-size: 17px; margin: 0; }
+#view-schedule .sched-card .ch { font: 700 20px/1.2 var(--text); }
+#view-schedule .sched-btns .text-btn { font: 700 15px/1.2 var(--text); }
+#view-schedule .items .item-text b { font: 400 17px/1.3 var(--text); }
+#view-schedule .items .item-text small { font-size: 12px; }
+#view-schedule .cal-month { font: 600 17px/1.2 var(--text); }
+#view-schedule .cal-day { font-size: 19px; }
+#view-schedule .cal-dow { font: 600 12px/1 var(--text); }
+
+#view-schedule .tp-row { grid-template-columns: auto 1fr auto; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.045); }

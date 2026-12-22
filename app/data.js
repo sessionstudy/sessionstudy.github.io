@@ -120,7 +120,7 @@ export const wins = list("session.wins");           // {id, text, day}
 export const reviews = list("session.reviews");     // {day, right, total}
 
 export const settings = {
-  goal: () => store.get("session.goal", 60),
+  goal: () => store.get("session.goal", 120),  // the app starts at 120
   setGoal: (m) => store.set("session.goal", m),
   onboarded: () => store.get("session.onboarded", false),
   setOnboarded: () => store.set("session.onboarded", true),
@@ -330,10 +330,10 @@ export function loadSampleWeek() {
 
   tasks.save([
     ...tasks.all(),
-    { id: uid(), title: "Read the French Revolution notes once", subject: "History", minutes: 15, due: dayString(0), done: false, ...tag },
-    { id: uid(), title: "Five triangle problems", subject: "Math", minutes: 25, due: dayString(0), done: true, ...tag },
-    { id: uid(), title: "Today’s Spanish words", subject: "Languages", minutes: 5, due: dayString(0), done: false, ...tag },
-    { id: uid(), title: "Physics lab report", subject: "Physics", minutes: 40, due: dayString(2), done: false, ...tag },
+    { id: uid(), title: "Read the French Revolution notes once", subject: "History", minutes: 15, due: dayString(0), time: "17:00", done: false, ...tag },
+    { id: uid(), title: "Five triangle problems", subject: "Math", minutes: 25, due: dayString(0), time: "16:00", done: true, ...tag },
+    { id: uid(), title: "Today’s Spanish words", subject: "Languages", minutes: 5, due: dayString(0), time: "19:00", done: false, ...tag },
+    { id: uid(), title: "Physics lab report", subject: "Physics", minutes: 40, due: dayString(2), time: "20:00", kind: "homework", done: false, ...tag },
   ]);
 
   // a timetable only if there isn't one: two would clash
