@@ -231,9 +231,8 @@ function renderHome() {
   const allTasks = D.tasks.all();
   const todayTasks = allTasks.filter((t) => t.due === D.today()).sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1));
   const doneToday = todayTasks.filter((t) => t.done).length;
-  const shownTasks = todayTasks.slice(0, 3);
+  const shownTasks = todayTasks.slice(0, 2);
   const overdue = allTasks.filter((t) => !t.done && t.due < D.today());
-  const hasDeadlines = D.tests.all().length > 0 || allTasks.length > 0;
   const nowMs = Date.now();
   const at = (date, time) => new Date(`${date}T${time || "23:59"}:00`).getTime();
   const radar = [
@@ -327,33 +326,30 @@ function renderHome() {
 
     ${subjectsCardHtml()}
 
-    <article class="acard lum hw tp-card" style="--acc:#b59cf0">
+    <article class="acard lum hw hw-medium tp-card" style="--acc:#b59cf0">
       <div class="tp-head">
-        <div><p class="hw-label" style="--hc:var(--lav)">${I.checklist}<span>Today’s Plan</span></p>
-          <b class="hw-title">${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "One concrete next step"}</b></div>
+        <button class="tp-headlink" type="button" data-act="${overdue.length ? "planner-overdue" : "planner"}" aria-label="Today’s Plan. ${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "Nothing planned"}. Opens all your tasks">
+          <span class="hw-label" style="--hc:var(--lav)">${I.checklist}<span>Today’s Plan</span></span>
+          <span class="hw-title">${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "Nothing planned"}${I.chev}</span>
+          ${overdue.length ? `<small class="tp-overdue">${overdue.length} to replan</small>` : ""}
+        </button>
         <div class="tp-tools">${todayTasks.length ? planRing(doneToday, todayTasks.length) : ""}
           <button class="tp-add" type="button" data-act="plan-menu" aria-label="Add study task">${I.plus}</button></div>
       </div>
-      ${overdue.length ? `<button class="warn-row" type="button" data-act="planner-overdue">${I.alert}
-        <span><b>Nothing gets lost</b><small>You have ${plural(overdue.length, "unfinished task")} to replan.</small></span>${I.chev}</button>` : ""}
-      ${todayTasks.length ? `<ul class="tp-list">${shownTasks.map((t) => planTaskRow(t)).join("")}</ul>`
-        : `<p class="muted small">Nothing planned for today. Add one task, like “Review chapter 2”.</p>
-        <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan a task</span></button>`}
-      <button class="hw-more" type="button" data-act="planner"><span>${todayTasks.length > shownTasks.length ? `${todayTasks.length - shownTasks.length} more · All tasks` : "All tasks"}</span>${I.chev}</button>
+      ${!todayTasks.length ? `<p class="muted small">Add one task, like “Review chapter 2”.</p>
+        <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan a task</span></button>`
+        : doneToday === todayTasks.length ? `<p class="tp-alldone">${I.check}<span>All done for today</span></p>`
+        : `<ul class="tw-list">${shownTasks.map(widgetTaskRow).join("")}</ul>`}
     </article>
 
-    ${hasDeadlines ? `
-    <article class="acard lum hw dr-card" style="--acc:#ff375f">
-      <div class="dr-head"><div><p class="hw-label" style="--hc:#ff375f">${I.target}<span>Deadline Radar</span></p><b class="hw-title">${radar.length ? "Next up" : "All clear"}</b></div>
-        <button class="hw-round" style="--k:#ff375f" type="button" data-tab-go="schedule" aria-label="Open Schedule">${I.calendar}</button></div>
-      ${radar.length ? `<ul class="dr-list">${radar.map((r) => `
-        <li class="${r.kind}"><span class="dr-ico">${r.kind === "test" ? I.cap : I.checklist}</span>
-          <span class="dr-text"><b>${esc(r.title)}</b><small>${r.kind === "test" ? (/quiz/i.test(r.title) ? "Quiz" : "Exam") : `${r.minutes || 25} min task`}</small></span>
-          <span class="dr-count" data-until="${r.when}">${relative(r.when)}</span></li>`).join("")}
-      </ul>` : `<p class="muted small">Your upcoming week is clear. Add an exam, assignment, or study task when you are ready.</p>`}
-    </article>` : ""}
-
-    ${autopilotCardHtml()}
+    <div class="hw-halves">
+      <button class="acard lum hw hw-square dr-sq" style="--acc:#ff375f" type="button" data-tab-go="schedule" aria-label="Deadline Radar. ${radar.length ? radar.map((r) => esc(r.title)).join(", ") : "All clear"}. Opens Schedule">
+        <span class="hw-label" style="--hc:#ff375f">${I.target}<span>Deadline Radar</span></span>
+        ${radar.length ? radar.map((r) => `<span class="drs-item" style="--k:${r.kind === "test" ? "#ffd60a" : "#ccd1fa"}"><b>${esc(r.title)}</b><small data-until="${r.when}">${relative(r.when)}</small></span>`).join("")
+          : `<span class="drs-clear">${I.check}<b>All clear</b><small>Nothing due soon</small></span>`}
+      </button>
+      ${autopilotCardHtml()}
+    </div>
 
     ${week.isEmpty ? "" : `<button class="acard week-card lum hw" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
       <span class="wk-bars">${miniBars(week)}</span>
@@ -362,6 +358,14 @@ function renderHome() {
     </button>`}
 
     <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
+}
+
+// a task on the Today's Plan widget: check it, or start focus on it
+function widgetTaskRow(t) {
+  return `<li class="tw-row ${t.done ? "done" : ""}">
+    <button class="tp-check" type="button" data-toggle-task="${t.id}" aria-label="${t.done ? "Mark as not done" : "Mark as done"}: ${esc(t.title)}">${t.done ? I.check : ""}</button>
+    <span class="tw-text"><b>${esc(t.title)}</b><small>${esc([`${t.minutes || 25} min`, t.subject].filter(Boolean).join(" · "))}</small></span>
+    <button class="tp-play" type="button" data-focus-task="${t.id}" aria-label="Start focus for ${esc(t.title)}">${I.play}</button></li>`;
 }
 
 // how much of today is done, as a ring (PlanRing in the app)

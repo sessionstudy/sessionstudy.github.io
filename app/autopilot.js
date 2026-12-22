@@ -336,28 +336,23 @@ export function openAutopilot({ planId = null } = {}) {
 // ======================================================================
 // On Home (the app's StudyAutopilotHomeCard)
 // ======================================================================
+// on Home: a small square widget, how ready you are and what's next (StudyAutopilotHomeCard)
 export function autopilotCardHtml() {
   const plan = currentPlan();
   if (!plan) {
-    return `<article class="lum hw apl-home" style="--acc:#ccd1fa">
-      <p class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></p>
-      <h3>Turn one file into your study system</h3>
-      <p class="muted small">Create a topic map, daily tasks, recall cards, an exam event, and one clear next move — entirely in this browser.</p>
-      <button class="apl-grad" type="button" data-autopilot="open">${ICON.docPlus}<span>Build from a file</span></button></article>`;
+    return `<button class="acard lum hw hw-square apl-sq" style="--acc:#ccd1fa" type="button" data-autopilot="open" aria-label="Study Autopilot. Turn one file into a topic map, daily tasks, recall cards and an exam, in this browser. Builds a plan from a file">
+      <span class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></span>
+      <span class="apl-sq-ico">${ICON.doc}</span>
+      <span class="apl-sq-text"><b>Turn one file into a study plan</b><small class="mist">Build from a file</small></span></button>`;
   }
   const r = readiness(plan);
   const next = nextTask(plan);
-  const good = r >= 70;
-  return `<article class="lum hw apl-home" style="--acc:#ccd1fa">
-    <div class="apl-home-top"><div><p class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></p><h3>${esc(plan.examTitle)}</h3>
-      <p class="muted small two">${esc(next ? next.title : "Plan complete — keep reviewing")}</p></div>
-      <div class="apl-pct ${good ? "good" : ""}"><b>${r}%</b><small>READY</small></div></div>
-    <span class="apl-bar ${good ? "good" : ""}"><i style="width:${r}%"></i></span>
-    ${next ? `<p class="apl-fine">Why this is next: ${esc(reasonFor(next, plan))}</p>
-      <div class="apl-home-row"><button class="apl-grad" type="button" data-autopilot-ten="${next.id}">${ICON.bolt}<span>10-minute next move</span></button>
-        <button class="apl-square" type="button" data-autopilot="open" aria-label="Open Autopilot plan">${ICON.arrow}</button></div>`
-      : `<button class="apl-open-done" type="button" data-autopilot="open">${ICON.seal}<span>Open completed plan</span></button>`}
-  </article>`;
+  const C = 2 * Math.PI * 24;
+  const line = next ? `Next: ${next.title}` : "Plan complete";
+  return `<button class="acard lum hw hw-square apl-sq" style="--acc:#ccd1fa" type="button" data-autopilot="open" aria-label="Study Autopilot, ${esc(plan.examTitle)}. ${r} percent ready. ${esc(line)}. Opens the plan">
+    <span class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></span>
+    <span class="apl-ring ${r >= 70 ? "good" : ""}"><svg viewBox="0 0 54 54" aria-hidden="true"><circle class="ar-bg" cx="27" cy="27" r="24"/><circle class="ar-fg" cx="27" cy="27" r="24" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - r / 100)}"/></svg><b>${r}%</b></span>
+    <span class="apl-sq-text"><b>${esc(plan.examTitle)}</b><small>${esc(line)}</small></span></button>`;
 }
 
 export function handleAutopilotTap(t) {

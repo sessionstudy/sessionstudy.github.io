@@ -2838,3 +2838,47 @@ button.hw:active { transform: scale(0.975); }
 .talk-text b { display: block; font: 700 15px/1.25 var(--text); }
 .talk-text small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.35; color: rgba(255, 255, 255, 0.62); }
 .talk-row > svg:last-child { width: 14px; height: 14px; fill: none; stroke: rgba(255, 255, 255, 0.4); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Today's Plan medium, Deadline Radar and Study Autopilot small, like Home Screen widgets */
+.acard.lum.hw.hw-medium { aspect-ratio: 370 / 178; align-content: start; gap: 10px; }
+.tp-headlink { display: grid; justify-items: start; gap: 3px; min-width: 0; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.tp-headlink .hw-title { display: inline-flex; align-items: center; gap: 6px; }
+.tp-headlink .hw-title .chev { width: 12px; height: 12px; }
+.tp-overdue { font: 700 12px/1.2 var(--rnd, var(--text)); color: var(--sys-orange); }
+.hw-medium .tp-ring, .hw-medium .tp-add { width: 36px; height: 36px; }
+.tp-alldone { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--sys-green); font: 700 15px/1.2 var(--rnd, var(--text)); }
+.tp-alldone svg { width: 18px; height: 18px; stroke-width: 2.6; }
+.tp-card.hw-medium .btn.purple { justify-self: start; width: auto; min-height: 40px; padding: 0 16px; font-size: 15px; border-radius: 999px; }
+.tw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tw-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); }
+.tw-text { display: grid; gap: 1px; min-width: 0; }
+.tw-text b { font: 600 15px/1.25 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-text small { font-size: 11px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw-row.done .tw-text b { color: rgba(255, 255, 255, 0.45); text-decoration: line-through; }
+
+.hw-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hw-gap); }
+.hw-halves > * { margin: 0; }
+.acard.lum.hw.hw-square { aspect-ratio: 1; display: flex; flex-direction: column; gap: 9px; padding: 14px; min-width: 0; overflow: hidden; }
+.drs-item { position: relative; display: grid; gap: 1px; min-width: 0; padding-left: 9px; }
+.drs-item::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--k); }
+.drs-item b { font: 600 15px/1.25 var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drs-item small { font: 700 11px/1.2 var(--text); font-variant-numeric: tabular-nums; color: var(--k); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drs-clear { display: grid; gap: 2px; margin-top: auto; }
+.drs-clear svg { width: 30px; height: 30px; margin-bottom: 4px; color: var(--sys-green); stroke-width: 2.6; }
+.drs-clear b { font: 700 20px/1.2 var(--rnd, var(--text)); }
+.drs-clear small { font: 400 12px/1.2 var(--rnd, var(--text)); color: rgba(255, 255, 255, 0.6); }
+.apl-sq { justify-content: space-between; }
+.apl-sq-ico { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #ccd1fa; background: rgba(204, 209, 250, 0.12); }
+.apl-sq-ico svg { width: 22px; height: 22px; }
+.apl-ring { position: relative; width: 54px; height: 54px; display: grid; place-items: center; }
+.apl-ring svg { position: absolute; inset: 0; width: 54px; height: 54px; transform: rotate(-90deg); }
+.apl-ring circle { fill: none !important; stroke-width: 6 !important; }
+.apl-ring .ar-bg { stroke: rgba(255, 255, 255, 0.12) !important; }
+.apl-ring .ar-fg { stroke: var(--lav) !important; stroke-linecap: round; }
+.apl-ring.good .ar-fg { stroke: var(--sys-green) !important; }
+.apl-ring b { font: 900 15px/1 var(--rnd, var(--text)); font-variant-numeric: tabular-nums; }
+.apl-sq-text { display: grid; gap: 2px; min-width: 0; }
+.apl-sq-text b { font: 700 15px/1.25 var(--rnd, var(--text)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.apl-sq-text small { font-size: 11px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apl-sq-text small.mist { color: #ccd1fa; font-weight: 700; }
+@media (max-width: 340px) { .hw-halves { grid-template-columns: 1fr; } }
