@@ -27,15 +27,16 @@ const SF = {
 };
 
 // ---------- working it out ----------
-export function weekRecap() {
-  const today = D.today();
-  const start = D.dayString(-6);
+// the seven days ending with `end` (a "YYYY-MM-DD" day; today if not given)
+export function weekRecap({ end = D.today() } = {}) {
+  const today = end;
+  const start = D.dayString(-6, D.toDate(end));
   const inWeek = (day) => Boolean(day) && day >= start && day <= today;
   const logs = D.log.all().filter((e) => inWeek(e.day));
   const mins = (e) => Math.round((e.seconds || 0) / 60);
 
   const days = Array.from({ length: 7 }, (_, i) => {
-    const day = D.dayString(i - 6);
+    const day = D.dayString(i - 6, D.toDate(end));
     const date = D.toDate(day);
     return { day, letter: LETTERS[date.getDay()], name: date.toLocaleDateString("en-US", { weekday: "long" }), minutes: logs.filter((e) => e.day === day).reduce((s, e) => s + mins(e), 0) };
   });
@@ -72,7 +73,7 @@ export function weekRecap() {
   }
 
   const notesWritten = D.library.all().filter((n) => inWeek(n.updated || n.created)).length;
-  const limit = D.dayString(14);
+  const limit = D.dayString(14, D.toDate(end));
   const test = D.tests.all().filter((t) => t.date >= today && t.date <= limit).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))[0];
   const nextTest = test ? { title: test.title, date: test.date, readyCards: cards.filter((c) => c.testDate === test.date).length } : null;
 
@@ -96,6 +97,32 @@ export function weekRecap() {
   ].filter(Boolean);
   return r;
 }
+
+// Every Sunday at 6 pm the week waits on Progress as a story, to be watched
+// once; then it steps aside until next Sunday (WeeklyStory in the app, which
+// also sends a notification; the web can't without a server)
+const SEEN = "session.weeklyStorySeen";
+function lastSundayEvening(now) {
+  const d = new Date(now);
+  d.setHours(18, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay());
+  if (d > now) d.setDate(d.getDate() - 7);
+  return d;
+}
+export function pendingWeekStory(now = new Date()) {
+  const seen = D.store.get(SEEN, null);
+  if (D.sampleLoaded()) {
+    // the sample's made-up week would otherwise come back every Sunday
+    if (seen === "sample") return null;
+    const recap = weekRecap();
+    return recap.isEmpty ? null : { id: "sample", end: D.today(), recap };
+  }
+  const id = D.dayString(0, lastSundayEvening(now));
+  if (seen === id) return null;
+  const recap = weekRecap({ end: id });
+  return recap.isEmpty ? null : { id, end: id, recap };
+}
+export const markWeekStorySeen = (story) => D.store.set(SEEN, story.id);
 
 export const recapLine = (r) => (r.starts > 0 ? `${r.starts} start${r.starts === 1 ? "" : "s"} · two minutes became ${r.minutes}` : "What you learned this week, as a story");
 
@@ -201,8 +228,8 @@ const rings = () => `<div class="wr-rings">${[0, 1, 2, 3].map((i) => `<i style="
 // ======================================================================
 // The story
 // ======================================================================
-export function openWeekRecap({ onStart } = {}) {
-  const r = weekRecap();
+export function openWeekRecap({ onStart, end, onClose } = {}) {
+  const r = weekRecap({ end });
   const pages = r.pages;
   let index = 0;
   let elapsed = 0;
@@ -269,7 +296,7 @@ export function openWeekRecap({ onStart } = {}) {
   function back() { if (index === 0) { elapsed = 0; return; } index -= 1; haptic(6); draw(true); }
 
   const page = openPage({ title: "Your week", cover: true, className: "recap-cover rounded", render(b) { body = b; draw(); } });
-  page.onClose = () => clearInterval(timer);
+  page.onClose = () => { clearInterval(timer); onClose?.(); };
   page.body.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-wr]");
     if (b) {

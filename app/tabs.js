@@ -12,7 +12,7 @@ import { openNotesPage, openNoteEditor } from "./notes.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 import { openPlanner, openPlanBuilder, setPlannerHooks } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openSubjectWorkspace, savePracticeExam } from "./subjects.js";
-import { openWeekRecap, weekRecap, recapLine, miniBars } from "./recap.js";
+import { openWeekRecap, weekRecap, recapLine, miniBars, pendingWeekStory, markWeekStorySeen } from "./recap.js";
 import { autopilotCardHtml, handleAutopilotTap } from "./autopilot.js";
 import { esc, speech, toggleRead, startExperience, openNotes, useSample, openCardsSheet, startIntro, standalone } from "./app.js";
 
@@ -227,7 +227,6 @@ function renderHome() {
   const notesCount = D.library.all().length;
   const lang = homeLanguage();
   const goalPct = Math.min(1, D.minutesOn(D.today()) / Math.max(D.settings.goal(), 1));
-  const week = weekRecap();
   const allTasks = D.tasks.all();
   const todayTasks = allTasks.filter((t) => t.due === D.today()).sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1));
   const doneToday = todayTasks.filter((t) => t.done).length;
@@ -350,12 +349,6 @@ function renderHome() {
       </button>
       ${autopilotCardHtml()}
     </div>
-
-    ${week.isEmpty ? "" : `<button class="acard week-card lum hw" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
-      <span class="wk-bars">${miniBars(week)}</span>
-      <span class="rl-text"><b>Your week</b><small>${esc(recapLine(week))}</small></span>
-      <span class="wk-play">${I.playCircle}</span>
-    </button>`}
 
     <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
 }
@@ -1518,6 +1511,8 @@ function renderProgress() {
   const calmer = weekLogs.filter((e) => (e.stressAfter ?? 0) < (e.stressBefore ?? 0)).length;
   const recent = logs.slice().sort((a, b) => (b.at || b.day).localeCompare(a.at || a.day)).slice(0, 3);
   const fmt = (m) => (m % 60 === 0 ? `${m / 60}h` : m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
+  // last week's story, waiting to be watched once
+  const story = pendingWeekStory();
 
   el.innerHTML = `
     <header class="tab-head">
@@ -1531,6 +1526,12 @@ function renderProgress() {
       <div><b class="lav2">${own.length}</b><span>Sessions</span></div><i></i>
       <div><b class="c-green">${todayTasks.filter((t) => t.done).length}/${todayTasks.length}</b><span>Tasks today</span></div>
     </article>
+
+    ${story ? `<button class="acard week-card lum hw" type="button" data-act="story" aria-label="Your week, new. ${esc(recapLine(story.recap))}. Plays your week as a short story, once">
+      <span class="wk-bars">${miniBars(story.recap)}</span>
+      <span class="rl-text"><b>Your week<em class="wk-new">NEW</em></b><small>${esc(recapLine(story.recap))}</small></span>
+      <span class="wk-play">${I.playCircle}</span>
+    </button>` : ""}
 
     <article class="acard">
       <h2 class="ch">${I.target}<span>Daily Goal</span></h2>
@@ -1652,14 +1653,16 @@ function openTour() {
     ["⏱", "Focus", "One task, a timer, parked thoughts and a short reflection.", true],
     ["📅", "Schedule & timetable", "Tasks, tests and your classes, with a warm-up before class.", true],
     ["💬", "Learn words", "Spanish, English, German or French: three new words a day, on a path of eight units.", true],
-    ["📖", "Your week", "What you learned this week, as a story.", true],
-    ["🖐", "Feel the page", "Touch a page to hear each line. Turn it on in Progress → Accessibility.", true],
-    ["🎙", "Talk it through", "A study buddy that asks about each idea. In the iPhone app.", false],
+    ["🎙", "Talk it through", "A study buddy that asks about each idea. In Coach.", true],
+    ["📖", "Your week", "Every Sunday evening, your week as a short story, in Progress.", true],
+    ["🖐", "Feel the page", "Touch a page to hear each line. Turn it on in Settings → Accessibility.", true],
     ["🔒", "Live Activity", "Your focus timer on the Lock Screen. In the iPhone app.", false],
     ["📸", "Timetable from a photo", "Snap your timetable and it’s read on the device. In the iPhone app.", false],
   ];
-  openList("Everything in SESSION", `<p class="muted">Here’s everything SESSION does. The web version has most of it; a few things need the iPhone app.</p>
-    <ul class="tour">${rows.map(([e, t, d, web]) => `<li><span class="t-ico">${e}</span><span><b>${t}</b><small>${d}</small></span>${web ? `<em class="on">On the web</em>` : `<em>iPhone app</em>`}</li>`).join("")}</ul>`);
+  openList("Everything in SESSION", `<p class="muted">Here’s everything SESSION does. Almost all of it works both here and in the iPhone app; a few things need the iPhone app.</p>
+    <ul class="tour">${rows.map(([e, t, d, web]) => `<li><span class="t-ico">${e}</span><span><b>${t}</b><small>${d}</small></span>${web
+      ? `<em class="on" aria-label="Works on the web and in the iPhone app">Web + iPhone</em>`
+      : `<em aria-label="Only in the iPhone app">iPhone only</em>`}</li>`).join("")}</ul>`);
 }
 
 function openJournal() {
@@ -1917,7 +1920,12 @@ function handleTap(t) {
     case "timetable": openTimetable(); break;
     case "backup": saveBackup(); break;
     case "restore": $("#restore-file").click(); break;
-    case "story": openWeekRecap({ onStart: () => startIntro() }); break;
+    case "story": {
+      // the story that's waiting, watched once; or else the last seven days
+      const waiting = pendingWeekStory();
+      openWeekRecap({ end: waiting?.end, onStart: () => startIntro(), onClose: () => { if (waiting) { markWeekStorySeen(waiting); render(); } } });
+      break;
+    }
     case "planner": openPlanner(); break;
     case "planner-overdue": openPlanner({ filter: "Overdue" }); break;
     case "reset-all":

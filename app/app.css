@@ -2882,3 +2882,7 @@ button.hw:active { transform: scale(0.975); }
 .apl-sq-text small { font-size: 11px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apl-sq-text small.mist { color: #ccd1fa; font-weight: 700; }
 @media (max-width: 340px) { .hw-halves { grid-template-columns: 1fr; } }
+
+/* Your week on Progress: last week's story, new until it's watched */
+#view-progress { --rnd: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }
+.wk-new { margin-left: 7px; padding: 2px 6px; border-radius: 999px; font: 900 10px/1.3 var(--rnd); font-style: normal; vertical-align: 2px; color: #0a0916; background: var(--ice-blue, #7ab8e6); }
