@@ -26,7 +26,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 body {
   margin: 0; min-height: 100dvh;
   background: var(--canvas); color: var(--ink);
@@ -2679,7 +2679,7 @@ body.has-page .sheet-backdrop { z-index: 60; }
 #view-coach .tool-small b { font: 700 11px/1.15 var(--text); }
 #view-coach .suggest .sugg { padding: 7px 11px; font: 600 12px/1.2 var(--text); }
 #view-coach .bubble-coach, #view-coach .bubble-me { font-size: 15px; }
-#view-coach .ask2 input { font-size: 15px; }
+#view-coach .ask2 input { font-size: 16px; }  /* 16px or more: iOS never zooms into the field */
 #view-coach { padding-bottom: 80px; }
 #view-coach .tools-big .tool-big { min-height: 0; }
 #view-coach .tool-small { min-height: 0; }

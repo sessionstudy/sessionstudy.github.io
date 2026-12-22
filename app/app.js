@@ -832,6 +832,13 @@ $("#install-close").addEventListener("click", () => {
 });
 if (standalone) $("#brand").setAttribute("href", "https://sessionstudy.github.io/");
 
+// ---------- no zooming: Session works like an app, not a page ----------
+for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+// two fingers on the page (a pinch) never zoom it
+document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 // ---------- offline ----------
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   // a new version takes over: load it once, so you see it straight away
