@@ -44,10 +44,22 @@ function counts(name) {
 
 // ---------- the Subjects card on Home ----------
 export function subjectsCardHtml() {
-  return `<article class="acard subjects sj-card">
-    <div class="card-head"><div><h2><span>Subjects</span></h2><p class="muted small">Use + to add · tap the palette to customize</p></div>
-      <button class="pill purple" type="button" data-sj="add" aria-label="Add a custom subject">${ICON.plus}<span>Add</span></button></div>
-    <div class="sj-list">${D.allSubjects().map((s) => {
+  const subjects = D.allSubjects();
+  const open = D.store.get("session.homeSubjectsOpen", false);
+  const toDo = subjects.reduce((sum, s) => { const n = counts(s.name); return sum + n.tasks + n.due; }, 0);
+  const line = `${subjects.length} subject${subjects.length === 1 ? "" : "s"}${toDo ? ` · ${toDo} to do` : ""}`;
+  // closed, the widget shows the subjects at a glance; the arrow opens the list (SubjectsCard in the app)
+  return `<article class="acard lum hw sj-card ${open ? "open" : ""}" style="--acc:#ccd1fa">
+    <button class="sj-head" type="button" data-sj="toggle" aria-expanded="${open}" aria-label="Subjects. ${line}">
+      <span class="sj-headtext"><b class="sj-title">Subjects</b><small>${line}</small>
+        <span class="sj-strip" aria-hidden="true">${subjects.slice(0, 8).map((s) => {
+          const { color, icon } = subjectStyle(s.name);
+          return `<i style="--c:${color}">${symbolSvg(icon)}</i>`;
+        }).join("")}${subjects.length > 8 ? `<i class="more">+${subjects.length - 8}</i>` : ""}</span></span>
+      <span class="sj-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+    </button>
+    <div class="sj-body"><div class="sj-inner">
+    <div class="sj-list">${subjects.map((s) => {
       const { color, icon } = subjectStyle(s.name);
       const n = counts(s.name);
       const active = n.tasks + n.due;
@@ -63,12 +75,22 @@ export function subjectsCardHtml() {
         <button class="sj-up" type="button" data-sj-up="${esc(s.name)}" aria-label="Upload to ${esc(s.name)}">${ICON.docPlus}</button>
         <button class="sj-pal" type="button" data-sj-edit="${esc(s.name)}" aria-label="Customize ${esc(s.name)} icon and color">${ICON.palette}</button>
       </div>`;
-    }).join("")}</div></article>`;
+    }).join("")}</div>
+    <button class="sj-add" type="button" data-sj="add" aria-label="Add a custom subject">${ICON.plus}<span>Add a subject</span></button>
+    </div></div></article>`;
 }
 
 // taps on the Subjects card (Home hands them here)
 export function handleSubjectTap(t) {
   const d = t.dataset;
+  if (d.sj === "toggle") {
+    const card = t.closest(".sj-card");
+    const open = !card.classList.contains("open");
+    card.classList.toggle("open", open);
+    t.setAttribute("aria-expanded", String(open));
+    D.store.set("session.homeSubjectsOpen", open);
+    return true;
+  }
   if (d.sj === "add") { openSubjectEditor(null); return true; }
   if (d.sjOpen) { openSubjectWorkspace(d.sjOpen); return true; }
   if (d.sjUp) { addMaterial(d.sjUp); return true; }

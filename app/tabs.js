@@ -208,19 +208,10 @@ function countdown(date, time = "08:00") {
   return `${days} day${days === 1 ? "" : "s"}, ${hours} hr`;
 }
 
-function dockBtn(act, icon, label, badge, tone) {
-  return `<button class="dock-btn" type="button" data-act="${act}">
-    <span class="dock-ico ${tone}">${icon}${badge ? `<em>${badge}</em>` : ""}</span><span>${label}</span></button>`;
-}
-
-// a row of Today's Plan, like TodayPlanCard.taskRow in the app:
-// "Study task · Normal · 15 min · 0% · History", a play button and •••
 const TASK_KINDS = { homework: "Homework", test: "Test prep", reading: "Reading", project: "Project", study: "Study task" };
 function planTaskRow(t, { play = true } = {}) {
   const kind = TASK_KINDS[t.kind] || "Study task";
-  const priority = t.priority ? t.priority[0].toUpperCase() + t.priority.slice(1) : "Normal";
-  const progress = t.done ? 100 : Math.max(0, Math.min(100, t.progress || 0));
-  const line = [kind, priority, `${t.minutes || 25} min`, `${progress}%`, t.subject].filter(Boolean).join(" · ");
+  const line = [`${t.minutes || 25} min`, kind, t.subject].filter(Boolean).join(" · ");
   return `<li class="tp-row ${t.done ? "done" : ""}">
     <button class="tp-check" type="button" data-toggle-task="${t.id}" aria-label="${t.done ? "Mark as not done" : "Mark as done"}: ${esc(t.title)}">${t.done ? I.check : ""}</button>
     <span class="tp-text"><b>${esc(t.title)}</b><small>${esc(line)}</small></span>
@@ -233,14 +224,16 @@ function renderHome() {
   const dateCaps = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
   const due = D.dueCards();
   const total = D.cards.all().length;
+  const notesCount = D.library.all().length;
   const lang = homeLanguage();
   const goalPct = Math.min(1, D.minutesOn(D.today()) / Math.max(D.settings.goal(), 1));
   const week = weekRecap();
   const allTasks = D.tasks.all();
-  const todayTasks = allTasks.filter((t) => t.due === D.today());
+  const todayTasks = allTasks.filter((t) => t.due === D.today()).sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1));
+  const doneToday = todayTasks.filter((t) => t.done).length;
+  const shownTasks = todayTasks.slice(0, 3);
   const overdue = allTasks.filter((t) => !t.done && t.due < D.today());
-  const hasTasks = allTasks.length > 0;
-  const hasTimetable = D.timetable.all().length > 0;
+  const hasDeadlines = D.tests.all().length > 0 || allTasks.length > 0;
   const nowMs = Date.now();
   const at = (date, time) => new Date(`${date}T${time || "23:59"}:00`).getTime();
   const radar = [
@@ -250,15 +243,16 @@ function renderHome() {
   const checkIn = pendingCheckIn();
   const isEmpty = !D.log.all().length && !allTasks.length && !D.library.all().length;
 
-  // classes
-  const now = D.nowMinutes();
-  const weekdayCaps = D.weekdayLong(D.today()).toUpperCase();
-  const todays = D.timetable.all().filter((c) => c.day === D.isoWeekday(D.today())).sort((a, b) => a.start - b.start);
-  const todaysLeft = todays.filter((c) => c.end > now);
-  const coming = upcomingClasses();
-  const nextDayFirst = coming.find((c) => c.offset > 0);
-  const warmTarget = coming.find((c) => D.notesFor(c.subject) && !D.warmedUp(c.subject, c.date));
+  // the word on the Languages widget: the next new one, else the next one back, else the path's first
+  const review0 = lang.plan.reviews[0];
+  const word = lang.plan.newWords[0]
+    || (review0 ? { term: review0.answer, meaning: review0.question.replace(/ = _____$/, "") } : null)
+    || lang.course.units[0]?.words[0] || { term: lang.course.greeting || "", meaning: "" };
+  const reviewLine = due.length ? `${due.length} back today` : total ? "All caught up" : "No cards yet";
+  const notesLine = notesCount ? plural(notesCount, "note") : "Write one";
 
+  // Laid out like the Home Screen: first the way to start, then widgets,
+  // each one a door to a part of SESSION (HomeView in the app)
   el.innerHTML = `
     <header class="home-head hx">
       <div class="hx-row"><p class="date-caps">${dateCaps}</p><p class="flow ${goalPct >= 1 ? "secured" : ""}">${I.spark4}${goalPct >= 1 ? "FLOW SECURED" : "FLOW ONLINE"}</p></div>
@@ -266,7 +260,7 @@ function renderHome() {
         <div class="hx-id"><h1 class="logo" tabindex="-1">SESSION</h1><p class="tagline">Learn in Flow.</p></div>
         <div class="hh-btns">
           <button class="round-btn dark" type="button" data-act="search" aria-label="Search everything you studied">${I.search}</button>
-<button class="round-btn dark" type="button" data-act="settings" aria-label="Settings">${I.gear}</button>
+          <button class="round-btn dark" type="button" data-act="settings" aria-label="Settings">${I.gear}</button>
         </div>
       </div>
     </header>
@@ -284,148 +278,97 @@ function renderHome() {
       <button class="glass-cap" type="button" data-act="sample-clear">Remove</button>
     </div>` : ""}
 
-    <article class="acard ftm lum">
-      <button class="ftm-main" type="button" data-act="intro" aria-label="Start The First Two Minutes">
-        <span class="orb" aria-hidden="true"></span>
-        <span class="ftm-text"><b>Can’t get started?</b><small>Turn a page of notes into one two-minute step.</small></span>
-        <span class="play-btn purple" aria-hidden="true">${I.play}</span>
-      </button>
-      <button class="ftm-row" type="button" data-act="review" ${due.length ? "" : "disabled"}>
-        <span class="ico-lav">${I.cardsClock}</span>
-        <span class="ftm-row-text">${due.length ? `${due.length} of ${total} cards ready to review` : total ? "All caught up. Cards come back when it’s time." : "Your cards will show up here."}</span>
-        ${due.length ? `<span class="link">Review ${I.chev}</span>` : ""}
-      </button>
-    </article>
+    <button class="acard lum hw hw-ftm" type="button" data-act="intro" aria-label="Can’t get started? Turn a page of notes into one two-minute step. Opens The First Two Minutes">
+      <span class="hw-row"><span class="hw-label" style="--hc:var(--lav)">${I.spark4}<span>Getting started</span></span><span class="hw-pill">${I.timer}<span>2 min</span></span></span>
+      <span class="hw-ftm-mid"><span class="orb" aria-hidden="true"></span><span class="hw-ftm-text"><b>Can’t get started?</b><small>Turn a page of notes into one two-minute step.</small></span></span>
+      <span class="hw-cta">${I.play}<span>Start the first two minutes</span></span>
+    </button>
 
-    <nav class="acard dock" aria-label="Quick actions">
-      ${dockBtn("review", I.stack, "Review", due.length, "blue")}
-      ${dockBtn("talk", I.talk, "Talk", 0, "lav")}
-      ${dockBtn("go-focus", I.timer, "Focus", 0, "lav-o")}
-      ${dockBtn("go-coach", I.sparkles, "Coach", 0, "lav")}
-      ${dockBtn("notes", I.notes, "Notes", 0, "orange")}
-    </nav>
+    <button class="acard lum hw hw-tour" type="button" data-act="tour">
+      <span class="hw-tico">${I.map}</span><span class="hw-ttext"><b>See everything SESSION can do</b><small>A one-minute tour</small></span>${I.chev}
+    </button>
 
     ${!D.sampleLoaded() && isEmpty ? `
-    <article class="acard row-card">
+    <article class="acard lum hw row-card" style="--acc:var(--ice-blue)">
       <span class="sw-ico">${I.tray}</span>
       <div><b>Try it with a sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
       <button class="pill" type="button" data-act="sample-week">Load</button>
     </article>` : ""}
 
-    <article class="acard lang lum">
-      <button class="lang-open" type="button" data-act="languages" aria-label="Learn ${esc(lang.course.name)}. ${esc(lang.line)}. Opens your language path">
-        <span class="lang-ico">${I.langA}</span>
-        <span class="lang-text"><b>Learn ${esc(lang.course.name)}</b>
-          <small>${esc(lang.line)}</small>
-          ${lang.started ? `<span class="lang-bar"><i style="width:${Math.round((lang.p.towardNext / 8) * 100)}%"></i></span>` : ""}</span></button>
-      <button class="play-btn ${lang.doneToday ? "done" : "coral"}" type="button" data-act="language" ${lang.plan.isEmpty ? "disabled" : ""}
-        aria-label="${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}">${lang.doneToday ? I.check : I.play}</button>
-    </article>
-
-    ${week.isEmpty ? "" : `<button class="acard week-card lum" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
-      <span class="wk-bars">${miniBars(week)}</span>
-      <span class="rl-text"><b>Your week</b><small>${esc(recapLine(week))}</small></span>
-      <span class="wk-play">${I.playCircle}</span>
-    </button>`}
-
-    <button class="quiet-row" type="button" data-act="tour">
-      <span class="qr-ico mist">${I.map}</span><span class="qr-text"><b>See everything SESSION can do</b></span>${I.chev}
-    </button>
-
     ${checkIn ? `
-    <button class="acard checkin-row lum" style="--acc:#ff9f0a" type="button" data-assess="${checkIn.id}" aria-label="Quick check-in. How did ${esc(checkIn.title)} go?">
+    <button class="acard checkin-row lum hw" style="--acc:#ff9f0a" type="button" data-assess="${checkIn.id}" aria-label="Quick check-in. How did ${esc(checkIn.title)} go?">
       <span class="ci-ico" aria-hidden="true">${I.check}</span>
       <span class="ci-text"><small class="ci-caps">Quick check-in</small><b>How did ${esc(checkIn.title)} go?</b><small>Reflect, skip, or move it if the date changed.</small></span>
       ${I.chev}
     </button>` : ""}
 
-    ${hasTasks ? `
-    <article class="acard plan tp-card">
-      <div class="tp-head">
-        <div><h2 class="tp-title">${I.checklist}<span>Today's Plan</span></h2>
-          <p class="muted">${todayTasks.length ? `${todayTasks.filter((x) => x.done).length} of ${todayTasks.length} tasks complete` : "Choose one concrete next step."}</p></div>
-        <button class="tp-add" type="button" data-act="add-item" aria-label="Add study task">${I.plus}</button>
-      </div>
-      <div class="tp-links">
-        <button type="button" data-act="plan-multi">${I.calPlus}<span>Build a multi-day plan</span></button>
-        <button type="button" data-act="planner"><span>All tasks</span>${I.arrow}</button>
-      </div>
-      ${overdue.length ? `<button class="warn-row" type="button" data-act="planner-overdue">${I.alert}
-        <span><b>Nothing gets lost</b><small>You have ${plural(overdue.length, "unfinished task")} to replan.</small></span>${I.chev}</button>` : ""}
-      ${todayTasks.length ? `
-      <div class="tp-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${todayTasks.length}" aria-valuenow="${todayTasks.filter((x) => x.done).length}"><i style="width:${(todayTasks.filter((x) => x.done).length / todayTasks.length) * 100}%"></i></div>
-      <ul class="tp-list">${todayTasks.slice().sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1)).map(planTaskRow).join("")}</ul>`
-      : `<p class="muted">Add a task such as “Review chapter 2” or “Solve five practice problems”. Your plan is saved on this device.</p>
-        <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan my first task</span></button>`}
-    </article>` : ""}
-
-    ${hasTimetable ? glanceCard({ todays, now, weekdayCaps, nextDayFirst, warmTarget }) : ""}
-
-    ${radar.length ? `
-    <article class="acard radar dr-card">
-      <div class="dr-head"><h2>${I.target}<span>Deadline Radar</span></h2><span class="dr-next">NEXT UP</span></div>
-      <ul class="dr-list">${radar.map((r) => `
-        <li class="${r.kind}"><span class="dr-ico">${r.kind === "test" ? I.cap : I.checklist}</span>
-          <span class="dr-text"><b>${esc(r.title)}</b><small>${r.kind === "test" ? (/quiz/i.test(r.title) ? "Quiz" : "Exam") : `${r.minutes || 25} min task`}</small></span>
-          <span class="dr-count" data-until="${r.when}">${relative(r.when)}</span></li>`).join("")}
-      </ul>
-      <button class="dr-open" type="button" data-tab-go="schedule">${I.calendar}<span>Open calendar</span></button>
-    </article>` : ""}
-
-    ${!hasTasks || !hasTimetable ? `
-    <button class="quiet-row" type="button" data-tab-go="schedule">
-      <span class="qr-ico ice">${I.calPlus}</span><span class="qr-text"><b>Plan your week</b><small>Tasks, your timetable, tests</small></span>${I.chev}
-    </button>` : ""}
+    <div class="hw-grid">
+      <article class="acard lum hw hw-lang" style="--acc:#fa7366">
+        <button class="hw-lang-open" type="button" data-act="languages" aria-label="Languages, ${esc(lang.course.name)}. ${lang.started ? `Level ${lang.p.level}, ${lang.p.knownCount} words known` : "Not started yet"}. Next word: ${esc(word.term)}${word.meaning ? `, ${esc(word.meaning)}` : ""}. Opens your language path">
+          <span class="hw-label" style="--hc:var(--coral)">${I.langA}<span>Languages</span></span>
+          <b class="hw-title">${esc(lang.course.name)}</b>
+          <span class="wordpair" aria-hidden="true"><span class="wc back">${esc(word.meaning || "…")}</span><span class="wc front">${esc(word.term)}</span></span>
+          <span class="hw-lang-foot">${lang.started
+            ? `<small>Level ${lang.p.level} · ${lang.p.knownCount} known</small><span class="lang-bar"><i style="width:${Math.round((lang.p.towardNext / 8) * 100)}%"></i></span>`
+            : `<small>Three new words a day</small>`}</span>
+        </button>
+        <button class="play-btn hw-play ${lang.doneToday ? "done" : "coral"}" type="button" data-act="language" ${lang.plan.isEmpty ? "disabled" : ""}
+          aria-label="${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}">${lang.doneToday ? I.check : I.play}</button>
+      </article>
+      <button class="acard lum hw hw-small" style="--acc:#7ab8e6;--k:#7ab8e6" type="button" data-act="review" aria-label="Review. ${due.length ? `${due.length} cards are back` : total ? "No cards are back" : "No cards yet"}">
+        <span class="hw-sico">${I.stack}</span>${due.length ? `<em class="hw-badge">${due.length}</em>` : ""}
+        <span class="hw-stext"><b>Review</b><small>${reviewLine}</small></span>
+      </button>
+      <button class="acard lum hw hw-small" style="--acc:#ff9f0a;--k:#ff9f0a" type="button" data-act="notes" aria-label="Notes. ${notesLine}">
+        <span class="hw-sico">${I.notes}</span>
+        <span class="hw-stext"><b>Notes</b><small>${notesLine}</small></span>
+      </button>
+    </div>
 
     ${subjectsCardHtml()}
 
+    <article class="acard lum hw tp-card" style="--acc:#b59cf0">
+      <div class="tp-head">
+        <div><p class="hw-label" style="--hc:var(--lav)">${I.checklist}<span>Today’s Plan</span></p>
+          <b class="hw-title">${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "One concrete next step"}</b></div>
+        <div class="tp-tools">${todayTasks.length ? planRing(doneToday, todayTasks.length) : ""}
+          <button class="tp-add" type="button" data-act="plan-menu" aria-label="Add study task">${I.plus}</button></div>
+      </div>
+      ${overdue.length ? `<button class="warn-row" type="button" data-act="planner-overdue">${I.alert}
+        <span><b>Nothing gets lost</b><small>You have ${plural(overdue.length, "unfinished task")} to replan.</small></span>${I.chev}</button>` : ""}
+      ${todayTasks.length ? `<ul class="tp-list">${shownTasks.map((t) => planTaskRow(t)).join("")}</ul>`
+        : `<p class="muted small">Nothing planned for today. Add one task, like “Review chapter 2”.</p>
+        <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan a task</span></button>`}
+      <button class="hw-more" type="button" data-act="planner"><span>${todayTasks.length > shownTasks.length ? `${todayTasks.length - shownTasks.length} more · All tasks` : "All tasks"}</span>${I.chev}</button>
+    </article>
+
+    ${hasDeadlines ? `
+    <article class="acard lum hw dr-card" style="--acc:#ff375f">
+      <div class="dr-head"><div><p class="hw-label" style="--hc:#ff375f">${I.target}<span>Deadline Radar</span></p><b class="hw-title">${radar.length ? "Next up" : "All clear"}</b></div>
+        <button class="hw-round" style="--k:#ff375f" type="button" data-tab-go="schedule" aria-label="Open Schedule">${I.calendar}</button></div>
+      ${radar.length ? `<ul class="dr-list">${radar.map((r) => `
+        <li class="${r.kind}"><span class="dr-ico">${r.kind === "test" ? I.cap : I.checklist}</span>
+          <span class="dr-text"><b>${esc(r.title)}</b><small>${r.kind === "test" ? (/quiz/i.test(r.title) ? "Quiz" : "Exam") : `${r.minutes || 25} min task`}</small></span>
+          <span class="dr-count" data-until="${r.when}">${relative(r.when)}</span></li>`).join("")}
+      </ul>` : `<p class="muted small">Your upcoming week is clear. Add an exam, assignment, or study task when you are ready.</p>`}
+    </article>` : ""}
+
     ${autopilotCardHtml()}
+
+    ${week.isEmpty ? "" : `<button class="acard week-card lum hw" type="button" data-act="story" aria-label="Your week. ${esc(recapLine(week))}. Plays your week as a short story">
+      <span class="wk-bars">${miniBars(week)}</span>
+      <span class="rl-text"><b>Your week</b><small>${esc(recapLine(week))}</small></span>
+      <span class="wk-play">${I.playCircle}</span>
+    </button>`}
 
     <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
 }
 
-// "Your classes at a glance", like TodayTimetableCard in the app: NOW, NEXT and
-// LATER TODAY, or the first class of the next school day, each with its lesson number
-function glanceCard({ todays, now, weekdayCaps, nextDayFirst, warmTarget }) {
-  const tt = D.timetable.all();
-  const lessons = lessonNumbers(tt);
-  const current = todays.find((c) => c.start <= now && now < c.end);
-  const upcoming = todays.filter((c) => c.start > now);
-  const next = upcoming[0];
-  const later = upcoming.slice(1);
-  const summary = current ? "See what is happening now and what comes next."
-    : next ? "Your next class is ready when you need it."
-    : !todays.length ? (tt.length ? "Nothing else is scheduled for today." : "Keep your school day one tap away.")
-    : "You are finished with classes for today.";
-  const status = (c, label, detail, emphasized) => `<div class="gl-status ${emphasized ? "em" : ""}" style="--c:${subjectColor(c.subject)}">
-      ${lessonBadge(lessons.get(c.id))}
-      <span class="gl-ico">${subjectIcon(c.subject)}</span>
-      <span class="gl-text"><span class="gl-top"><em class="gl-pill">${label}</em>${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}</span>
-        <b>${esc(c.subject)}</b><small>${esc([detail, c.room ? room(c.room) : ""].filter(Boolean).join(" · "))}</small></span></div>`;
-  const nextDay = nextDayFirst ? status(nextDayFirst, nextDayFirst.offset === 1 ? "TOMORROW" : D.weekdayLong(nextDayFirst.date).toUpperCase(), "First class of the day", false) : "";
-  let body;
-  if (!todays.length) {
-    body = `<div class="gl-empty"><span class="gl-eico">${tt.length ? I.sun : I.calPlus}</span><span><b>${tt.length ? "No classes today" : "Add your weekly timetable"}</b>
-      <small>${tt.length ? "Your schedule is clear. Use the time for your next priority." : "Scan or import your timetable once, then SESSION shows what’s now and next."}</small></span></div>${nextDay}`;
-  } else if (!current && !next) {
-    body = `<p class="gl-done">${I.check}<span>Classes complete for today</span></p>${nextDay}`;
-  } else {
-    const left = current ? `${current.end - now} minutes left` : "";
-    const wait = next ? next.start - now : 0;
-    const starts = next ? (wait < 60 ? `Starts in ${wait} minute${wait === 1 ? "" : "s"}` : `Starts at ${D.minutesToClock(next.start)}`) : "";
-    body = `${current ? status(current, "NOW", left, true) : ""}${next ? status(next, "NEXT", starts, !current) : ""}
-      ${later.length ? `<div class="gl-later"><p class="gl-caps">Later today</p>${later.map((c) => `<div class="gl-compact" style="--c:${subjectColor(c.subject)}">
-        ${lessonBadge(lessons.get(c.id))}<i></i><span class="gl-time">${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}</span><b>${esc(c.subject)}</b>${c.room ? `<small>${esc(room(c.room))}</small>` : ""}</div>`).join("")}</div>` : ""}`;
-  }
-  return `<article class="acard gl-card lum" style="--acc:#9fd8ff">
-    <button class="gl-headbtn" type="button" data-act="week-timetable" aria-label="Opens your full weekly timetable">
-      <span class="gl-head"><small class="gl-caps mist">Today · ${weekdayCaps}</small><b class="gl-title">Your classes at a glance</b><small class="gl-sum">${summary}</small></span>
-      <span class="gl-chev">${I.chev}</span>
-    </button>
-    ${body}
-    ${warmTarget ? `<button class="warm-row" type="button" data-warmup="${esc(warmTarget.subject)}" data-when="${esc(warmTarget.when)}" data-date="${warmTarget.date}">
-      <span class="w-ico">${I.bolt}</span><span><b>Warm up for ${esc(warmTarget.subject)} · 2 min</b><small>${esc(warmTarget.when)} · from your notes</small></span>${I.chev}</button>` : ""}
-  </article>`;
+// how much of today is done, as a ring (PlanRing in the app)
+function planRing(done, total) {
+  const C = 2 * Math.PI * 16;
+  const f = total ? done / total : 0;
+  return `<svg class="tp-ring ${f >= 1 ? "full" : ""}" viewBox="0 0 40 40" aria-hidden="true"><circle class="tr-bg" cx="20" cy="20" r="16"/><circle class="tr-fg" cx="20" cy="20" r="16" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - f)}"/></svg>`;
 }
 
 function classRow(c, pill, live, note) {
@@ -1219,6 +1162,7 @@ function renderCoach() {
       ${smallTool("summary", I.summary, "Summary")}${smallTool("terms", I.terms, "Key terms")}
       ${smallTool("exam", I.checklist, "Practice exam")}${smallTool("cards", I.stack, "Flashcards")}
     </div>
+    ${talkRow()}
     <div class="suggest">${["What should I study next?", "Which deadline needs attention?", "How did my week go?"]
       .map((q) => `<button class="sugg" type="button" data-ask="${q}">${q}</button>`).join("")}</div>
 
@@ -2058,6 +2002,12 @@ function handleTap(t) {
     case "language": openDailyWords(); break;
     case "languages": openLanguages(); break;
     case "tour": openTour(); break;
+    case "plan-menu":
+      menu("Today’s Plan", [
+        { label: "Add a task", on: () => openAddItem() },
+        { label: "Build a multi-day plan", on: () => openPlanBuilder({ onCreate: (n) => { toast(`${n} tasks added to your plan.`); render(); } }) },
+      ]);
+      break;
     case "plan-multi": openPlanBuilder({ onCreate: (n) => { toast(`${n} tasks added to your plan.`); render(); } }); break;
     case "replan": {
       const late = D.tasks.all().filter((x) => !x.done && x.due < D.today());
@@ -2162,6 +2112,16 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && ac
 export { render as renderTab };
 
 // ---------- Talk (the quick dock): up to three cards, the ones that are back first, one language at a time ----------
+// on Coach: talk your cards through with the study buddy (CoachTalkRow in the app)
+function talkRow() {
+  const cards = D.cards.all();
+  const due = D.dueCards().length;
+  const line = !cards.length ? "Make cards in the first two minutes, then explain them out loud."
+    : due ? `Explain your cards out loud. ${due} ${due === 1 ? "is" : "are"} back today.` : "Explain your cards out loud, in your own words.";
+  return `<button class="talk-row" type="button" data-act="talk">
+      <span class="talk-ico">${I.talk}</span><span class="talk-text"><b>Talk it through</b><small>${line}</small></span>${I.chev}</button>`;
+}
+
 function talkItThrough() {
   const ordered = D.cards.all().slice().sort((a, b) => a.due.localeCompare(b.due));
   if (!ordered.length) { startIntro(); return; } // no cards yet: make some first

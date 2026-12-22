@@ -339,8 +339,8 @@ export function openAutopilot({ planId = null } = {}) {
 export function autopilotCardHtml() {
   const plan = currentPlan();
   if (!plan) {
-    return `<article class="lum apl-home" style="--acc:#ccd1fa;--lr:25px">
-      <p class="caps-mist small">${ICON.map}<span>Study Autopilot</span></p>
+    return `<article class="lum hw apl-home" style="--acc:#ccd1fa">
+      <p class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></p>
       <h3>Turn one file into your study system</h3>
       <p class="muted small">Create a topic map, daily tasks, recall cards, an exam event, and one clear next move — entirely in this browser.</p>
       <button class="apl-grad" type="button" data-autopilot="open">${ICON.docPlus}<span>Build from a file</span></button></article>`;
@@ -348,8 +348,8 @@ export function autopilotCardHtml() {
   const r = readiness(plan);
   const next = nextTask(plan);
   const good = r >= 70;
-  return `<article class="lum apl-home" style="--acc:#ccd1fa;--lr:25px">
-    <div class="apl-home-top"><div><p class="apl-caps">Study Autopilot</p><h3>${esc(plan.examTitle)}</h3>
+  return `<article class="lum hw apl-home" style="--acc:#ccd1fa">
+    <div class="apl-home-top"><div><p class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></p><h3>${esc(plan.examTitle)}</h3>
       <p class="muted small two">${esc(next ? next.title : "Plan complete — keep reviewing")}</p></div>
       <div class="apl-pct ${good ? "good" : ""}"><b>${r}%</b><small>READY</small></div></div>
     <span class="apl-bar ${good ? "good" : ""}"><i style="width:${r}%"></i></span>
