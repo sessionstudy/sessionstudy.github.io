@@ -129,8 +129,8 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     attempt: 1,
     firstAnswer: "",
     speaking: 0,
-    typing: !canListen(),
     listening: false,
+    base: "",                    // what was in the field when the microphone started
     heard: "",
     problem: "",
   };
@@ -213,28 +213,33 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
 
   const bubble = (t) => `<div class="bd-turn ${t.who}"><p>${esc(t.text)}</p></div>`;
 
-  // typing: say why if speaking didn't work, and that the keyboard's own
-  // microphone can still turn speech into the answer
-  const touch = matchMedia("(pointer: coarse)").matches;
-  function typingNote() {
-    if (s.problem && s.problem !== "unheard") return "Speaking doesn’t work in this browser right now. Type your answer, or tap the microphone on your keyboard and say it.";
-    if (!canListen() && touch) return "To say it out loud, tap the microphone on your keyboard.";
+  // speech recognition that failed here once (an iPhone home-screen app,
+  // for example) isn't tried again: the keyboard's own microphone is used
+  const NO_SPEECH = "session.speechUnavailable";
+  const speechWorks = () => canListen() && !(sessionStorage.getItem(NO_SPEECH) === "1");
+  const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" class="f"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
+  const STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"/></svg>';
+
+  function statusText() {
+    if (s.listening) return s.heard ? "" : "Listening… say it in your own words, then send.";
+    if (s.problem === "keyboard") return "Tap the microphone on your keyboard and say it, then send.";
+    if (s.problem === "unheard") return "I didn’t hear anything. Tap the microphone and try again.";
+    if (s.problem) return listenProblemText(s.problem);
     return "";
   }
 
+  // like a chat app: write the answer, or tap the microphone in the field and
+  // say it; what's heard lands in the field, to check and send
   function bottom() {
     if (s.phase === "finished") return `<button class="btn primary wide" type="button" data-bd="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9.5"/></svg><span>Done</span></button>`;
     const can = s.phase === "waiting";
-    const main = s.typing || !canListen()
-      ? `<form class="bd-type" data-bd-form><textarea id="bd-input" rows="1" placeholder="Your answer, in your own words" aria-label="Your answer" enterkeyhint="send"></textarea>
-          <button class="bd-send" type="submit" aria-label="Send answer" ${can ? "" : "disabled"}><svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="11"/><path class="cut" d="M12 17V7.5M7.5 11.5 12 7l4.5 4.5"/></svg></button></form>
-        ${typingNote() ? `<p class="bd-status">${esc(typingNote())}</p>` : ""}`
-      : `<button class="btn primary wide ${s.listening ? "live" : ""}" type="button" data-bd="mic" ${can ? "" : "disabled"}>
-          ${s.listening ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2"/></svg><span>I’m done</span>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Tap and answer</span>'}</button>
-        <p class="bd-status">${esc(s.problem ? listenProblemText(s.problem) : s.listening ? (s.heard ? `“${s.heard}”` : "Listening… take your time.") : "Your words are turned into text in this browser, then checked.")}</p>`;
-    return `${main}<div class="bd-row">
-      ${canListen() ? `<button class="btn link" type="button" data-bd="mode">${s.typing ? "Speak instead" : "Type instead"}</button>` : "<span></span>"}
-      <button class="btn link" type="button" data-bd="skip" ${can ? "" : "disabled"}>Skip this one</button></div>`;
+    const note = statusText();
+    return `<form class="bd-type" data-bd-form>
+        <div class="bd-field"><textarea id="bd-input" rows="1" placeholder="${s.listening ? "Listening…" : "Your answer, in your own words"}" aria-label="Your answer" enterkeyhint="send"></textarea>
+          <button class="bd-mic ${s.listening ? "live" : ""}" type="button" data-bd="mic" aria-label="${s.listening ? "Stop listening" : "Say your answer"}" ${can ? "" : "disabled"}>${s.listening ? STOP : MIC}</button></div>
+        <button class="bd-send" type="submit" aria-label="Send answer" ${can ? "" : "disabled"}><svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="11"/><path class="cut" d="M12 17V7.5M7.5 11.5 12 7l4.5 4.5"/></svg></button></form>
+      ${note ? `<p class="bd-status">${esc(note)}</p>` : ""}
+      <div class="bd-row"><span></span><button class="btn link" type="button" data-bd="skip" ${can ? "" : "disabled"}>Skip this one</button></div>`;
   }
 
   function draw() {
@@ -261,7 +266,7 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     if (input) {
       input.value = keepTyped;
       input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); body.querySelector("[data-bd-form]").requestSubmit(); } });
-      if (s.phase === "waiting" && s.typing) setTimeout(() => input.focus({ preventScroll: true }), 50);
+      input.addEventListener("input", () => { if (s.problem === "unheard") s.problem = ""; });
     }
   }
 
@@ -271,17 +276,35 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
   }
 
   function toggleListening() {
+    const input = body.querySelector("#bd-input");
     if (s.listening) { listener.stop(); return; }
     stopVoice();
     s.speaking = 0;
-    s.problem = "";
     s.heard = "";
+    // no speech recognition here: the keyboard opens, with its own microphone
+    if (!speechWorks()) {
+      s.problem = "keyboard";
+      input?.focus();
+      const note = body.querySelector(".bd-status");
+      if (note) note.textContent = statusText(); else draw();
+      body.querySelector("#bd-input")?.focus();
+      return;
+    }
+    s.problem = "";
+    s.base = (input?.value || "").trim();
+    const show = (text) => { const field = body.querySelector("#bd-input"); if (field) field.value = [s.base, text].filter(Boolean).join(" "); };
     listener.start(listenLang(), {
       onState: (on) => { s.listening = on; draw(); },
-      onUpdate: (t) => { s.heard = t; const st = body.querySelector(".bd-status"); if (st) st.textContent = t ? `“${t}”` : "Listening… take your time."; },
-      // the microphone or recognition isn't available here: typing takes over, so the talk goes on
-      onProblem: (kind) => { s.problem = kind; s.listening = false; if (kind !== "unheard") s.typing = true; draw(); },
-      onResult: (guesses) => { if (guesses[0]) answer(guesses[0]); else { s.problem = "unheard"; draw(); } },
+      onUpdate: (t) => { s.heard = t; show(t); const st = body.querySelector(".bd-status"); if (st && t) st.textContent = ""; },
+      onProblem: (kind) => {
+        s.listening = false;
+        if (kind === "unheard") { s.problem = "unheard"; draw(); return; }
+        // it won't work in this browser: from now on the keyboard's microphone
+        sessionStorage.setItem(NO_SPEECH, "1");
+        s.problem = "keyboard";
+        draw();
+      },
+      onResult: (guesses) => { if (guesses[0]) { s.heard = guesses[0]; show(guesses[0]); } else { s.problem = "unheard"; draw(); } },
     });
   }
 
@@ -298,16 +321,18 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     switch (b.dataset.bd) {
       case "close": page.close(); break;
       case "mic": toggleListening(); break;
-      case "mode": listener.cancel(); s.listening = false; s.problem = ""; s.typing = !s.typing; draw(); break;
       case "skip": skip(); break;
     }
   });
   page.body.addEventListener("submit", (e) => {
     if (!e.target.matches("[data-bd-form]")) return;
     e.preventDefault();
+    // sending while still listening: what's in the field goes
+    if (s.listening) { listener.cancel(); s.listening = false; }
     const input = body.querySelector("#bd-input");
     const text = input.value;
     input.value = "";
+    s.problem = "";
     answer(text);
   });
 

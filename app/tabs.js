@@ -153,6 +153,7 @@ const I = {
   access: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="7.3" r="1.4" class="f"/><path d="M7.5 10h9M12 10v4l-2.5 4M12 14l2.5 4"/></svg>',
   question: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="m6.5 12.5 3.5 3.5 7.5-8"/></svg>',
+  checkCircle: '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="m7.5 12.3 3 3 6-6.6"/></svg>',
   brain: '<svg viewBox="0 0 24 24"><path class="f" d="M9 3.5a3.5 3.5 0 0 0-3.4 4.3A3.6 3.6 0 0 0 4 14.5a3.5 3.5 0 0 0 4 5.3V21h3V4.3A3.5 3.5 0 0 0 9 3.5Zm6 0a3.5 3.5 0 0 1 3.4 4.3 3.6 3.6 0 0 1 1.6 6.7 3.5 3.5 0 0 1-4 5.3V21h-3V4.3a3.5 3.5 0 0 1 2-.8Z"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="f"/><path class="cut" d="M12 7v6M12 16.5h.01"/></svg>',
   langA: '<svg viewBox="0 0 24 24"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
@@ -220,7 +221,9 @@ function countdown(date, time = "08:00") {
 const TASK_KINDS = { homework: "Homework", test: "Test prep", reading: "Reading", project: "Project", study: "Study task" };
 function planTaskRow(t, { play = true } = {}) {
   const kind = TASK_KINDS[t.kind] || "Study task";
-  const line = [`${t.minutes || 25} min`, kind, t.subject].filter(Boolean).join(" · ");
+  // the app's line under a task: "Study task · Normal · 15 min · 0%"
+  const priority = { low: "Low", high: "High" }[t.priority] || "Normal";
+  const line = [kind, priority, `${t.minutes || 25} min`, `${t.progress ?? (t.done ? 100 : 0)}%`].join(" · ");
   return `<li class="tp-row ${t.done ? "done" : ""}">
     <button class="tp-check" type="button" data-toggle-task="${t.id}" aria-label="${t.done ? "Mark as not done" : "Mark as done"}: ${esc(t.title)}">${t.done ? I.check : ""}</button>
     <span class="tp-text"><b>${esc(t.title)}</b><small>${esc(line)}</small></span>
@@ -354,9 +357,7 @@ function renderHome() {
           : `<span class="drs-clear">${I.check}<b>All clear</b><small>Nothing due soon</small></span>`}
       </button>
       ${autopilotCardHtml()}
-    </div>
-
-    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
+    </div>`;
 }
 
 // a task on the Today's Plan widget: check it, or start focus on it
@@ -495,6 +496,54 @@ function renderFocus() {
       <div><b class="lav2">${todayMin}</b><span>Minutes</span></div><i></i>
       <div><b class="mist">${length}m</b><span>Mode</span></div>
     </article>`;
+}
+
+// FocusReadyChecklistView: an optional warm-up before a task's focus. Any tip
+// can be ticked; nothing is required, and the timer can start straight away.
+const WARM_UP_TIPS = [
+  ["Silence interruptions", "Turn on Focus mode and place your phone face down.", '<svg viewBox="0 0 24 24"><path d="M6 9.5a6 6 0 0 1 10.6-3.9M18 10v3.5l1.5 2.5H8M4 4l16 16"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>'],
+  ["Prepare one small space", "Clear only enough room for the material you need now.", '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg>'],
+  ["Make comfort effortless", "Keep water nearby and adjust your chair before starting.", '<svg viewBox="0 0 24 24"><path class="f" d="M12 3.5s-6 6.4-6 10.5a6 6 0 0 0 12 0c0-4.1-6-10.5-6-10.5Z"/></svg>'],
+  ["Name the first tiny action", "Open the page, question, or file you will begin with.", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>'],
+];
+function openFocusWarmUp(task) {
+  const ticked = new Set();
+  const minutes = Math.min(90, Math.max(5, task.minutes || 25));
+  const start = () => {
+    D.store.set("session.focusTask", task.title);
+    D.store.set("session.focusTaskId", task.id);
+    D.store.set("session.focusLength", minutes);
+    closeAllPages();
+    select("focus");
+  };
+  const page = openPage({
+    title: "Focus Warm-Up", back: "Home", className: "rounded",
+    render(body) {
+      body.innerHTML = `<div class="ap-wrap fw-page">
+        <header class="fw-head"><p class="tab-caps" style="--tc:#ccd1fa">Optional focus warm-up</p>
+          <h2 class="big-title" tabindex="-1">Switch your mind into study mode</h2>
+          <p class="fw-lead">Try any tip that helps. Nothing here is required, and you can skip straight to the timer.</p></header>
+        <div class="fw-task lum">${I.target}<b>Your one task: ${esc(task.title)}</b></div>
+        <div class="fw-tips">${WARM_UP_TIPS.map(([title, text, icon], i) => `<button class="fw-tip ${ticked.has(i) ? "on" : ""}" type="button" data-fw="${i}" aria-pressed="${ticked.has(i)}">
+          <span class="fw-check" aria-hidden="true">${ticked.has(i) ? I.check : ""}</span><span class="fw-ico" aria-hidden="true">${icon}</span>
+          <span class="fw-text"><b>${title}</b><small>${text}</small></span></button>`).join("")}</div>
+        ${ticked.size ? `<button class="fw-ready" type="button" data-fw-go>${I.play}<span>I am ready to focus</span></button>` : ""}
+        <button class="fw-skip" type="button" data-fw-go><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5 6.5v11l8-5.5zM13 6.5v11l8-5.5z"/></svg><span>Skip warm-up</span></button>
+        <p class="fw-foot">Your chosen timer starts on the next screen.</p></div>`;
+    },
+  });
+  page.body.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.fw !== undefined) {
+      const i = Number(b.dataset.fw);
+      if (ticked.has(i)) ticked.delete(i); else ticked.add(i);
+      haptic();
+      const y = page.body.scrollTop;
+      page.rerender();
+      page.body.scrollTop = y;
+    } else if (b.dataset.fwGo !== undefined) start();
+  });
 }
 
 // a plain timer: Begin runs the whole length (FocusView in the app)
@@ -661,7 +710,6 @@ function renderSchedule() {
   const tasks = D.tasks.all();
   const tests = D.tests.all();
   const busy = new Set([...tests.map((t) => t.date), ...tasks.filter((t) => !t.done).map((t) => t.due)]);
-  const testDays = new Set(tests.map((t) => t.date));
   const cells = [];
   for (let i = 0; i < lead; i++) cells.push('<span class="cal-empty"></span>');
   for (let d = 1; d <= daysIn; d++) {
@@ -669,7 +717,7 @@ function renderSchedule() {
     const isToday = date === D.today();
     const isSel = date === selectedDay;
     cells.push(`<button type="button" class="cal-day ${isToday ? "today" : ""} ${isSel && !isToday ? "sel" : ""}" data-day="${date}" aria-label="${D.niceDate(date)}${busy.has(date) ? ", something planned" : ""}" aria-pressed="${isSel}">
-      ${d}${busy.has(date) ? `<i class="${testDays.has(date) ? "test" : ""}"></i>` : ""}</button>`);
+      ${d}</button>`);
   }
   const goal = D.settings.goal();
   const studied = D.minutesOn(selectedDay);
@@ -734,6 +782,13 @@ function renderSchedule() {
     ${classesCard(tt, dayClasses, isToday, now, dayLabel)}`;
 }
 
+// StudyCalendarEvent.EventType: a test saved without one is an exam, unless its title says quiz
+const QUIZ_ICON = '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.4v.6M12 16.6h.01"/></svg>';
+function eventType(t) {
+  const type = t.type || (/quiz/i.test(t.title || "") ? "quiz" : "exam");
+  return type === "quiz" ? { label: "Quiz", icon: QUIZ_ICON, color: "#ffd60a" } : { label: "Exam", icon: I.cap, color: "#ff9f0a" };
+}
+
 // Between Today and the day's Schedule: the next tests and quizzes, soonest first
 // (UpcomingAssessmentsCard in the app). A tap opens what you can do with one.
 function upcomingTestsCard(tests) {
@@ -747,9 +802,12 @@ function upcomingTestsCard(tests) {
       const days = D.daysBetween(D.today(), t.date);
       const when = days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
       const tone = days <= 1 ? "soon" : days <= 3 ? "near" : "later";
+      // the event's type, as in the app: an exam's cap (orange), a quiz's question mark (yellow)
+      const type = eventType(t);
+      const at = D.toDate(t.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
       return `<button class="upc-row" type="button" data-assess="${t.id}" aria-label="${esc(t.title)}, ${D.niceDate(t.date)}, ${when}. Opens the topic and room, to reschedule it or say how it went">
-      <span class="upc-ico" aria-hidden="true">${I.cap}</span>
-      <span class="upc-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "Test")} · ${D.niceDate(t.date)}${t.time ? `, ${t.time}` : ""}</small></span>
+      <span class="upc-ico" aria-hidden="true" style="--ec:${type.color}">${type.icon}</span>
+      <span class="upc-text"><b>${esc(t.title)}</b><small>${type.label} · ${at}${t.time ? ` at ${t.time}` : ""}</small></span>
       <em class="upc-when ${tone}">${when}</em></button>`;
     }).join("")}
   </article>`;
@@ -787,19 +845,38 @@ function classesCard(tt, dayClasses, isToday, now, dayLabel) {
     const timing = live ? `${c.end - now} min left` : past ? "Done" : c === next && wait < 60 ? `Starts in ${wait} min` : "";
     const detail = [timing, c.room ? room(c.room) : ""].filter(Boolean).join(" · ");
     const pill = live ? `<span class="now-pill">NOW</span>` : c === next ? `<span class="next-pill">NEXT</span>` : "";
-    const warm = !live && !past && D.notesFor(c.subject)
-      ? `<button class="chip" type="button" data-warmup="${esc(c.subject)}" data-when="${isToday ? "Today" : dayLabel} at ${D.minutesToClock(c.start)}" data-date="${selectedDay}">Warm up</button>` : "";
-    return `<li class="lessons ${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${subjectColor(c.subject)}">
-        ${lessonBadge(lessons.get(c.id))}
-        <span class="time">${D.minutesToClock(c.start)}<small>${D.minutesToClock(c.end)}</small></span>
-        <span class="subj"><b>${esc(c.subject)} ${pill}</b>${detail ? `<small>${esc(detail)}</small>` : ""}</span>
-        ${warm}
+    // like the app's classRow: lesson number, the subject's tile, name and detail, the time on the right
+    return `<li class="cls-row ${live ? "live" : ""} ${past ? "past" : ""}" style="--c:${subjectColor(c.subject)}">
+        <span class="cls-no">${lessonBadge(lessons.get(c.id))}</span>
+        <span class="cls-ico">${subjectIcon(c.subject)}</span>
+        <span class="cls-text"><b>${esc(c.subject)} ${pill}</b>${detail ? `<small>${esc(detail)}</small>` : ""}</span>
+        <span class="cls-time">${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}</span>
       </li>`;
   }).join("");
   const over = isToday && now >= dayClasses[dayClasses.length - 1].end;
   return `<article class="acard cls-card" id="cls-card">${head}
-    <ul class="classes">${rows}</ul>
-    ${over ? `<p class="muted small">Classes are over for today.</p>` : ""}</article>`;
+    <ul class="cls-list">${rows}</ul>
+    ${over ? `<p class="cls-note">${I.checkCircle}<span>Classes are over for today.</span></p>` : ""}
+    ${isToday ? warmUpButton(tt, now) : ""}</article>`;
+}
+
+// Today only, like the app's WarmUpButton: the next class (within a week)
+// whose subject has notes, two minutes before it
+function warmUpButton(tt, now) {
+  for (let offset = 0; offset <= 7; offset++) {
+    const day = D.dayString(offset);
+    const classes = tt.filter((c) => c.day === D.isoWeekday(day) && (offset > 0 || c.start > now)).sort((a, b) => a.start - b.start);
+    const c = classes.find((x) => D.notesFor(x.subject));
+    if (!c) continue;
+    const left = c.start - now;
+    const start = D.minutesToClock(c.start);
+    const when = offset === 0 ? (left < 60 ? `Starts in ${left} minute${left === 1 ? "" : "s"}` : `Today at ${start}`)
+      : offset === 1 ? `Tomorrow at ${start}` : `${D.toDate(day).toLocaleDateString("en-US", { weekday: "long" })} at ${start}`;
+    return `<button class="wu-btn" type="button" data-warmup="${esc(c.subject)}" data-when="${esc(when)}" data-date="${day}" style="--c:${subjectColor(c.subject)}">
+      <span class="wu-ico">${I.bolt}</span>
+      <span class="wu-text"><b>Warm up for ${esc(c.subject)} · 2 min</b><small>${esc(when)} · from your notes</small></span>${I.chev}</button>`;
+  }
+  return "";
 }
 
 // Which lesson of the day a class is, the way a school counts them ("3." is the
@@ -1232,7 +1309,7 @@ function renderCoach() {
         <button class="cs-pick-btn" type="button" data-act="coach-pick" data-pick-kind="${pick.kind}" ${pick.id ? `data-pick-id="${pick.id}"` : ""}><span>${esc(pick.button)}</span>${I.chevRight}</button>
       </article>` : ""}
       <button class="cs-notes ${mat ? "on" : ""}" type="button" data-act="coach-notes" aria-label="${mat ? `Your notes: ${esc(mat.title)}. Change` : "Choose your notes, a photo or a file"}">
-        <span class="cs-nico">${mat ? I.books : I.clip}</span>
+        <span class="cs-nico">${mat ? I.books : I.docPlus}</span>
         <span class="cs-ntext"><small>Your notes</small><b>${mat ? esc(mat.title) : "Choose notes, a photo or a file"}</b></span>
         <em>${mat ? "Change" : "Choose"}</em></button>
       <div class="cs-grid">
@@ -1663,9 +1740,7 @@ function renderProgress() {
     <article class="acard">
       <h2 class="ch tiled" style="--tile:#7ab8e6">${I.trend}<span>Your weekly trend</span></h2>
       ${trendSvg(days, perDay.map((m) => m / 60))}
-    </article>
-
-    <p class="footer-links"><a href="#" data-feedback>Send feedback</a><span>·</span><a href="https://sessionstudy.github.io/">About Session</a></p>`;
+    </article>`;
 }
 
 // ---------- one sheet for lists: notes, search, subjects, journal, settings ----------
@@ -1937,6 +2012,11 @@ function handleTap(t) {
     return;
   }
   if (d.ask) { say(d.ask, answerSuggestion(d.ask)); return; }
+  // a task's play button on Home's Today's Plan opens the optional warm-up first, like the app
+  if (d.focusTask && d.focusTask !== "none" && t.closest("#view-home")) {
+    const task = D.tasks.all().find((x) => x.id === d.focusTask);
+    if (task) { openFocusWarmUp(task); return; }
+  }
   if (d.focusTask) {
     if (d.focusTask === "none") { D.store.set("session.focusTask", ""); D.store.remove("session.focusTaskId"); }
     else {

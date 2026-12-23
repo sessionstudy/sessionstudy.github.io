@@ -322,8 +322,8 @@ export function loadSampleWeek() {
 
   tests.save([
     ...tests.all(),
-    { id: uid(), title: "French Revolution test", subject: "History", date: tuesday, time: "08:00", room: "7", details: "Chapter 4: from 1789 to Napoleon.", ...tag },
-    { id: uid(), title: "Spanish quiz: food", subject: "Languages", date: nextWeekday(5), time: "08:00", room: "", details: "The food words.", ...tag },
+    { id: uid(), title: "French Revolution test", type: "exam", subject: "History", date: tuesday, time: "08:00", room: "7", details: "Chapter 4: from 1789 to Napoleon.", ...tag },
+    { id: uid(), title: "Spanish quiz: food", type: "quiz", subject: "Languages", date: nextWeekday(5), time: "08:00", room: "", details: "The food words.", ...tag },
     // last week's quiz, so Home asks how it went
     { id: uid(), title: "Math quiz: angles", subject: "Math", date: dayString(-1), time: "09:00", room: "12", details: "", ...tag },
   ]);
