@@ -719,7 +719,12 @@ function renderSchedule() {
   const dayLabel = isToday ? "Today" : cap(D.relativeDay(selectedDay).replace(/^on /, ""));
 
   el.innerHTML = `
-    <header class="sched-head"><h1 class="big-title sched-title" tabindex="-1">Schedule & Deadlines</h1>${a11yButton()}</header>
+    <header class="tab-head with-a11y">
+      ${a11yButton()}
+      <p class="tab-caps" style="--tc:#7ab8e6">Schedule</p>
+      <h1 class="big-title" tabindex="-1">Your days and deadlines</h1>
+      <p class="muted lead">Tests, tasks and classes, one day at a time.</p>
+    </header>
 
     <article class="acard cal">
       <div class="cal-head">
@@ -735,11 +740,18 @@ function renderSchedule() {
       </div>
     </article>
 
-    <article class="acard today-card">
-      <h2 class="ch"><span>${dayLabel}</span></h2>
-      <p class="study-line">Study: ${studied} / ${goal} min</p>
-      <div class="goal-bar"><i style="width:${Math.min(100, (studied / goal) * 100)}%"></i></div>
-    </article>
+    ${(() => {
+      // a ring, the minutes, and the goal (DaySummaryView in the app)
+      const share = goal ? Math.min(1, studied / goal) : 0;
+      const r = 25, c = 2 * Math.PI * r;
+      const line = share >= 1 ? "Goal reached. Anything more is a bonus." : studied === 0 ? (isToday ? "Two minutes is a start." : "No focus that day.") : "of focus, toward your daily goal";
+      return `<article class="acard today-ring" aria-label="${esc(dayLabel)}: ${studied} of ${goal} minutes. ${line}">
+        <svg class="tr-ring" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="${r}" class="trk"/>
+          <circle cx="29" cy="29" r="${r}" class="arc ${share >= 1 ? "done" : ""}" stroke-dasharray="${(c * Math.max(share, 0.001)).toFixed(1)} ${c.toFixed(1)}"/></svg>
+        <b class="tr-pct" aria-hidden="true">${Math.round(share * 100)}%</b>
+        <div class="tr-text" aria-hidden="true"><small>${esc(dayLabel.toUpperCase())}</small><strong>${studied} of ${goal} minutes</strong><span>${line}</span></div>
+      </article>`;
+    })()}
 
     ${upcomingTestsCard(tests)}
     ${planWeekRow(tests.some((t) => t.date >= D.today())
@@ -747,10 +759,10 @@ function renderSchedule() {
       : "Your homework and reviews, spread over the next 7 days.")}
 
     <article class="acard sched-card">
-      <div class="card-head"><h2 class="ch"><span>Schedule</span></h2>
+      <div class="card-head sched-headrow"><div><p class="tab-caps small" style="--tc:#ccd1fa">Planned</p><h2 class="sched-day">${esc(dayLabel)}</h2></div>
         <div class="sched-btns">
-          <button class="text-btn" type="button" data-act="add-event">${I.plus}<span>Event</span></button>
-          <button class="text-btn" type="button" data-act="add-item">${I.checklist}<span>Task</span></button>
+          <button class="add-pill" type="button" data-act="add-event" aria-label="Add a test or event">${I.plus}<span>Test</span></button>
+          <button class="add-pill" type="button" data-act="add-item" aria-label="Add a task">${I.checklist}<span>Task</span></button>
         </div></div>
       ${dayTests.length ? `<ul class="items">${dayTests.map(testRow).join("")}</ul>` : ""}
       ${dayTasks.length ? `<ul class="tp-list">${dayTasks.map((x) => planTaskRow(x, { play: false })).join("")}</ul>` : ""}
@@ -766,13 +778,18 @@ function upcomingTestsCard(tests) {
   const next = tests.filter((t) => t.date >= D.today())
     .sort((a, b) => `${a.date} ${a.time || ""}`.localeCompare(`${b.date} ${b.time || ""}`)).slice(0, 4);
   if (!next.length) return "";
-  return `<article class="acard upc-card">
-    <h2 class="ch upc-h">${I.alert}<span>Upcoming assessments</span></h2>
-    <p class="muted small">Tap an assessment to see the topic, room, reschedule it, or reflect after it happened.</p>
-    ${next.map((t) => `<button class="upc-row" type="button" data-assess="${t.id}">
-      <span class="upc-ico" aria-hidden="true">${I.alert}</span>
+  // "COMING UP": each test with how soon it is (UpcomingAssessmentsCard)
+  return `<article class="acard upc-card calm">
+    <p class="tab-caps small" style="--tc:#ff9f0a">Coming up</p>
+    ${next.map((t) => {
+      const days = D.daysBetween(D.today(), t.date);
+      const when = days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+      const tone = days <= 1 ? "soon" : days <= 3 ? "near" : "later";
+      return `<button class="upc-row" type="button" data-assess="${t.id}" aria-label="${esc(t.title)}, ${D.niceDate(t.date)}, ${when}. Opens the topic and room, to reschedule it or say how it went">
+      <span class="upc-ico" aria-hidden="true">${I.cap}</span>
       <span class="upc-text"><b>${esc(t.title)}</b><small>${esc(t.subject || "Test")} · ${D.niceDate(t.date)}${t.time ? `, ${t.time}` : ""}</small></span>
-      ${I.chev}</button>`).join("")}
+      <em class="upc-when ${tone}">${when}</em></button>`;
+    }).join("")}
   </article>`;
 }
 
@@ -1584,9 +1601,9 @@ function renderProgress() {
   el.innerHTML = `
     <header class="tab-head with-a11y">
       ${a11yButton()}
-      <p class="caps-lav big">Progress</p>
+      <p class="tab-caps" style="--tc:#30d158">Progress</p>
       <h1 class="big-title" tabindex="-1">See what is actually helping</h1>
-      <p class="muted lead">A focused summary of your work, reflections, and study rhythm.</p>
+      <p class="muted lead">Your focus, your week and what changed, in one place.</p>
     </header>
 
     <article class="acard metrics3">

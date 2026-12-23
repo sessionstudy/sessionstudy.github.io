@@ -3233,3 +3233,33 @@ body.easy .read-cover .ap-body, body.easy .sketch-page .ap-body { zoom: 1; }
 .cs-tt { align-self: start; }
 .coach-start { margin-bottom: 12px; }
 .coach-start > .cs-context { margin-top: -8px; }
+
+/* ---------- the same anatomy on every tab, and calmer Schedule cards (TabHeader, sessionCard) ---------- */
+.tab-caps { margin: 0; font: 900 12px/1 var(--text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--tc, #ccd1fa); }
+.tab-caps.small { font-size: 11px; }
+#view-schedule .tab-head .big-title { font: 700 31px/1.15 var(--round); margin: 0; }
+#view-schedule .tab-head { margin-bottom: 4px; }
+.today-ring { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 16px; position: relative; padding: 16px; }
+.tr-ring { width: 58px; height: 58px; transform: rotate(-90deg); }
+.tr-ring circle { fill: none; stroke-width: 7; }
+.tr-ring .trk { stroke: rgba(255, 255, 255, 0.09); }
+.tr-ring .arc { stroke: url(#orbring); stroke: #9a77e2; stroke-linecap: round; }
+.tr-ring .arc.done { stroke: #30d158; }
+.tr-pct { position: absolute; left: 16px; top: 50%; width: 58px; transform: translateY(-50%); text-align: center; font: 700 12px/1 var(--round); color: #fff; }
+.tr-text { display: grid; gap: 3px; }
+.tr-text small { font: 900 11px/1 var(--text); letter-spacing: 0.1em; color: #ccd1fa; }
+.tr-text strong { font: 700 20px/1.2 var(--round); color: #fff; }
+.tr-text span { font-size: 15px; color: rgba(255, 255, 255, 0.6); }
+.upc-card.calm { display: grid; gap: 10px; padding: 16px; }
+.upc-card.calm .upc-row { background: none; padding: 4px 0; }
+.upc-when { margin-left: auto; padding: 5px 9px; border-radius: 999px; font: 700 12.5px/1 var(--text); font-style: normal; white-space: nowrap; }
+.upc-when.soon { color: #ff9f0a; background: rgba(255, 159, 10, 0.14); }
+.upc-when.near { color: #ffd60a; background: rgba(255, 214, 10, 0.14); }
+.upc-when.later { color: #b59cf0; background: rgba(181, 156, 240, 0.14); }
+.sched-headrow { align-items: flex-end; }
+.sched-day { margin: 3px 0 0; font: 700 20px/1.2 var(--round); color: #fff; }
+.add-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #fff; font: 700 13px/1 var(--text); }
+.add-pill svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.upc-card.calm .upc-ico svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.upc-card.calm .upc-ico svg .f { fill: currentColor; stroke: none; }
