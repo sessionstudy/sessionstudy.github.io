@@ -3,7 +3,7 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { canInstall, openGate, pasteWork } from "./install.js";
-import { onPagesClosed, openPage, closeAllPages, pagesOpen, haptic } from "./ui.js";
+import { onPagesClosed, openPage, closeAllPages, pagesOpen, haptic, listener, canListen } from "./ui.js";
 import { a11yButton } from "./a11y.js";
 import { openAssessment, pendingCheckIn } from "./assess.js";
 import { openReview } from "./review.js";
@@ -283,13 +283,6 @@ function renderHome() {
       <span><b>Put Session on your Home Screen</b><small>Then it opens like an app and keeps your work safe.</small></span>${I.chev}
     </button>` : ""}
 
-    ${D.sampleLoaded() ? `
-    <div class="sw-banner">
-      <span class="swb-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5.7 4.5h12.6c.9 0 1.6.6 1.9 1.4L22 11.5v6.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6.5l1.8-5.6c.3-.8 1-1.4 1.9-1.4zM4.4 11.2h4.3l1.3 2.3h4l1.3-2.3h4.3l-1.6-5H6z"/><path class="f" d="M7 7.6h10v1.3H7zM6.4 9.6h11.2v1.3H6.4z" opacity=".55"/></svg></span>
-      <div><b>Sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
-      <button class="glass-cap" type="button" data-act="sample-clear">Remove</button>
-    </div>` : ""}
-
     <button class="acard lum hw hw-tour" type="button" data-act="tour">
       <span class="hw-tico">${I.map}</span><span class="hw-ttext"><b>See everything SESSION can do</b><small>A one-minute tour</small></span>${I.chev}
     </button>
@@ -419,6 +412,8 @@ Object.assign(I, {
   bulb: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2.5a7 7 0 0 0-4 12.7V17h8v-1.8a7 7 0 0 0-4-12.7Z"/><path d="M9 20h6M10 22.5h4"/></svg>',
   summary: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h12M4 14h16M4 18h9"/></svg>',
   terms: '<svg viewBox="0 0 24 24"><path d="M6 3h11.5A1.5 1.5 0 0 1 19 4.5V21H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z"/><path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19"/><path d="m9 13 2.5-7 2.5 7M10 11h3"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" class="f"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  stopSq: '<svg viewBox="0 0 24 24"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"/></svg>',
   keyboard: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="12" rx="2.5"/><path d="M6 9h.01M9 9h.01M12 9h.01M15 9h.01M18 9h.01M7 13h10M10 20l2 1.5 2-1.5"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
 });
@@ -1337,7 +1332,7 @@ function renderCoach() {
     <form class="ask2" id="ask-form" autocomplete="off">
       <label class="sr-only" for="ask-input">Ask about your notes</label>
       <input id="ask-input" maxlength="200" placeholder="${started ? "Ask about your notes…" : "Or ask anything…"}" enterkeyhint="send">
-      <button class="round-btn glassy" type="button" data-act="kbd" aria-label="Type a question">${I.keyboard}</button>
+      <button class="round-btn glassy ask-mic ${askDictation.on ? "live" : ""}" type="button" data-act="ask-mic" aria-label="${askDictation.on ? "Stop listening" : "Say it instead of typing"}">${askDictation.on ? I.stopSq : I.mic}</button>
       <button class="round-btn glassy send2" type="submit" aria-label="Send">${I.up}</button>
     </form>`;
   if (msgs.length || coach.quiz) $("#chat").lastElementChild?.scrollIntoView({ block: "nearest" });
@@ -1347,6 +1342,45 @@ function messageHtml(m, i) {
   if (m.role === "me") return `<div class="bubble-me">${esc(m.text)}</div>`;
   return `<div class="bubble-coach ${m.fresh ? "fresh" : ""}" data-msg="${i}">${m.html}
     <button class="read-btn" type="button" data-read-msg="${i}" ${speech.ok ? "" : "hidden"}><span>🔊 Read it to me</span></button></div>`;
+}
+
+// The microphone next to the Coach's field, like dictation in a chat app:
+// what's said is written into the field, to check and send. Where the browser
+// can't recognise speech (an iPhone home-screen app), the keyboard opens and
+// its own microphone does it.
+const askDictation = { on: false };
+function toggleAskDictation() {
+  const input = $("#ask-input");
+  if (!input) return;
+  if (askDictation.on) { listener.stop(); return; }
+  if (!canListen() || sessionStorage.getItem("session.speechUnavailable") === "1") {
+    input.focus();
+    toast("Tap the microphone on your keyboard and say it.");
+    return;
+  }
+  haptic();
+  const base = input.value.trim();
+  const show = (text) => { const field = $("#ask-input"); if (field) field.value = [base, text].filter(Boolean).join(" "); };
+  const mark = (on) => {
+    askDictation.on = on;
+    const b = $(".ask-mic");
+    if (!b) return;
+    b.classList.toggle("live", on);
+    b.innerHTML = on ? I.stopSq : I.mic;
+    b.setAttribute("aria-label", on ? "Stop listening" : "Say it instead of typing");
+  };
+  listener.start("en", {
+    onState: mark,
+    onUpdate: show,
+    onResult: (guesses) => { if (guesses[0]) show(guesses[0]); },
+    onProblem: (kind) => {
+      mark(false);
+      if (kind === "unheard") { toast("I didn’t hear anything. Tap the microphone and try again."); return; }
+      sessionStorage.setItem("session.speechUnavailable", "1");
+      $("#ask-input")?.focus();
+      toast("Speaking doesn’t work in this browser. Tap the microphone on your keyboard and say it.");
+    },
+  });
 }
 
 function say(me, html) {
@@ -2214,6 +2248,7 @@ function handleTap(t) {
     case "coach-photo": openPaste(); break;
     case "coach-file": $("#coach-file").click(); break;
     case "kbd": $("#ask-input")?.focus(); break;
+    case "ask-mic": toggleAskDictation(); break;
     case "notes": openNotesPage(); break;
     case "talk": talkItThrough(); break;
     case "coach-pick": {
@@ -2262,6 +2297,8 @@ function handleTap(t) {
 $("#tabs").addEventListener("submit", (e) => {
   e.preventDefault();
   if (e.target.id === "ask-form") {
+    // sending while listening: what's in the field goes, nothing comes in after it
+    if (askDictation.on) { listener.cancel(); askDictation.on = false; }
     const text = $("#ask-input").value.trim();
     if (!text) return;
     say(text, answerQuestion(text));
