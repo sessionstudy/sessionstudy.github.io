@@ -11,7 +11,7 @@ import { openLanguages, openDailyWords, homeLanguage, onWriteWordList } from "./
 import { openBuddy } from "./buddy.js";
 import { openNotesPage, openNoteEditor, nextTwoMinutes } from "./notes.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
-import { openPlanner, openPlanBuilder, setPlannerHooks } from "./planner.js";
+import { openPlanner, openWeekPlan, planWeekRow, setPlannerHooks } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openSubjectWorkspace, savePracticeExam } from "./subjects.js";
 import { openWeekRecap, weekRecap, recapLine, miniBars, pendingWeekStory, markWeekStorySeen } from "./recap.js";
 import { autopilotCardHtml, handleAutopilotTap } from "./autopilot.js";
@@ -343,8 +343,9 @@ function renderHome() {
         <div class="tp-tools">${todayTasks.length ? planRing(doneToday, todayTasks.length) : ""}
           <button class="tp-add" type="button" data-act="plan-menu" aria-label="Add study task">${I.plus}</button></div>
       </div>
-      ${!todayTasks.length ? `<p class="muted small">Add one task, like “Review chapter 2”.</p>
-        <button class="btn purple" type="button" data-act="add-item">${I.plusCircle}<span>Plan a task</span></button>`
+      ${!todayTasks.length ? `<p class="muted small">Plan the whole week at once, or add one task.</p>
+        <div class="tp-empty-btns"><button class="btn purple" type="button" data-plan-week>${I.plusCircle}<span>Plan my week</span></button>
+          <button class="round-btn glassy tp-one" type="button" data-act="add-item" aria-label="Add one task">${I.plus}</button></div>`
         : doneToday === todayTasks.length ? `<p class="tp-alldone">${I.check}<span>All done for today</span></p>`
         : `<ul class="tw-list">${shownTasks.map(widgetTaskRow).join("")}</ul>`}
     </article>
@@ -741,6 +742,9 @@ function renderSchedule() {
     </article>
 
     ${upcomingTestsCard(tests)}
+    ${planWeekRow(tests.some((t) => t.date >= D.today())
+      ? "A few short sessions before each test, spread over the next 7 days."
+      : "Your homework and reviews, spread over the next 7 days.")}
 
     <article class="acard sched-card">
       <div class="card-head"><h2 class="ch"><span>Schedule</span></h2>
@@ -883,6 +887,16 @@ function openSettings() {
     },
   });
 }
+// Plan my week, from Today's Plan, the planner or Schedule
+function planWeek() {
+  openWeekPlan({ onCreate: (n) => { toast(`${n} ${n === 1 ? "session" : "sessions"} added. Each day’s are in Today’s Plan.`); render(); } });
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-plan-week]")) return;
+  e.preventDefault();
+  planWeek();
+});
+
 // "Try it on a page" in the accessibility sheet: Feel the page lives on the
 // page of The First Two Minutes
 document.addEventListener("a11y-try-feel", () => {
@@ -1730,7 +1744,7 @@ function openTour() {
     <div class="tour-pillars">
       ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "Two minutes first, then keep going")}
       ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
-      ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Classes, tests and plans")}
+      ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
       ${pillar('data-tour-open="notes"', I.notes, "#ff9f0a", "Notes", "Key ideas while you write")}
       ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
       ${pillar('data-tour-tab="progress"', I.checklist, "#30d158", "Progress", "Your week, as a story")}
@@ -2123,11 +2137,11 @@ function handleTap(t) {
     case "tour": openTour(); break;
     case "plan-menu":
       menu("Today’s Plan", [
+        { label: "Plan my week", on: () => planWeek() },
         { label: "Add a task", on: () => openAddItem() },
-        { label: "Build a multi-day plan", on: () => openPlanBuilder({ onCreate: (n) => { toast(`${n} tasks added to your plan.`); render(); } }) },
       ]);
       break;
-    case "plan-multi": openPlanBuilder({ onCreate: (n) => { toast(`${n} tasks added to your plan.`); render(); } }); break;
+    case "plan-multi": planWeek(); break;
     case "replan": {
       const late = D.tasks.all().filter((x) => !x.done && x.due < D.today());
       late.forEach((x) => D.tasks.update(x.id, { due: D.today() }));

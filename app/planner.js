@@ -1,5 +1,5 @@
 // The planner, like the app's PlannerHubView, StudyTaskComposer and
-// StudyPlanBuilder: every task in one place, with filters, search, a week
+// WeekPlanView: every task in one place, with filters, search, a week
 // that can be rebuilt when days slip, and an archive for finished work.
 import * as D from "./data.js";
 import { esc, plural, haptic, openPage, closeAllPages } from "./ui.js";
@@ -127,6 +127,7 @@ export function openPlanner({ filter = "All", back = "Home" } = {}) {
       <div class="acard pl-sum"><div><b class="${late.length ? "n-orange" : "n-green"}">${late.length}</b><span>Overdue</span></div><i></i>
         <div><b class="n-lav">${tday.length}</b><span>Today</span></div><i></i>
         <div><b class="n-mist">${tday.reduce((s, t) => s + (t.minutes || 25), 0)}m</b><span>Planned</span></div></div>
+      ${planWeekRow()}
       ${late.length ? `<div class="pl-card recover"><div class="pl-card-top">${ICON.cycle}<div><b>Your plan can bend</b>
           <small>${late.length} task${late.length === 1 ? " was" : "s were"} missed. Rebuild the week instead of carrying the guilt.</small></div></div>
         <button type="button" data-pl="recover">${ICON.wand}<span>Rebuild my week</span></button></div>` : ""}
@@ -313,43 +314,313 @@ function bindForm(page, st, steppers, onChange) {
 }
 
 // ======================================================================
-// Build a multi-day plan
+// Plan my week (WeekPlanView and WeekPlanner in the app): the tests coming
+// up, the homework that's due, the cards that come back and the words,
+// spread over the next seven days, so nothing piles up the night before.
 // ======================================================================
-export function openPlanBuilder({ onCreate } = {}) {
-  const st = { topic: "", subject: "", days: 7, minutes: Math.min(Math.max(Math.round(D.settings.goal() / 2 / 15) * 15, 15), 240), start: D.today() };
-  const page = openPage({
-    title: "Build Study Plan",
-    back: "Cancel",
-    action: {
-      label: "Create",
-      run(api) {
-        const topic = st.topic.trim();
-        if (!topic) return;
-        for (let i = 0; i < st.days; i++) {
-          D.tasks.add({ id: D.uid(), title: `${topic} · Day ${i + 1}`, subject: st.subject, minutes: st.minutes, due: D.dayString(i, D.toDate(st.start)), time: "18:00", done: false, kind: "study", priority: "normal", progress: 0 });
-        }
-        haptic(20);
-        api.close();
-        onCreate?.(st.days);
-      },
-    },
-    render(body) {
-      body.innerHTML = `<form class="ap-wrap form" onsubmit="return false">
-        <p class="fg-h">What are you preparing for?</p>
-        <div class="fg"><input class="fg-input" data-f="topic" placeholder="Example: Biology midterm" aria-label="What are you preparing for?">
-          <label class="fg-row"><span>Subject</span><select data-f="subject">${subjectOptions("")}</select></label></div>
-        <p class="fg-h">Plan length</p>
-        <div class="fg"><div class="fg-row"><span data-out="days">${st.days} days</span>${stepper("days")}</div>
-          <div class="fg-row"><span data-out="minutes">${st.minutes} minutes per day</span>${stepper("minutes")}</div>
-          <label class="fg-row"><span>Start date</span><input type="date" data-f="start" value="${st.start}"></label></div>
-        <div class="fg"><p class="fg-note">Session will create one focused task per day. You can edit, complete or delete every task afterwards.</p></div>
-      </form>`;
-    },
+const WEEK = 7, HORIZON = 14, LONG_DAY = 6, CARDS_MIN = 10, WORDS_MIN = 5;
+const MINUTE_CHOICES = [30, 45, 60, 90];
+const five = (m) => Math.max(5, Math.round(m / 5) * 5);
+
+function testType(title) {
+  const t = String(title).toLowerCase();
+  if (/exam|midterm|final|vizsga|érettségi/.test(t)) return "exam";
+  if (/present|előadás/.test(t)) return "presentation";
+  if (/oral|felelet/.test(t)) return "oral";
+  return "quiz";
+}
+const TYPE_LABEL = { exam: "Exam", presentation: "Presentation", oral: "Oral check", quiz: "Quiz" };
+
+function stepsFor(type) {
+  if (type === "exam") return [
+    { kind: "learn", before: 6, min: 30, title: "learn the first half" },
+    { kind: "learn", before: 4, min: 30, title: "learn the second half" },
+    { kind: "practice", before: 2, min: 30, title: "practice without notes" },
+    { kind: "final", before: 1, min: 25, title: "final review" }];
+  if (type === "presentation") return [
+    { kind: "learn", before: 4, min: 30, title: "put it together" },
+    { kind: "practice", before: 2, min: 20, title: "say it out loud" },
+    { kind: "final", before: 1, min: 15, title: "one last run-through" }];
+  if (type === "oral") return [
+    { kind: "learn", before: 3, min: 25, title: "learn the material" },
+    { kind: "practice", before: 1, min: 20, title: "say the answers out loud" }];
+  return [
+    { kind: "learn", before: 3, min: 25, title: "learn the material" },
+    { kind: "practice", before: 2, min: 20, title: "practice without notes" },
+    { kind: "final", before: 1, min: 15, title: "final review" }];
+}
+
+function stepReason(kind, gap, type) {
+  const when = gap === 1 ? "The day before" : `${gap} days before`;
+  if (kind === "learn") return `${when}: go through it once and make cards`;
+  if (kind === "practice") return type === "oral" || type === "presentation"
+    ? `${when}: saying it out loud shows what’s missing`
+    : `${when}: answering without notes shows what’s missing`;
+  return `${when}: only what you missed, then rest`;
+}
+
+const ORDER = { planned: 0, final: 1, practice: 2, learn: 3, head: 4, cards: 5, words: 6 };
+
+/** The plan itself: the same rules as the app's WeekPlanner. */
+export function weekPlan({ start = D.today(), minutes = 60, dayOff = -1, tests = [], tasks = [], hasCards = false, language = null, timetable = [] } = {}) {
+  const days = Array.from({ length: WEEK }, (_, i) => {
+    const day = D.dayString(i, D.toDate(start));
+    const weekday = D.toDate(day).getDay();
+    const isDayOff = weekday === dayOff;
+    const classes = timetable.filter((c) => Number(c.day) === weekday).length;
+    const budget = isDayOff ? 0 : classes >= LONG_DAY ? five(Math.floor(minutes * 2 / 3)) : minutes;
+    return { index: i, day, isDayOff, classes, budget, lighter: classes >= LONG_DAY && !isDayOff, tests: [], blocks: [] };
   });
-  page.setActionEnabled(false);
-  bindForm(page, st, { days: [2, 21, 1, (v) => `${v} days`], minutes: [15, 240, 15, (v) => `${v} minutes per day`] }, () => page.setActionEnabled(Boolean(st.topic.trim())));
-  setTimeout(() => page.body.querySelector('[data-f="topic"]')?.focus(), 400);
+  const used = (d) => d.blocks.reduce((s, b) => s + b.minutes, 0);
+  const free = (d) => Math.max(0, d.budget - used(d));
+  const indexOf = (day) => D.daysBetween(start, day);
+
+  // 1. what's already planned stays where it is
+  const open = tasks.filter((t) => !t.done && !t.archived);
+  const plannedOn = new Set();
+  for (const t of open) {
+    const i = Math.max(0, indexOf(t.due));
+    if (i >= WEEK) continue;
+    const left = Math.max(5, five((t.minutes || 25) * (100 - (t.progress || 0)) / 100));
+    days[i].blocks.push({ id: `planned-${t.id}`, day: i, title: t.title, subject: t.subject || "", minutes: left, kind: "planned",
+      reason: t.due < start ? "From an earlier day: catch up first" : "Already in your plan" });
+    if (indexOf(t.due) >= 0) plannedOn.add(`${indexOf(t.due)}|${t.title}`);
+  }
+  const openTitles = new Set(open.map((t) => t.title));
+  // a task that day already covers it ("Today’s Spanish words", "Review cards")
+  const covers = (words, i) => open.some((t) => indexOf(t.due) === i && words.every((w) => t.title.toLowerCase().includes(w.toLowerCase())));
+
+  // 2. a little every day
+  for (const d of days) {
+    if (d.isDayOff) continue;
+    if (hasCards && !plannedOn.has(`${d.index}|Review your cards`) && !covers(["card"], d.index)) d.blocks.push({ id: `cards-${d.index}`, day: d.index, title: "Review your cards", subject: "", minutes: CARDS_MIN, kind: "cards", reason: "The ones that are back today, a few minutes a day" });
+    if (language && !plannedOn.has(`${d.index}|${language} words`) && !covers([language, "word"], d.index)) d.blocks.push({ id: `words-${d.index}`, day: d.index, title: `${language} words`, subject: "", minutes: WORDS_MIN, kind: "words", reason: "Three new words, and the ones that are back" });
+  }
+
+  // the study day closest to `wanted`, in order after `after`, before the test
+  function bestDay(wanted, after, limit, need, later) {
+    const first = Math.max(0, after + 1), last = Math.min(limit - 1, WEEK - 1);
+    if (first > last) return null;
+    const target = Math.min(Math.max(wanted, first), last);
+    const order = [target];
+    for (let k = 1; k <= WEEK; k++) {
+      const e = target - k, l = target + k;
+      if (later) { if (l <= last) order.push(l); if (e >= first) order.push(e); }
+      else { if (e >= first) order.push(e); if (l <= last) order.push(l); }
+    }
+    const roomy = order.find((i) => !days[i].isDayOff && free(days[i]) >= Math.min(need, 15));
+    return roomy ?? order.find((i) => !days[i].isDayOff) ?? null;
+  }
+  const fit = (m, d) => (free(d) >= m ? m : Math.max(10, five(free(d))));
+
+  // 3. every test gets a few sessions, spread out before it, in order
+  const upcoming = tests
+    .filter((t) => t.date >= start && indexOf(t.date) < HORIZON && !t.result)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const t of upcoming) {
+    const testDay = indexOf(t.date);
+    const type = t.type || testType(t.title);
+    if (testDay < WEEK) days[testDay].tests.push({ title: t.title, label: TYPE_LABEL[type] });
+    let lastDay = -1;
+    for (const step of stepsFor(type)) {
+      const wanted = testDay - step.before;
+      const title = `${t.title} · ${step.title}`;
+      if (openTitles.has(title)) { lastDay = Math.max(lastDay, wanted); continue; }
+      const i = bestDay(wanted, lastDay, testDay, step.min, step.kind === "final");
+      if (i === null) continue;
+      lastDay = i;
+      days[i].blocks.push({ id: `${step.kind}-${t.id}-${step.title}`, day: i, title, subject: t.subject || "", minutes: fit(step.min, days[i]), kind: step.kind, reason: stepReason(step.kind, testDay - i, type) });
+    }
+  }
+
+  // 4. a big piece of homework is started a couple of days early
+  for (const t of open) {
+    const left = (t.minutes || 25) * (100 - (t.progress || 0)) / 100;
+    const due = indexOf(t.due);
+    if (left < 45 || due < 2 || due >= WEEK || t.title.startsWith("Start: ")) continue;
+    const title = `Start: ${t.title}`;
+    if (openTitles.has(title)) continue;
+    const half = five(left / 2);
+    const i = bestDay(due - 2, -1, due, half, false);
+    if (i === null) continue;
+    days[i].blocks.push({ id: `head-${t.id}`, day: i, title, subject: t.subject || "", minutes: fit(half, days[i]), kind: "head", reason: `Due ${D.weekdayLong(days[due].day)}: half now, so the rest is easy` });
+  }
+
+  for (const d of days) d.blocks.sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
+  return days;
+}
+
+const KIND_ICON = {
+  learn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>',
+  practice: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM7 5.5H5.5v15h13v-15H17M8.5 12l2 2 4-4.5M8.5 17h7"/></svg>',
+  final: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="m12 2 2.4 1.8 3-.2.9 2.9 2.5 1.7-1 2.8 1 2.8-2.5 1.7-.9 2.9-3-.2L12 22l-2.4-1.8-3 .2-.9-2.9-2.5-1.7 1-2.8-1-2.8 2.5-1.7.9-2.9 3 .2z"/><path class="cut" d="m8.5 12 2.4 2.4 4.6-4.8"/></svg>',
+  head: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+  planned: ICON.checklist,
+  cards: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="13" rx="2.5"/><path d="M8 4h10.5A2.5 2.5 0 0 1 21 6.5V17"/></svg>',
+  words: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-4 3.5V15H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M17 9h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-3.5-3H13"/></svg>',
+};
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
+
+export function openWeekPlan({ onCreate } = {}) {
+  const goal = D.settings.goal();
+  const saved = D.store.get("session.weekPlan.minutes", 0);
+  const st = {
+    minutes: MINUTE_CHOICES.includes(saved) ? saved : goal >= 120 ? 60 : 45,
+    dayOff: D.store.get("session.weekPlan.dayOff", -1),
+    off: new Set(),
+    adding: false,
+  };
+  const build = () => {
+    const course = D.languageDays().length ? D.learningLanguage() : null;
+    return weekPlan({
+      minutes: st.minutes, dayOff: st.dayOff,
+      tests: D.tests.all(), tasks: D.tasks.all(), hasCards: D.cards.all().length > 0,
+      language: course ? course.name : null, timetable: D.timetable.all(),
+    });
+  };
+  const upcomingTests = () => D.tests.all()
+    .filter((t) => t.date >= D.today() && D.daysBetween(D.today(), t.date) < HORIZON && !t.result)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const countdown = (day) => { const n = D.daysBetween(D.today(), day); return n < 1 ? "Today" : n === 1 ? "Tomorrow" : `In ${n} days`; };
+  const dayTitle = (d) => (d.index === 0 ? "Today" : d.index === 1 ? "Tomorrow" : D.weekdayLong(d.day));
+  const shortDate = (day) => D.toDate(day).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+  let body;
+  const draw = () => {
+    const days = build();
+    const fresh = days.flatMap((d) => d.blocks).filter((b) => b.kind !== "planned");
+    const adding = fresh.filter((b) => !st.off.has(b.id));
+    const studyDays = days.filter((d) => !d.isDayOff);
+    const avg = studyDays.length ? Math.round(studyDays.reduce((s, d) => s + d.blocks.filter((b) => !st.off.has(b.id)).reduce((x, b) => x + b.minutes, 0), 0) / studyDays.length) : 0;
+    const testCount = days.reduce((s, d) => s + d.tests.length, 0);
+    const tests = upcomingTests();
+    const scrollTop = body.scrollTop;
+    body.innerHTML = `<div class="ap-wrap wp">
+      <header class="wp-hero">
+        <span class="wp-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><circle cx="17" cy="17" r="4.2" class="f"/><path class="cut" d="M17 15.2V17l1.2 1"/></svg></span>
+        <h1 class="wp-title" tabindex="-1">Your next 7 days, planned</h1>
+        <p class="wp-sub">Session spreads your tests, homework and reviews over the week, a little each day, so nothing piles up the night before.</p>
+        <div class="wp-stats">
+          <div><b class="o">${testCount}</b><span>${testCount === 1 ? "test this week" : "tests this week"}</span></div>
+          <div><b class="l">${adding.length}</b><span>${adding.length === 1 ? "new session" : "new sessions"}</span></div>
+          <div><b class="b">${avg}</b><span>min a day</span></div>
+        </div>
+      </header>
+
+      <p class="wp-caps">Coming up</p>
+      <div class="wp-group">
+        ${tests.length ? tests.map((t) => `<div class="wp-test"><span class="wp-ti">${ICON.flagFill}</span>
+          <span class="wp-tt"><b>${esc(t.title)}</b><small>${TYPE_LABEL[t.type || testType(t.title)]} · ${D.niceDate(t.date)}</small></span><em>${countdown(t.date)}</em></div>`).join("")
+          : `<p class="wp-empty">No tests in the next two weeks. Add one, and the plan fills in around it.</p>`}
+        ${st.adding ? `<form class="wp-add-form" data-wp-form>
+            <input class="fg-input" name="title" placeholder="Example: Biology test" aria-label="Test or deadline" required>
+            <div class="wp-add-row"><input type="date" name="date" min="${D.today()}" value="${D.dayString(5)}" aria-label="Date">
+              <select name="subject" aria-label="Subject">${subjectOptions("")}</select></div>
+            <div class="wp-add-row"><button class="btn small" type="button" data-wp="cancel-add">Cancel</button><button class="btn primary small" type="submit">Add</button></div>
+          </form>`
+          : `<button class="wp-add" type="button" data-wp="add-test">${ICON.plus}<span>Add a test or deadline</span></button>`}
+      </div>
+
+      <p class="wp-caps">Your time</p>
+      <div class="wp-group wp-time">
+        <p class="wp-label">Study time on a school day</p>
+        <div class="segmented" role="radiogroup" aria-label="Study time on a school day">
+          ${MINUTE_CHOICES.map((m) => `<label><input type="radio" name="wp-min" value="${m}" ${m === st.minutes ? "checked" : ""}><span>${m} min</span></label>`).join("")}
+        </div>
+        <p class="wp-note">A day with ${LONG_DAY} or more classes gets less.</p>
+        <label class="wp-off"><span>Day off</span><select data-wp="dayoff">
+          <option value="-1" ${st.dayOff === -1 ? "selected" : ""}>None</option>
+          ${WEEKDAYS.map((w) => `<option value="${w}" ${st.dayOff === w ? "selected" : ""}>${D.weekdayLong(D.dayString((w - D.toDate(D.today()).getDay() + 7) % 7))}</option>`).join("")}
+        </select></label>
+      </div>
+
+      <p class="wp-caps">Your week</p>
+      ${days.map((d) => {
+        const usedNow = d.blocks.filter((b) => !st.off.has(b.id)).reduce((s, b) => s + b.minutes, 0);
+        const full = !d.isDayOff && usedNow > d.budget;
+        const share = d.budget ? Math.min(1, usedNow / d.budget) : 1;
+        return `<article class="wp-day ${d.isDayOff ? "off" : ""}">
+          <div class="wp-dh"><b>${dayTitle(d)}</b><span>${shortDate(d.day)}</span>
+            ${d.isDayOff ? `<em class="moon">Day off</em>` : `<em class="${full ? "full" : ""}">${usedNow} of ${d.budget} min</em>`}</div>
+          ${d.isDayOff ? "" : `<div class="wp-bar"><i class="${full ? "full" : ""}" style="width:${usedNow ? Math.max(4, share * 100) : 0}%"></i></div>`}
+          ${d.lighter ? `<p class="wp-light">${d.classes} classes: a lighter day</p>` : ""}
+          ${d.tests.map((t) => `<p class="wp-flag">${ICON.flagFill}<span>${esc(t.title)} · ${t.label}</span></p>`).join("")}
+          ${d.blocks.map((b) => {
+            const on = !st.off.has(b.id);
+            const planned = b.kind === "planned";
+            return `<button class="wp-block ${on ? "" : "out"} k-${b.kind}" type="button" ${planned ? "disabled" : `data-wp-block="${esc(b.id)}"`}
+              aria-label="${esc(b.title)}, ${b.minutes} minutes. ${planned ? "Already planned" : on ? "Will be added" : "Left out"}">
+              <span class="wp-icon">${KIND_ICON[b.kind]}</span>
+              <span class="wp-bt"><b>${esc(b.title)}</b><small>${esc(b.reason)}</small></span>
+              <span class="wp-bm"><em>${b.minutes} min</em>${planned ? `<small>Planned</small>` : on ? ICON.done : ICON.circle}</span>
+            </button>`;
+          }).join("")}
+          ${d.isDayOff ? `<p class="wp-free">Nothing planned. Rest counts too.</p>` : !d.blocks.length ? `<p class="wp-free">Nothing due yet: ${d.budget} minutes free.</p>` : ""}
+        </article>`;
+      }).join("")}
+
+      <div class="wp-bottom">
+        <button class="btn primary wide" type="button" data-wp="add" ${adding.length ? "" : "disabled"}>${adding.length ? `Add ${adding.length} ${adding.length === 1 ? "session" : "sessions"} to my week` : "Nothing new to add"}</button>
+        <p>Each day’s sessions show up in Today’s Plan. Change or delete any of them later.</p>
+      </div>
+    </div>`;
+    body.scrollTop = scrollTop;
+    body._adding = adding;
+  };
+
+  const page = openPage({ title: "Plan my week", back: "Cancel", className: "rounded", render(b) { body = b; draw(); } });
+
+  page.body.addEventListener("change", (e) => {
+    if (e.target.name === "wp-min") { st.minutes = Number(e.target.value); D.store.set("session.weekPlan.minutes", st.minutes); haptic(6); draw(); }
+    if (e.target.dataset.wp === "dayoff") { st.dayOff = Number(e.target.value); D.store.set("session.weekPlan.dayOff", st.dayOff); haptic(6); draw(); }
+  });
+  page.body.addEventListener("submit", (e) => {
+    const form = e.target.closest("[data-wp-form]");
+    if (!form) return;
+    e.preventDefault();
+    const title = form.title.value.trim();
+    if (!title) return;
+    D.tests.add({ id: D.uid(), title, subject: form.subject.value, date: form.date.value || D.dayString(5) });
+    st.adding = false;
+    haptic(20);
+    draw();
+  });
+  page.body.addEventListener("click", (e) => {
+    const block = e.target.closest("[data-wp-block]");
+    if (block) {
+      const id = block.dataset.wpBlock;
+      if (st.off.has(id)) st.off.delete(id); else st.off.add(id);
+      haptic(8);
+      draw();
+      return;
+    }
+    const act = e.target.closest("[data-wp]")?.dataset.wp;
+    if (act === "add-test") { st.adding = true; draw(); body.querySelector('[data-wp-form] input[name="title"]')?.focus(); }
+    if (act === "cancel-add") { st.adding = false; draw(); }
+    if (act === "add") {
+      const adding = body._adding || [];
+      if (!adding.length) return;
+      for (const b of adding) {
+        D.tasks.add({ id: D.uid(), title: b.title, subject: b.subject, due: D.dayString(b.day), time: "17:00", done: false,
+          minutes: b.minutes, kind: b.kind === "learn" || b.kind === "head" ? "study" : "revision", priority: b.kind === "final" ? "high" : "normal", progress: 0, notes: b.reason });
+      }
+      haptic(20);
+      page.close();
+      onCreate?.(adding.length);
+    }
+  });
   return page;
 }
+
+/** The way into Plan my week from the planner and Schedule (PlanMyWeekRow). */
+export const planWeekRow = (detail = "Your tests, homework and reviews, spread over the next 7 days.") =>
+  `<button class="acard wp-row" type="button" data-plan-week>
+    <span class="wp-row-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg></span>
+    <span class="wp-row-text"><b>Plan my week</b><small>${esc(detail)}</small></span>
+    <svg class="wp-row-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+  </button>`;
+
+/** the old name, from before Plan my week */
+export const openPlanBuilder = openWeekPlan;
 
 export { subjectStyle, subjectSymbol };
