@@ -5,7 +5,8 @@
 import * as D from "./data.js";
 
 const KEYS = {
-  easy: "session.easyReading",
+  // its own key, off until someone turns it on: Read to me keeps "session.easyReading" for the page being read
+  easy: "session.easyEverywhere",
   calm: "session.pref.calm",
   haptics: "session.pref.haptics",
   feel: "session.pref.feel",
@@ -96,7 +97,7 @@ function draw() {
 
     <p class="a11y-caps">Reading</p>
     <div class="a11y-group">
-      ${row("easy", "orange", "Easy reading", "Bigger letters on every screen, and more space between lines when a page is read to you.")}
+      ${row("easy", "orange", "Easy reading", "Bigger letters on every screen, for when the usual size is hard to read.")}
       <button class="a11y-row link" type="button" data-a11y-act="read">
         <span class="a11y-tile blue">${TILE.read}</span>
         <span class="a11y-text"><b>Read to me</b><small>${listen}</small></span>

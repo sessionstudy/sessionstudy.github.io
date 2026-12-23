@@ -862,7 +862,7 @@ function openSettings() {
         <article class="acard">
           <h2 class="ch tiled" style="--tile:#30c8be">${I.access}<span>Accessibility</span></h2>
           <p class="muted small">The same switches are behind the teal accessibility button on every screen.</p>
-          <label class="tog"><span>Easy reading</span><input type="checkbox" role="switch" data-easy ${D.store.get("session.easyReading", false) ? "checked" : ""}><i></i></label>
+          <label class="tog"><span>Easy reading</span><input type="checkbox" role="switch" data-easy ${D.store.get("session.easyEverywhere", false) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Calm motion</span><input type="checkbox" role="switch" data-pref="calm" ${prefs.get("calm", false) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Haptic feedback</span><input type="checkbox" role="switch" data-pref="haptics" ${prefs.get("haptics", true) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Feel the page</span><input type="checkbox" role="switch" data-pref="feel" ${prefs.get("feel", false) ? "checked" : ""}><i></i></label>
@@ -901,7 +901,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   if (e.target.closest?.(".settings-page") && e.target.dataset?.easy !== undefined) {
-    D.store.set("session.easyReading", e.target.checked);
+    D.store.set("session.easyEverywhere", e.target.checked);
     applyPrefs();
     return;
   }
@@ -1531,7 +1531,7 @@ const prefs = {
   set: (k, v) => D.store.set(`session.pref.${k}`, v),
 };
 export function applyPrefs() {
-  document.body.classList.toggle("easy", !!D.store.get("session.easyReading", false));
+  document.body.classList.toggle("easy", !!D.store.get("session.easyEverywhere", false));
   document.body.classList.toggle("calm", !!prefs.get("calm", false));
   document.body.dataset.feel = prefs.get("feel", false) ? "on" : "off";
   document.body.classList.toggle("a11y-on", document.body.classList.contains("easy") || document.body.classList.contains("calm") || document.body.dataset.feel === "on");
