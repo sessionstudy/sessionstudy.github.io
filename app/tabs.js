@@ -43,7 +43,9 @@ export function showTabs(tab = current) {
   }
 }
 
-function select(tab) {
+function select(tab, { keepChat = false } = {}) {
+  // every time the Coach opens, it opens on a new conversation; the last one is kept in History
+  if (tab === "coach" && current !== "coach" && !keepChat) freshCoachChat();
   current = tab;
   speech.stop();
   for (const v of $$(".tab-view")) v.hidden = v.dataset.tab !== tab;
@@ -1160,7 +1162,16 @@ const coach = {
   set messages(v) { D.store.set("session.coachChat", v.slice(-30)); },
   quiz: null,
   pendingTool: null,
+  chatId: null,  // the History entry this chat came from, so it's updated, not copied
 };
+
+function freshCoachChat() {
+  if (!coach.messages.length && !coach.quiz) return;
+  archiveChat();
+  coach.messages = [];
+  coach.quiz = null;
+  coach.chatId = null;
+}
 
 function materialLines() {
   const m = coach.material;
@@ -1426,7 +1437,11 @@ function archiveChat() {
   if (!msgs.length) return;
   const first = msgs.find((m) => m.role === "me");
   const history = D.store.get("session.coachHistory", []);
-  history.push({ id: D.uid(), at: new Date().toISOString(), title: materialLines()?.title || first?.text || "Conversation", messages: msgs.map((m) => ({ ...m, fresh: false })) });
+  const entry = { at: new Date().toISOString(), title: materialLines()?.title || first?.text || "Conversation", messages: msgs.map((m) => ({ ...m, fresh: false })) };
+  // a chat reopened from History goes back to its place, with what was added
+  const was = coach.chatId ? history.findIndex((h) => h.id === coach.chatId) : -1;
+  if (was >= 0) history.splice(was, 1);
+  history.push({ id: coach.chatId || D.uid(), ...entry });
   D.store.set("session.coachHistory", history.slice(-12));
 }
 
@@ -1932,9 +1947,9 @@ function handleTap(t) {
   if (d.openChat) {
     archiveChat();
     const h = D.store.get("session.coachHistory", []).find((x) => x.id === d.openChat);
-    if (h) coach.messages = h.messages;
+    if (h) { coach.messages = h.messages; coach.chatId = h.id; }
     coach.quiz = null;
-    select("coach");
+    select("coach", { keepChat: true });
     return;
   }
   if (d.addMaterial) { openPaste(d.addMaterial); return; }
@@ -2078,7 +2093,7 @@ function handleTap(t) {
     case "reflect-skip": saveReflection(false); break;
     case "reset": openReset(); break;
     case "coach-change": coach.material = null; coach.quiz = null; render("coach"); break;
-    case "coach-clear": coach.messages = []; coach.quiz = null; render("coach"); break;
+    case "coach-clear": coach.messages = []; coach.quiz = null; coach.chatId = null; render("coach"); break;
     case "quiz-skip": quizAnswer(null); break;
     case "quiz-close": coach.quiz = null; render("coach"); break;
     case "quiz-save": {
@@ -2102,12 +2117,12 @@ function handleTap(t) {
     case "week-timetable": openWeekTimetable(); break;
     case "cal-today": calMonth = D.today().slice(0, 7); selectedDay = D.today(); renderSchedule(); break;
     case "add-event": openAddItem("test"); break;
-    case "coach-new": archiveChat(); coach.messages = []; coach.quiz = null; render("coach"); toast("New conversation. The last one is in History."); break;
+    case "coach-new": archiveChat(); coach.messages = []; coach.quiz = null; coach.chatId = null; render("coach"); toast("New conversation. The last one is in History."); break;
     case "coach-history": openCoachHistory(); break;
     case "coach-more":
       menu("Study Coach", [
         { label: "Choose notes", on: () => pickNotesThen(null) },
-        { label: "Clear this conversation", on: () => { coach.messages = []; coach.quiz = null; render("coach"); } },
+        { label: "Clear this conversation", on: () => { coach.messages = []; coach.quiz = null; coach.chatId = null; render("coach"); } },
         { label: "How the coach works", on: () => say(null, `<p><b>Everything happens on this device.</b> The web Study Coach uses on-device language analysis: it ranks the sentences on your page, finds key terms and makes questions. There’s no AI model and nothing is uploaded. In the iPhone app, Apple Intelligence adds written answers on top.</p>`) },
       ]);
       break;
