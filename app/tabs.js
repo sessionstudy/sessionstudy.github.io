@@ -450,7 +450,7 @@ function renderFocus() {
   if (reflect) return renderReflect(el);
 
   const length = Math.min(90, Math.max(5, D.store.get("session.focusLength", 25)));
-  const twoFirst = D.store.get(TWO_START, true);
+  const twoFirst = true;  // every start asks for two minutes first
   // like the app: with no task linked, the most important open one is (high
   // priority first, then the one due soonest)
   const linkedNow = D.tasks.all().find((x) => x.id === D.store.get("session.focusTaskId", null) && !x.done);
@@ -483,8 +483,6 @@ function renderFocus() {
       <div class="len-head"><span class="caps-gray">Focus length</span><b class="lav-num" id="len-label">${length} min</b></div>
       <input class="slider" id="focus-len" type="range" min="5" max="90" step="5" value="${length}" style="--p:${((length - 5) / 85) * 100}%" aria-label="Focus length in minutes">
       <div class="len-foot"><span>5 min</span><span>Slide to personalize</span><span>90 min</span></div>
-      <label class="two-start"><span><b>Start with two minutes</b><small>Then keep going if you want to. Starting is the hard part.</small></span>
-        <input type="checkbox" id="two-start" ${twoFirst ? "checked" : ""}><i aria-hidden="true"></i></label>
     </article>
 
     <div class="big-ring">
@@ -507,7 +505,6 @@ function renderFocus() {
 
 // Every start asks for two minutes first, like The First Two Minutes; then
 // "keep going?" (TwoMinuteStart and FocusView in the app)
-const TWO_START = "session.twoMinuteStart";
 const TWO = 120;
 const setupSub = (length, twoFirst) => (twoFirst ? `Two minutes first, then up to ${length} if you like` : `Your next ${length} minutes`);
 const totalOf = (a) => (a.starter ? TWO : a.minutes * 60);
@@ -1211,7 +1208,19 @@ function renderCoach() {
   const counts = [[D.library.all().length, "note"], [D.tasks.all().filter((t) => !t.done).length, "task"], [D.tests.all().filter((t) => t.date >= D.today()).length, "test"]]
     .filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`);
   const knows = counts.length ? `Knows your ${counts.length > 1 ? `${counts.slice(0, -1).join(", ")} and ${counts[counts.length - 1]}` : counts[0]}. ` : "";
-  const tile = (attr, icon, title, sub) => `<button class="cs-tile" type="button" ${attr}><span class="cs-ico">${icon}</span><span class="cs-tt"><b>${title}</b><small>${sub}</small></span></button>`;
+  const tile = (attr, icon, title, sub, color) => `<button class="cs-tile" type="button" ${attr} style="--tc:${color}"><span class="cs-ico">${icon}</span><span class="cs-tt"><b>${title}</b><small>${sub}</small></span></button>`;
+  // a living hello, by the time of day
+  const hour = new Date().getHours();
+  const greeting = hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  // the one most useful thing to do now (pick in the app): a test that's close, cards that are back, the latest notes
+  const nextTest = D.tests.all().filter((t) => t.date >= D.today() && D.daysBetween(D.today(), t.date) <= 14).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const due = D.dueCards().length;
+  const latest = D.library.all().filter((n) => (n.text || "").trim()).slice(-1)[0];
+  const whenOf = (day) => { const n = D.daysBetween(D.today(), day); return n <= 0 ? "today" : n === 1 ? "tomorrow" : n < 7 ? `on ${D.weekdayLong(day)}` : `on ${D.niceDate(day)}`; };
+  const pick = nextTest ? { kind: "test", color: "#ff9f0a", icon: I.calendar, title: `${nextTest.title} is ${whenOf(nextTest.date)}`, detail: "A few short sessions before it, so nothing piles up.", button: "Plan for it" }
+    : due ? { kind: "cards", color: "#ff6fa0", icon: I.talk, title: `${due} ${due === 1 ? "card is" : "cards are"} back today`, detail: "Explain them out loud: the quickest way to make them stay.", button: "Talk it through" }
+    : latest && !mat ? { kind: "note", color: "#7ab8e6", icon: I.books, title: `Pick up “${latest.title}”`, detail: "The ideas that matter in it, explained simply.", button: "Explain it", id: latest.id }
+    : null;
   el.innerHTML = `
     <header class="coach-head">
       <span class="coach-orb" aria-hidden="true">${I.sparkles}</span>
@@ -1225,18 +1234,27 @@ function renderCoach() {
     </header>
 
     ${started ? "" : `<section class="coach-start">
-      <h2 class="cs-title">What do you want to do?</h2>
-      <p class="muted">Pick your notes and a way to study. Or just ask below.</p>
-      <p class="cs-context">${I.lock}<span>${knows}Nothing leaves this device.</span></p>
+      <div class="cs-hero">
+        <span class="cs-orb" aria-hidden="true"><i></i></span>
+        <h2 class="cs-title">${greeting}</h2>
+        <p class="cs-ask">What shall we work on?</p>
+        <p class="cs-context">${I.lock}<span>${knows}Nothing leaves this device.</span></p>
+      </div>
+      ${pick ? `<article class="cs-pick" style="--pc:${pick.color}">
+        <p class="cs-pick-caps">${I.spark4}<span>Picked for you</span></p>
+        <div class="cs-pick-row"><span class="cs-pick-ico">${pick.icon}</span>
+          <span><b>${esc(pick.title)}</b><small>${esc(pick.detail)}</small></span></div>
+        <button class="cs-pick-btn" type="button" data-act="coach-pick" data-pick-kind="${pick.kind}" ${pick.id ? `data-pick-id="${pick.id}"` : ""}><span>${esc(pick.button)}</span>${I.chevRight}</button>
+      </article>` : ""}
       <button class="cs-notes ${mat ? "on" : ""}" type="button" data-act="coach-notes" aria-label="${mat ? `Your notes: ${esc(mat.title)}. Change` : "Choose your notes, a photo or a file"}">
         <span class="cs-nico">${mat ? I.books : I.clip}</span>
         <span class="cs-ntext"><small>Your notes</small><b>${mat ? esc(mat.title) : "Choose notes, a photo or a file"}</b></span>
         <em>${mat ? "Change" : "Choose"}</em></button>
       <div class="cs-grid">
-        ${tile('data-tool="quiz"', I.qmark, "Quiz me", "One question at a time")}
-        ${tile('data-tool="explain"', I.bulb, "Explain", "The ideas that matter, simply")}
-        ${tile('data-tool="outline"', I.listIcon, "Outline", "Main points and examples")}
-        ${tile('data-act="talk"', I.talk, "Talk it through", "Explain your cards out loud")}
+        ${tile('data-tool="quiz"', I.qmark, "Quiz me", "One question at a time", "#ff9f0a")}
+        ${tile('data-tool="explain"', I.bulb, "Explain", "The ideas that matter, simply", "#ffd60a")}
+        ${tile('data-tool="outline"', I.listIcon, "Outline", "Main points and examples", "#7ab8e6")}
+        ${tile('data-act="talk"', I.talk, "Talk it through", "Explain your cards out loud", "#ff6fa0")}
       </div>
       <button class="cs-more" type="button" data-act="coach-tools">${I.dots}<span>More ways to study</span></button>
     </section>`}
@@ -2057,7 +2075,7 @@ function handleTap(t) {
       const minutes = Number($("#focus-len")?.value || D.store.get("session.focusLength", 25));
       const taskId = task ? D.store.get("session.focusTaskId", null) : null;
       D.store.set("session.focusLength", minutes);
-      const starter = D.store.get(TWO_START, true) && minutes > 2;
+      const starter = minutes > 2;  // two minutes first, every time
       setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, parked: [], starter });
       startFocusTimer();
       render("focus");
@@ -2137,6 +2155,13 @@ function handleTap(t) {
     case "kbd": $("#ask-input")?.focus(); break;
     case "notes": openNotesPage(); break;
     case "talk": talkItThrough(); break;
+    case "coach-pick": {
+      const kind = t.dataset.pickKind;
+      if (kind === "test") planWeek();
+      else if (kind === "cards") talkItThrough();
+      else if (kind === "note") { coach.material = t.dataset.pickId; coach.quiz = null; runTool("explain"); }
+      break;
+    }
     case "coach-tools":
       menu("More ways to study", [
         { label: "Summary", on: () => { coach.quiz = null; runTool("summary"); } },
@@ -2207,19 +2232,13 @@ $("#tabs").addEventListener("change", (e) => {
   if (key === "feel" && e.target.checked) toast("Feel the page is on. Open any page of notes and touch a line.");
 });
 
-$("#tabs").addEventListener("change", (e) => {
-  if (e.target.id !== "two-start") return;
-  D.store.set(TWO_START, e.target.checked);
-  render("focus");
-});
-
 $("#tabs").addEventListener("input", (e) => {
   if (e.target.id === "focus-len") {
     const v = Number(e.target.value);
     D.store.set("session.focusLength", v);
     e.target.style.setProperty("--p", `${((v - 5) / 85) * 100}%`);
     $("#len-label").textContent = `${v} min`;
-    const twoFirst = D.store.get(TWO_START, true);
+    const twoFirst = true;  // every start asks for two minutes first
     $("#setup-time").textContent = twoFirst ? "2:00" : `${v}:00`;
     $("#setup-sub").textContent = setupSub(v, twoFirst);
     const mode = $("#view-focus .metrics3 .mist");
