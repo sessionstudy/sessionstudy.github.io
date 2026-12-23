@@ -213,12 +213,22 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
 
   const bubble = (t) => `<div class="bd-turn ${t.who}"><p>${esc(t.text)}</p></div>`;
 
+  // typing: say why if speaking didn't work, and that the keyboard's own
+  // microphone can still turn speech into the answer
+  const touch = matchMedia("(pointer: coarse)").matches;
+  function typingNote() {
+    if (s.problem && s.problem !== "unheard") return "Speaking doesn’t work in this browser right now. Type your answer, or tap the microphone on your keyboard and say it.";
+    if (!canListen() && touch) return "To say it out loud, tap the microphone on your keyboard.";
+    return "";
+  }
+
   function bottom() {
     if (s.phase === "finished") return `<button class="btn primary wide" type="button" data-bd="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9.5"/></svg><span>Done</span></button>`;
     const can = s.phase === "waiting";
     const main = s.typing || !canListen()
       ? `<form class="bd-type" data-bd-form><textarea id="bd-input" rows="1" placeholder="Your answer, in your own words" aria-label="Your answer" enterkeyhint="send"></textarea>
-          <button class="bd-send" type="submit" aria-label="Send answer" ${can ? "" : "disabled"}><svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="11"/><path class="cut" d="M12 17V7.5M7.5 11.5 12 7l4.5 4.5"/></svg></button></form>`
+          <button class="bd-send" type="submit" aria-label="Send answer" ${can ? "" : "disabled"}><svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="11"/><path class="cut" d="M12 17V7.5M7.5 11.5 12 7l4.5 4.5"/></svg></button></form>
+        ${typingNote() ? `<p class="bd-status">${esc(typingNote())}</p>` : ""}`
       : `<button class="btn primary wide ${s.listening ? "live" : ""}" type="button" data-bd="mic" ${can ? "" : "disabled"}>
           ${s.listening ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2"/></svg><span>I’m done</span>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span>Tap and answer</span>'}</button>
         <p class="bd-status">${esc(s.problem ? listenProblemText(s.problem) : s.listening ? (s.heard ? `“${s.heard}”` : "Listening… take your time.") : "Your words are turned into text in this browser, then checked.")}</p>`;
@@ -269,7 +279,8 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     listener.start(listenLang(), {
       onState: (on) => { s.listening = on; draw(); },
       onUpdate: (t) => { s.heard = t; const st = body.querySelector(".bd-status"); if (st) st.textContent = t ? `“${t}”` : "Listening… take your time."; },
-      onProblem: (kind) => { s.problem = kind; s.listening = false; draw(); },
+      // the microphone or recognition isn't available here: typing takes over, so the talk goes on
+      onProblem: (kind) => { s.problem = kind; s.listening = false; if (kind !== "unheard") s.typing = true; draw(); },
       onResult: (guesses) => { if (guesses[0]) answer(guesses[0]); else { s.problem = "unheard"; draw(); } },
     });
   }
@@ -287,7 +298,7 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     switch (b.dataset.bd) {
       case "close": page.close(); break;
       case "mic": toggleListening(); break;
-      case "mode": listener.cancel(); s.listening = false; s.typing = !s.typing; draw(); break;
+      case "mode": listener.cancel(); s.listening = false; s.problem = ""; s.typing = !s.typing; draw(); break;
       case "skip": skip(); break;
     }
   });

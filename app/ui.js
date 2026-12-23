@@ -35,36 +35,119 @@ const stack = [];
 let afterClose = () => {};
 export function onPagesClosed(fn) { afterClose = fn; }
 
-export function openPage({ title = "", back = "Back", cover = false, className = "", action = null, render }) {
+// The navigation bar of iOS 26: a round glass back button with just the
+// chevron, the title in the middle, and the buttons on the right sharing one
+// glass capsule (the page's own action first, then accessibility). With
+// `large`, the title starts big above the content and moves into the bar
+// once the page scrolls, like .navigationBarTitleDisplayMode(.large).
+const BACK_CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg>';
+
+export function openPage({ title = "", back = "Back", cover = false, sheet = false, large = false, className = "", action = null, render }) {
   const page = document.createElement("section");
-  page.className = `app-page ${cover ? "cover" : ""} ${className}`;
+  // a sheet (.sheet in the app) slides up over the tab bar, with its Cancel in glass
+  page.className = `app-page ${cover ? "cover" : ""} ${sheet ? "as-sheet" : ""} ${large ? "large" : ""} ${className}`;
   page.setAttribute("role", "dialog");
   page.setAttribute("aria-modal", "true");
   page.setAttribute("aria-label", title || "Session");
+  const actionButton = action
+    ? `<button class="ap-action ${action.icon ? "icon" : ""}" type="button" data-page-action ${action.icon ? `aria-label="${esc(action.label)}"` : ""}>${action.icon || esc(action.label)}</button>`
+    : "";
   page.innerHTML = LIGHT_FIELD + (cover
     ? `<div class="ap-body"></div>`
-    : `<header class="ap-bar"><button class="ap-back" type="button" data-page-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>${esc(back)}</span></button>
-         <h1 class="ap-title">${esc(title)}</h1><span class="ap-right">${a11yButton("bar")}${action ? `<button class="ap-action" type="button" data-page-action>${esc(action.label)}</button>` : ""}</span></header><div class="ap-body"></div>`);
+    : `<header class="ap-bar">${sheet
+        ? `<button class="ap-back text" type="button" data-page-back>${esc(back)}</button>`
+        : `<button class="ap-back" type="button" data-page-back aria-label="Back to ${esc(back)}">${BACK_CHEVRON}</button>`}
+         <h1 class="ap-title" ${large ? 'aria-hidden="true"' : ""}>${esc(title)}</h1><span class="ap-right">${actionButton}${a11yButton("nav")}</span></header><div class="ap-body"></div>`);
   document.body.append(page);
   document.body.classList.add("has-page");
-  const entry = { page, onClose: null };
+  const entry = { page, onClose: null, under: null };
   stack.push(entry);
   page.querySelector("[data-page-back]")?.addEventListener("click", () => closePage(page));
   page.querySelector("[data-page-action]")?.addEventListener("click", () => action?.run(api));
   const body = page.querySelector(".ap-body");
+  // the large title sits on top of the page's own content
+  const paint = () => {
+    render(body, api);
+    if (large && !body.querySelector(".ap-large")) {
+      const h = document.createElement("h2");
+      h.className = "ap-large";
+      h.tabIndex = -1;
+      h.textContent = title;
+      (body.querySelector(".ap-wrap") || body).prepend(h);
+    }
+  };
+  if (large) body.addEventListener("scroll", () => page.classList.toggle("scrolled", body.scrollTop > 34), { passive: true });
   const api = {
     body,
     page,
-    rerender: () => render(body, api),
+    rerender: () => paint(),
     close: () => closePage(page),
     set onClose(fn) { entry.onClose = fn; },
     setActionEnabled(on) { const b = page.querySelector("[data-page-action]"); if (b) b.disabled = !on; },
   };
-  render(body, api);
+  paint();
+  // a pushed page: what's under it moves back a little, and the left edge swipes it away
+  const pushed = !cover && !sheet;
+  entry.under = pushed ? underneath(entry) : null;
+  entry.under?.classList.add("behind");
+  if (pushed) swipeBack(entry);
   // slide in: a forced layout starts the transition without waiting for a frame (frames pause in the background)
   void page.offsetWidth;
   page.classList.add("in");
   return api;
+}
+
+// what a pushed page slides over: the page below it, or the tab that's showing
+function underneath(entry) {
+  const i = stack.indexOf(entry);
+  return i > 0 ? stack[i - 1].page : document.querySelector("#tabs .tab-view:not([hidden])");
+}
+
+// iOS's interactive pop: drag from the left edge, and the page follows the
+// finger; let go past a third (or with a flick) and it closes
+function swipeBack(entry) {
+  const { page } = entry;
+  const edge = document.createElement("div");
+  edge.className = "ap-edge";
+  edge.setAttribute("aria-hidden", "true");
+  page.append(edge);
+  let drag = null;
+  edge.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, t: performance.now(), dx: 0, id: e.pointerId };
+    try { edge.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    page.classList.add("dragging");
+    entry.under?.classList.add("dragging");
+  });
+  edge.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dx = Math.max(0, e.clientX - drag.x);
+    const w = page.clientWidth || innerWidth;
+    page.style.transform = `translateX(${drag.dx}px)`;
+    if (entry.under) {
+      const f = Math.min(1, drag.dx / w);
+      entry.under.style.transform = `translateX(${-28 * (1 - f)}%)`;
+      entry.under.style.filter = `brightness(${0.72 + 0.28 * f})`;
+    }
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { dx, t } = drag;
+    drag = null;
+    const w = page.clientWidth || innerWidth;
+    const fast = dx / Math.max(1, performance.now() - t) > 0.6;
+    page.classList.remove("dragging");
+    entry.under?.classList.remove("dragging");
+    if (dx > w * 0.35 || (fast && dx > 30)) {
+      page.style.transform = "translateX(100%)";
+      if (entry.under) { entry.under.style.transform = ""; entry.under.style.filter = ""; }
+      setTimeout(() => closePage(page), calm() ? 0 : 280);
+    } else {
+      page.style.transform = "";
+      if (entry.under) { entry.under.style.transform = ""; entry.under.style.filter = ""; }
+    }
+  };
+  edge.addEventListener("pointerup", end);
+  edge.addEventListener("pointercancel", end);
 }
 
 export function closePage(page) {
@@ -76,7 +159,9 @@ export function closePage(page) {
   entry.onClose?.();
   entry.page.classList.remove("in");
   entry.page.classList.add("out");
-  setTimeout(() => entry.page.remove(), calm() ? 0 : 260);
+  // what was under it comes forward again
+  if (entry.under) { entry.under.classList.remove("behind"); entry.under.style.transform = ""; entry.under.style.filter = ""; }
+  setTimeout(() => entry.page.remove(), calm() ? 0 : 380);
   if (!stack.length) document.body.classList.remove("has-page");
   // the page underneath shows the newest numbers
   const below = stack[stack.length - 1];
@@ -91,6 +176,7 @@ export function closeAllPages() {
   while (stack.length) {
     const entry = stack.pop();
     entry.onClose?.();
+    entry.under?.classList.remove("behind");
     entry.page.remove();
   }
   stopVoice();

@@ -16,7 +16,8 @@ const get = (k) => !!D.store.get(KEYS[k], DEFAULTS[k]);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const tap = () => { if (get("haptics")) navigator.vibrate?.(12); };
 
-const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.4" r="2" class="f"/><path d="M4.6 8.3c2.4.8 4.9 1.2 7.4 1.2s5-.4 7.4-1.2M12 9.5v4.7M12 14.2l-3 6.4M12 14.2l3 6.4"/></svg>`;
+// SF Symbols' "accessibility": the person inside a circle, like the app's button
+const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.6"/><circle cx="12" cy="6.9" r="1.55" class="f"/><path d="M7.2 9.6c1.6.5 3.2.75 4.8.75s3.2-.25 4.8-.75M12 10.4v3.5M12 13.9l-2.3 4.3M12 13.9l2.3 4.3"/></svg>`;
 const TILE = {
   easy: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.8 18.5 7.6 5.5l4.8 13M4.6 14h6M14.6 11.6a2.9 2.9 0 0 1 5.6 1v5.9m0-3.4c-3.2-.5-5.6.3-5.6 2 0 1 .8 1.6 1.9 1.6 1.8 0 3.7-1.3 3.7-3.6"/></svg>`,
   read: `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.4h3.3L12 5.6v12.8l-4.7-3.8H4z"/><path d="M15.4 9a4.2 4.2 0 0 1 0 6M18 6.4a7.8 7.8 0 0 1 0 11.2"/></svg>`,

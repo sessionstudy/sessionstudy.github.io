@@ -3,12 +3,12 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { canInstall, openGate, pasteWork } from "./install.js";
-import { onPagesClosed, openPage, closeAllPages } from "./ui.js";
+import { onPagesClosed, openPage, closeAllPages, pagesOpen, haptic } from "./ui.js";
 import { a11yButton } from "./a11y.js";
 import { openAssessment, pendingCheckIn } from "./assess.js";
 import { openReview } from "./review.js";
 import { openLanguages, openDailyWords, startLanguage, homeLanguage, onWriteWordList } from "./words.js";
-import { openBuddy } from "./buddy.js";
+import { openBuddy, guessTermLanguage } from "./buddy.js";
 import { openNotesPage, openNoteEditor, nextTwoMinutes } from "./notes.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 import { openPlanner, openWeekPlan, planWeekRow, setPlannerHooks } from "./planner.js";
@@ -248,7 +248,6 @@ function renderHome() {
     ...allTasks.filter((t) => !t.done).map((t) => ({ kind: "task", ...t, when: at(t.due, t.time) })),
   ].filter((r) => r.when >= nowMs).sort((a, b) => a.when - b.when).slice(0, 3);
   const checkIn = pendingCheckIn();
-  const isEmpty = !D.log.all().length && !allTasks.length && !D.library.all().length;
 
   // the word on the Languages widget: the next new one, else the next one back, else the path's first
   const review0 = lang.plan.reviews[0];
@@ -296,13 +295,6 @@ function renderHome() {
       <span class="hw-row"><span class="hw-label" style="--hc:var(--lav)">${I.spark4}<span>Your next two minutes</span></span><span class="hw-pill">${I.timer}<span>2 min</span></span></span>
       <span class="n2-mid"><span class="orb" aria-hidden="true"></span><span class="n2-text"><b>${esc(next.step)}</b><small>From ${esc(next.noteTitle)}</small></span><span class="n2-play" aria-hidden="true">${I.play}</span></span>
     </button>` : ""}
-
-    ${!D.sampleLoaded() && isEmpty ? `
-    <article class="acard lum hw row-card" style="--acc:var(--ice-blue)">
-      <span class="sw-ico">${I.tray}</span>
-      <div><b>Try it with a sample week</b><small>Made-up notes, cards and plans, so you can try everything.</small></div>
-      <button class="pill" type="button" data-act="sample-week">Load</button>
-    </article>` : ""}
 
     ${checkIn ? `
     <button class="acard checkin-row lum hw" style="--acc:#ff9f0a" type="button" data-assess="${checkIn.id}" aria-label="Quick check-in. How did ${esc(checkIn.title)} go?">
@@ -847,8 +839,17 @@ function pageDay(days) {
 }
 
 // Everything set up once, behind the gear on Home (SettingsView in the app).
+// in Settings: the sample week, to load once and take out again (SampleWeekSettingsRow in the app)
+function sampleWeekRow() {
+  const on = D.sampleLoaded();
+  return `<div class="set-row sw-set">
+    <span class="tile ice">${I.tray}</span>
+    <span class="sw-set-text"><b>Sample week</b><small>${on ? "Made-up notes, cards and plans are in. Your own work stays when they go." : "Made-up notes, cards and plans, so you can try everything."}</small></span>
+    <button class="glass-cap" type="button" data-act="${on ? "sample-clear" : "sample-week"}" aria-label="${on ? "Remove the sample week" : "Load the sample week"}">${on ? "Remove" : "Load"}</button></div>`;
+}
+
 function openSettings() {
-  openPage({
+  const page = openPage({
     title: "Settings",
     back: "Home",
     render(body) {
@@ -860,6 +861,7 @@ function openSettings() {
           <h2 class="ch tiled" style="--tile:#8e8e93">${I.gear}<span>General</span></h2>
           <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bell}</span><b>Reminders</b>${I.chev}</button>
           <button class="set-row" type="button" data-act="privacy"><span class="tile green">${I.hand}</span><b>Privacy & data</b>${I.chev}</button>
+          ${sampleWeekRow()}
         </article>
         <article class="acard">
           <h2 class="ch tiled" style="--tile:#30c8be">${I.access}<span>Accessibility</span></h2>
@@ -874,6 +876,8 @@ function openSettings() {
         </article></div>`;
     },
   });
+  // loading or removing the sample week: the row shows what's in now
+  page.body.addEventListener("click", (e) => { if (e.target.closest('[data-act^="sample-"]')) setTimeout(() => page.rerender(), 0); });
 }
 // Plan my week, from Today's Plan, the planner or Schedule
 function planWeek() {
@@ -1236,7 +1240,7 @@ function renderCoach() {
         ${tile('data-tool="quiz"', I.qmark, "Quiz me", "One question at a time", "#ff9f0a")}
         ${tile('data-tool="explain"', I.bulb, "Explain", "The ideas that matter, simply", "#ffd60a")}
         ${tile('data-tool="outline"', I.listIcon, "Outline", "Main points and examples", "#7ab8e6")}
-        ${tile('data-act="talk"', I.talk, "Talk it through", "Explain your cards out loud", "#ff6fa0")}
+        ${tile('data-act="talk"', I.talk, "Talk it through", "Explain it out loud", "#ff6fa0")}
       </div>
       <button class="cs-more" type="button" data-act="coach-tools">${I.dots}<span>More ways to study</span></button>
     </section>`}
@@ -1295,6 +1299,7 @@ function pickNotesThen(tool) {
 }
 
 function runTool(tool) {
+  if (tool === "talk") { talkItThrough(); return; }
   const mat = materialLines();
   if (!mat) { pickNotesThen(tool); return; }
   coach.quiz = null;
@@ -1806,7 +1811,6 @@ function openPrivacy() {
     ${canInstall ? `<button class="btn purple" type="button" data-act="get-app">📲<span>Put Session on your Home Screen</span></button>` : ""}
     ${standalone ? `<button class="soft-btn wide" type="button" data-act="paste-work">⬇︎<span>Bring my work from Safari</span></button>` : ""}
     <hr>
-    ${D.sampleLoaded() ? `<button class="link-row" type="button" data-act="sample-clear"><span>Remove the sample week</span></button>` : `<button class="link-row" type="button" data-act="sample-week"><span>Load the sample week</span></button>`}
     <button class="link-row" type="button" data-act="cards-sheet"><span>Manage my cards</span></button>
     <a class="link-row" href="#" data-feedback><span>Send feedback</span></a>
     <button class="link-row danger-text" type="button" data-act="reset-all"><span>Delete all my data</span></button>`);
@@ -1954,7 +1958,8 @@ function handleTap(t) {
   }
   if (d.addMaterial) { openPaste(d.addMaterial); return; }
 
-  if (d.tabGo) { select(d.tabGo); return; }
+  // a tab in the bar: like iOS, back to that tab's own screen, whatever was open on top
+  if (d.tabGo) { if (t.closest(".tabbar") && pagesOpen()) closeAllPages(); select(d.tabGo); return; }
   if (d.toggleTask) {
     const task = D.tasks.all().find((x) => x.id === d.toggleTask);
     D.tasks.update(d.toggleTask, { done: !task.done });
@@ -2135,7 +2140,7 @@ function handleTap(t) {
     case "coach-pick": {
       const kind = t.dataset.pickKind;
       if (kind === "test") planWeek();
-      else if (kind === "cards") talkItThrough();
+      else if (kind === "cards") talkAboutCards();
       else if (kind === "note") { coach.material = t.dataset.pickId; coach.quiz = null; runTool("explain"); }
       break;
     }
@@ -2262,18 +2267,65 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && ac
 
 export { render as renderTab };
 
-// ---------- Talk (the quick dock): up to three cards, the ones that are back first, one language at a time ----------
-function talkItThrough() {
-  const ordered = D.cards.all().slice().sort((a, b) => a.due.localeCompare(b.due));
-  if (!ordered.length) { startIntro(); return; } // no cards yet: make some first
+// ---------- Talk it through (CoachTalk in the app) ----------
+// About the notes open in the Coach, or else the cards that are back; with
+// neither, the notes are chosen first. It never jumps anywhere else, and it
+// starts with ideas that weren't talked about lately, so every talk is new.
+const TALK_RECENT = "session.talkRecent";
+const recentTalk = () => D.store.get(TALK_RECENT, []);
+const preferringNew = (items, sentence) => {
+  const seen = new Set(recentTalk());
+  return [...items.filter((x) => !seen.has(sentence(x))), ...items.filter((x) => seen.has(sentence(x)))];
+};
+
+// up to three cards: the ones that are back first, one language at a time
+function cardTalk() {
+  const ordered = preferringNew(D.cards.all().slice().sort((a, b) => a.due.localeCompare(b.due)), ideaSentence);
+  if (!ordered.length) return null;
   const lang = ordered[0].language || null;
-  const chosen = ordered.filter((c) => (c.language || null) === lang).slice(0, 3);
+  const chosen = ordered.filter((c) => (c.language || null) === lang).slice(0, E.IDEA_COUNT);
+  return { ideas: chosen.map((c, i) => ({ id: i, sentence: ideaSentence(c), lineIndices: [] })), pageLines: [], language: lang, cardIds: chosen.map((c) => c.id) };
+}
+
+// a page of notes: its strongest ideas, the ones not talked about lately first
+function noteTalk(lines) {
+  if (!lines.length) return null;
+  const d = E.distill(lines, E.IDEA_COUNT * 3);
+  const picked = preferringNew(d.ideas, (i) => i.sentence).slice(0, E.IDEA_COUNT);
+  if (!picked.length) return null;
+  const language = E.vocabularyPairs(lines) ? guessTermLanguage(d.prompts.map((x) => x.answer)) : null;
+  return { ideas: picked.map((i, n) => ({ ...i, id: n })), pageLines: lines, language, cardIds: [] };
+}
+
+function startTalk(talk) {
+  haptic();
+  const said = talk.ideas.map((i) => i.sentence);
+  D.store.set(TALK_RECENT, [...said, ...recentTalk().filter((x) => !said.includes(x))].slice(0, 30));
   openBuddy({
-    ideas: chosen.map((c, i) => ({ id: i, sentence: ideaSentence(c), lineIndices: [] })),
-    pageLines: [],
-    language: lang,
-    onFinish: (review) => { D.bringBackTomorrow(review.map((i) => chosen[i]?.id).filter(Boolean)); render(); },
+    ideas: talk.ideas,
+    pageLines: talk.pageLines,
+    language: talk.language,
+    onFinish: (review) => { D.bringBackTomorrow(review.map((i) => talk.cardIds[i]).filter(Boolean)); render(); },
   });
+}
+
+function talkItThrough() {
+  const mat = materialLines();
+  if (mat) {
+    const talk = noteTalk(mat.lines);
+    if (talk) startTalk(talk);
+    else say("Talk it through", "<p>These notes are a bit short to talk through. Add a few full sentences and try again.</p>");
+    return;
+  }
+  const cards = cardTalk();
+  if (cards) startTalk(cards);
+  else pickNotesThen("talk"); // nothing to talk about yet: choose the notes first
+}
+
+// "Cards are back today": those cards, even with notes open
+function talkAboutCards() {
+  const cards = cardTalk();
+  if (cards) startTalk(cards); else talkItThrough();
 }
 
 // a card as an idea to talk about: "el perro – the dog", or the sentence with its gap filled in

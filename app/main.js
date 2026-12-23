@@ -15,7 +15,7 @@ function openTabs(tab) {
   if (!D.store.get("session.sampleOffered", false)) {
     D.store.set("session.sampleOffered", true);
     D.loadSampleWeek();
-    setTimeout(() => toast("A sample week is loaded so you can try everything. Remove it anytime on Home."), 500);
+    setTimeout(() => toast("A sample week is loaded so you can try everything. Remove it anytime on Home or in Settings."), 500);
   }
   showTabs(tab);
 }

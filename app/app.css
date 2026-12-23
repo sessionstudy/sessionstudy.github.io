@@ -967,6 +967,13 @@ body[data-mode="tabs"] .btn.glass { background: rgba(255, 255, 255, 0.08); }
 .tile svg { width: 28px; height: 28px; }
 .tile.orange { background: rgba(255, 159, 10, 0.25); color: var(--sys-orange); }
 .tile.green { background: rgba(48, 209, 88, 0.22); color: var(--sys-green); }
+.tile.ice { background: rgba(122, 184, 230, 0.16); color: var(--ice-blue); }
+.tile.ice svg { width: 26px; height: 26px; }
+/* the sample week row in Settings: what it is, and one button to load or remove it */
+.set-row.sw-set { cursor: default; }
+.sw-set-text { display: grid; gap: 4px; min-width: 0; }
+.sw-set-text small { font: 400 14px/1.3 var(--text); color: rgba(255, 255, 255, 0.6); }
+.sw-set .glass-cap { min-height: 36px; padding: 0 16px; }
 .tile.big { width: 58px; height: 58px; }
 .tog { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 19px; cursor: pointer; }
 .tog input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -1240,7 +1247,7 @@ body.has-page { overflow: hidden; }
     radial-gradient(80% 40% at 100% 25%, rgba(70, 45, 140, 0.2), transparent 60%),
     linear-gradient(180deg, #15122a, #0a0916 45%);
   color: #fff; font-family: var(--text); --round: var(--text);
-  transform: translateX(100%); transition: transform 0.38s var(--ease);
+  transform: translateX(100%); transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .app-page.cover { transform: translateY(100%); }
 .app-page.in { transform: none; }
@@ -1248,10 +1255,6 @@ body.has-page { overflow: hidden; }
 .app-page.cover.out { transform: translateY(100%); }
 body.calm .app-page, body.calm .app-page.cover { transition: none; }
 @media (prefers-reduced-motion: reduce) { .app-page { transition: none; } }
-.ap-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: calc(var(--safe-top) + 8px) 12px 8px; }
-.ap-back { justify-self: start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 10px 0 4px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #fff; font: 600 16px/1 var(--text); cursor: pointer; }
-.ap-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.ap-title { margin: 0; font: 650 17px/1.2 var(--text); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; }
 .ap-body { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .cover .ap-body { padding-top: var(--safe-top); }
 .ap-wrap { display: grid; gap: 18px; width: 100%; max-width: 680px; margin: 0 auto; padding: 12px 20px calc(40px + var(--safe-bottom)); }
@@ -1537,13 +1540,31 @@ body.calm .bd-orb i { animation: none; }
 .nt-menu button:active { background: rgba(255, 255, 255, 0.08); }
 .nt-menu button.danger { color: #ff453a; }
 .nt-menu svg { width: 19px; height: 19px; }
-.nt-ex-h { margin: 6px 0 -6px; font: 600 15px/1.2 var(--text); color: rgba(255, 255, 255, 0.7); }
-.nt-example { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; width: 100%; padding: 14px; border: 0; border-radius: 20px; cursor: pointer; text-align: left; color: #fff; font: 650 17px/1.2 var(--text);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), color-mix(in srgb, var(--c) 14%, transparent)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
-.nt-example .nt-ico { background: color-mix(in srgb, var(--c) 16%, transparent); }
-.nt-private { display: flex; align-items: center; gap: 7px; margin: 0; font: 600 13.5px/1.2 var(--text); color: rgba(204, 209, 250, 0.8); }
-.nt-private svg { width: 17px; height: 17px; }
-.nt-private .cut { stroke: #0a0916; stroke-width: 1.6; }
+/* the ? in the corner of Notes: the two examples pop up from it, like a menu */
+.nt-help-wrap { position: fixed; z-index: 5; right: 20px; bottom: calc(var(--safe-bottom) + 22px); display: grid; justify-items: end; gap: 10px; pointer-events: none; }
+.nt-help-wrap > * { pointer-events: auto; }
+.nt-help { width: 50px; height: 50px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: #fff; font: 700 22px/1 var(--text); -webkit-tap-highlight-color: transparent;
+  background: rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 10px 26px rgba(0, 0, 0, 0.35);
+  transition: transform 0.35s var(--spring), filter 0.25s, background 0.25s; }
+.nt-help:active { transform: scale(1.08); filter: brightness(1.18); transition-duration: 0.12s; }
+.nt-help[aria-expanded="true"] { background: rgba(255, 255, 255, 0.2); }
+/* a menu like iOS 26's: frosted glass, a grey section title, tinted icons in front */
+.nt-help-menu { width: 252px; padding: 8px 0; border-radius: 30px; transform-origin: bottom right; animation: nt-pop 0.36s var(--spring);
+  background: rgba(68, 60, 74, 0.72); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), inset 0 1px 0.5px rgba(255, 255, 255, 0.16); }
+.nt-help-menu[hidden] { display: none; }
+@keyframes nt-pop { from { opacity: 0; transform: scale(0.3); } }
+body.calm .nt-help-menu { animation: none; }
+body.calm .nt-help, body.calm .nt-help:active { transition: none; transform: none; }
+.nt-help-h { margin: 4px 26px 6px; font: 400 15px/1.3 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: rgba(235, 235, 245, 0.6); }
+.nt-help-menu button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 0 22px; border: 0; background: none; color: #fff; font: 400 17px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; text-align: left; }
+.nt-help-menu button:active { background: rgba(255, 255, 255, 0.12); }
+.nt-help-menu button svg { width: 22px; height: 22px; flex: none; color: var(--lav); }
+.nt-help-menu button svg .cut { stroke: rgba(68, 60, 74, 1); }
+.nt-help-foot { display: flex; align-items: center; gap: 14px; margin: 8px 0 0; padding: 12px 22px 6px; border-top: 1px solid rgba(255, 255, 255, 0.1); font: 400 17px/1.25 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: rgba(235, 235, 245, 0.3); }
+.nt-help-foot svg { width: 22px; height: 22px; flex: none; color: var(--lav); opacity: 0.6; }
+.nt-help-foot .cut { stroke: rgba(68, 60, 74, 1); stroke-width: 1.6; }
 .ne { gap: 16px; }
 .ne-title { width: 100%; min-width: 0; padding: 4px 0; border: 0; background: none; color: #fff; font: 750 30px/1.2 var(--text); outline: none; }
 .ne-title::placeholder { color: rgba(255, 255, 255, 0.3); }
@@ -1602,8 +1623,6 @@ body.calm .bd-orb i { animation: none; }
 .rt-play svg { width: 28px; height: 28px; }
 
 /* ---------- top-bar action (Save / Add), like a toolbar button ---------- */
-.ap-action { justify-self: end; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--lav); font: 700 16px/1 var(--text); cursor: pointer; }
-.ap-action:disabled { opacity: 0.4; cursor: default; }
 .big-title.sm { font-size: 30px; }
 
 /* ---------- forms, like an iOS grouped Form ---------- */
@@ -2091,7 +2110,6 @@ body:not([data-mode="tabs"]) .mood .light-field { display: none; }
 .lw-stats { --acc: #fa7366; --lr: 22px; }
 .lw-own { --acc: #ff9f0a; --lr: 22px; }
 .nt-row { --acc: #ff9f0a; --lr: 20px; }
-.nt-example { --acc: var(--c); --lr: 20px; }
 .ni.ni-short { --acc: var(--soft-lavender); --lr: 22px; }
 .ni.ni-ideas { --acc: #6bedb3; --lr: 22px; }
 .ni.ni-words { --acc: #fa7366; --lr: 22px; }
@@ -2111,14 +2129,16 @@ body:not([data-mode="tabs"]) .mood .light-field { display: none; }
   -webkit-mask-image: linear-gradient(transparent, #000 62%); mask-image: linear-gradient(transparent, #000 62%);
 }
 body:not([data-mode="tabs"]) .scroll-edge, #tabs[hidden] ~ .scroll-edge { display: none; }
+/* measured on the app (iPhone 17 Pro): 367 × 70 pt, 11 pt above the bottom
+   edge; the glass brightens and saturates what's under it, never darkens it */
 .tabbar {
-  bottom: max(14px, calc(var(--safe-bottom) - 8px)); width: min(calc(100% - 32px), 480px); height: 64px;
-  padding: 4px; border-radius: 999px; isolation: isolate; align-items: stretch;
+  bottom: max(11px, calc(var(--safe-bottom) - 23px)); width: min(calc(100% - 34px), 480px); height: 70px;
+  padding: 5px; border-radius: 999px; isolation: isolate; align-items: stretch;
   touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025) 55%, rgba(255, 255, 255, 0.05)),
-    rgba(22, 20, 32, 0.36);
-  -webkit-backdrop-filter: blur(9px) saturate(200%) brightness(1.06); backdrop-filter: blur(9px) saturate(200%) brightness(1.06);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.07) 55%, rgba(255, 255, 255, 0.1)),
+    rgba(120, 110, 130, 0.14);
+  -webkit-backdrop-filter: blur(7px) saturate(190%) brightness(1.16); backdrop-filter: blur(7px) saturate(190%) brightness(1.16);
   box-shadow:
     inset 0 1px 0.5px rgba(255, 255, 255, 0.5),
     inset 0 -1px 0.5px rgba(255, 255, 255, 0.14),
@@ -2147,27 +2167,27 @@ body:not([data-mode="tabs"]) .scroll-edge, #tabs[hidden] ~ .scroll-edge { displa
   background: none; color: rgba(255, 255, 255, 0.94); font: 600 10.5px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; letter-spacing: 0.01em;
   transition: color 0.25s; -webkit-user-select: none; user-select: none; touch-action: none;
 }
-.tabbar svg { width: 26px; height: 26px; stroke-width: 1.9; transition: transform 0.35s var(--spring); }
+.tabbar svg { width: 27px; height: 27px; stroke-width: 1.9; transition: transform 0.35s var(--spring); }
 .tabbar svg .f { fill: currentColor; stroke: none; }
 .tabbar button svg, .tabbar button[aria-current="page"] svg { stroke: currentColor; }
-.tabbar button[aria-current="page"] { color: #b59ce3; }
+.tabbar button[aria-current="page"] { color: #d0b6ff; }
 .tabbar.pressing button[aria-current="page"] svg { transform: scale(1.08); }
 /* the selection bubble */
 .tab-bubble {
-  position: absolute; z-index: 1; top: 4px; bottom: 4px; left: 0; width: var(--bw, 20%); border-radius: 999px; pointer-events: none;
+  position: absolute; z-index: 1; top: 5px; bottom: 5px; left: 0; width: var(--bw, 20%); border-radius: 999px; pointer-events: none;
   transform: translateX(var(--bx, 4px));
   transition: transform 0.55s cubic-bezier(0.32, 1.28, 0.5, 1), width 0.45s var(--ease);
 }
 .tab-bubble.instant, .tab-bubble.dragging { transition: none; }
 .tab-bubble.dragging { transition: transform 0.08s linear; }
+/* the selected tab sits in a darker pool of glass, like the app's */
 .tab-bubble i {
   position: absolute; inset: 0; border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.06) 60%, rgba(255, 255, 255, 0.1));
+  background: linear-gradient(180deg, rgba(14, 10, 24, 0.42), rgba(14, 10, 24, 0.34));
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.16),
-    inset 0 0 14px rgba(255, 255, 255, 0.06),
-    0 3px 10px rgba(0, 0, 0, 0.22);
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.14),
+    inset 0 0 12px rgba(255, 255, 255, 0.03);
   transition: transform 0.4s var(--spring), background 0.25s, box-shadow 0.25s;
 }
 .tab-bubble.squish i { animation: liquid-stretch 0.55s cubic-bezier(0.3, 0.7, 0.3, 1); }
@@ -2932,10 +2952,15 @@ button.hw:active { transform: scale(0.975); }
   background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent); }
 .nt-chip em { font-style: normal; font-size: 12px; opacity: 0.7; }
 .nt-chip.on { color: #0a0916; background: var(--c); box-shadow: none; }
-.nt-group { margin: 10px 0 -4px; font: 700 15px/1.2 var(--round); color: rgba(255, 255, 255, 0.7); }
+.nt-group { display: flex; align-items: center; gap: 8px; margin: 10px 0 -4px; font: 700 15px/1.2 var(--round); color: rgba(255, 255, 255, 0.7); }
+.nt-group svg { width: 18px; height: 18px; }
+.nt-group.pinned { color: var(--sys-orange); }
+.nt-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .nt-pin, .nt-hand { font-style: normal; margin-right: 4px; font-size: 13px; }
 .nt-hand { color: var(--lav); }
-.nt-book { margin-right: 6px; padding: 2px 7px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); font-weight: 700; }
+/* the subject, as the app's Label(subject.name, systemImage: subject.symbol) */
+.nt-book { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; color: var(--c); font-weight: 700; }
+.nt-book svg { width: 13px; height: 13px; }
 .nt-none { padding: 20px 0; }
 .ne-book { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 6px 6px 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); font: 600 14px/1 var(--round); color: rgba(255, 255, 255, 0.75); }
 .ne-book select { border: 0; border-radius: 999px; padding: 6px 10px; background: rgba(255, 255, 255, 0.1); color: #fff; font: 600 14px/1 var(--round); }
@@ -2965,8 +2990,6 @@ button.hw:active { transform: scale(0.975); }
 body.a11y-on .a11y-btn.round, body.a11y-on .a11y-btn.coach { background: rgba(48, 200, 190, 0.3); box-shadow: inset 0 0 0 1px rgba(48, 200, 190, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
 body.a11y-on .a11y-btn.glass { background: rgba(48, 200, 190, 0.3); }
 .a11y-btn.coach { width: 44px; height: 44px; }
-.a11y-btn.bar { width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: #fff; }
-body.a11y-on .a11y-btn.bar { color: var(--a11y); }
 .a11y-btn.glass { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
 .a11y-btn.glass svg { width: 20px; height: 20px; }
@@ -2974,7 +2997,6 @@ body.a11y-on .a11y-btn.bar { color: var(--a11y); }
 .a11y-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
 /* where it sits */
-.ap-right { justify-self: end; display: flex; align-items: center; gap: 8px; }
 .fh-right { display: flex; align-items: center; gap: 10px; flex: none; }
 .sched-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 #view-schedule .sched-head .a11y-btn { margin-top: 14px; }
@@ -3330,3 +3352,93 @@ body.calm .round-btn:active, body.calm .round-glass:active, body.calm .glass-pil
 .lw-behind { opacity: 0.35; pointer-events: none; }
 .hw-lang-gate { display: inline-flex; align-items: center; gap: 5px; color: #f97366 !important; font-weight: 700 !important; }
 .hw-lang-gate svg { width: 13px; height: 13px; flex: none; fill: currentColor; stroke: currentColor; stroke-width: 2; }
+
+/* =====================================================================
+   The navigation bar of iOS 26, as the app shows it: a round Liquid Glass
+   back button with only the chevron, the inline title in the middle, and
+   the trailing buttons in one shared glass capsule (the page's action
+   first, then accessibility). Measured on the app: 44 pt controls, 16 pt
+   from the edges, centred 22 pt below the safe area.
+   ===================================================================== */
+.ap-bar { position: relative; z-index: 3; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; height: 44px; box-sizing: content-box; padding: var(--safe-top) 16px 8px; }
+.ap-back, .ap-right {
+  height: 44px; border: 0; border-radius: 999px; color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.09));
+  -webkit-backdrop-filter: blur(12px) saturate(1.7); backdrop-filter: blur(12px) saturate(1.7);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 1px 0.5px rgba(255, 255, 255, 0.14), inset 0 -1px 0.5px rgba(255, 255, 255, 0.2), 0 2px 12px rgba(0, 0, 0, 0.2);
+}
+.ap-back { justify-self: start; width: 44px; display: grid; place-items: center; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 0.35s var(--spring), filter 0.25s; }
+.ap-back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ap-back:active { transform: scale(1.1); filter: brightness(1.25); transition-duration: 0.12s; }
+.ap-title { margin: 0; font: 600 17px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; letter-spacing: -0.01em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; transition: opacity 0.2s; }
+.ap-right { justify-self: end; display: flex; align-items: center; padding: 0 2px; }
+.ap-right > button { width: 48px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; box-shadow: none; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 0.35s var(--spring), background 0.2s; }
+.ap-right > button:only-child { width: 40px; }
+.ap-right > button:active { transform: scale(1.12); background: rgba(255, 255, 255, 0.12); transition-duration: 0.12s; }
+.ap-action { color: var(--lav); font: 600 17px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+.ap-action:not(.icon) { width: auto !important; padding: 0 12px !important; }
+.ap-action svg { width: 24px; height: 24px; }
+.ap-action:disabled { opacity: 0.4; cursor: default; }
+.a11y-btn.nav { color: #fff; }
+.a11y-btn.nav svg { width: 25px; height: 25px; stroke-width: 1.7; }
+body.a11y-on .a11y-btn.nav { color: var(--a11y); }
+/* .navigationBarTitleDisplayMode(.large): the title starts big, then moves into the bar */
+.app-page.large .ap-title { opacity: 0; }
+.app-page.large.scrolled .ap-title { opacity: 1; }
+.ap-large { margin: 0 0 -6px; font: 700 34px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif; letter-spacing: 0.01em; color: #fff; outline: none; }
+body.calm .ap-back, body.calm .ap-right > button { transition: none; }
+body.calm .ap-back:active, body.calm .ap-right > button:active { transform: none; }
+
+/* The tab bar stays on every pushed page, like the app's TabView; full-screen
+   covers and sheets go over it */
+body.has-page .tabbar { z-index: 50; }
+body.has-page .scroll-edge { z-index: 49; }
+.app-page.cover, .app-page.as-sheet { z-index: 55; }
+.app-page.as-sheet { transform: translateY(100%); border-radius: 0; }
+.app-page.as-sheet.in { transform: none; }
+.app-page.as-sheet.out { transform: translateY(100%); }
+body.calm .app-page.as-sheet { transition: none; }
+.app-page:not(.cover):not(.as-sheet) .ap-wrap { padding-bottom: calc(120px + var(--safe-bottom)); }
+/* the ? on Notes floats just above the tab bar, like the app's */
+.nt-help-wrap { bottom: calc(max(14px, calc(var(--safe-bottom) - 8px)) + 78px); }
+/* rows without the ••• button: open, plus 2 min when the note is ready */
+.nt-row, .nt-row:has(.nt-two) { grid-template-columns: minmax(0, 1fr); }
+.nt-row:has(.nt-two) { grid-template-columns: minmax(0, 1fr) auto; }
+.nt-open { padding-right: 16px; }
+.nt-row:has(.nt-two) .nt-open { padding-right: 10px; }
+.nt-row .nt-two { margin-right: 16px; }
+/* a note's context menu: over the rows below it, in the same glass as iOS menus */
+.nt-row:has(.nt-menu:not([hidden])) { z-index: 10; }
+.nt-menu { width: 240px; min-width: 0; padding: 6px 0; border-radius: 26px; right: 12px; top: calc(100% - 14px);
+  background: rgba(68, 60, 74, 0.78); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), inset 0 1px 0.5px rgba(255, 255, 255, 0.16);
+  transform-origin: top right; animation: nt-pop 0.32s var(--spring); }
+.nt-menu button { justify-content: flex-start; gap: 14px; min-height: 44px; padding: 0 20px; border-radius: 0; font: 400 17px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+.nt-menu button:active { background: rgba(255, 255, 255, 0.12); }
+.nt-menu button + button { box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.1); }
+.nt-menu svg { width: 20px; height: 20px; }
+body.calm .nt-menu { animation: none; }
+
+/* Pushing a page like UINavigationController: the page underneath slides a
+   little to the left and dims while the new one comes in over it */
+.tab-view, .app-page { transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), filter 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
+.tab-view.behind, .app-page.in.behind { transform: translateX(-28%); filter: brightness(0.72); }
+.app-page.dragging, .tab-view.dragging, .app-page.in.behind.dragging { transition: none; }
+.app-page.out { transition-duration: 0.36s; }
+/* the left edge that swipes a page back */
+.ap-edge { position: absolute; z-index: 6; top: calc(var(--safe-top) + 56px); bottom: 0; left: 0; width: 22px; touch-action: none; }
+body.calm .tab-view, body.calm .app-page { transition: none; }
+@media (prefers-reduced-motion: reduce) { .tab-view, .app-page { transition: none; } }
+/* every card gives a little when pressed, like SessionPressStyle */
+.acard:is(button, a):active, button.acard:active { transform: scale(0.975); transition: transform 0.12s; }
+.acard:is(button, a), button.acard { transition: transform 0.45s var(--spring); }
+body.calm .acard:is(button, a):active { transform: none; }
+.ap-back.text { width: auto; padding: 0 16px; font: 500 17px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+/* Settings rows at the app's size (settingsRow in EssentialSettingsCard):
+   a 38 pt tile, a headline, 11 pt padding, 16 pt corners */
+.settings-page .set-row { gap: 12px; padding: 11px; border-radius: 16px; background: rgba(255, 255, 255, 0.045); }
+.settings-page .set-row b { font: 600 17px/1.25 var(--text); }
+.settings-page .set-row .tile { width: 38px; height: 38px; border-radius: 12px; }
+.settings-page .set-row .tile svg { width: 20px; height: 20px; }
+.settings-page .set-row > svg:last-child { width: 14px; height: 14px; opacity: 0.35; }
+.settings-page .sw-set-text small { font-size: 12px; }

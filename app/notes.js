@@ -5,7 +5,7 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { esc, haptic, highlight, openPage, closeAllPages, sayWord, stopVoice, voiceLanguage, SPEAKER } from "./ui.js";
-import { subjectStyle } from "./look.js";
+import { subjectStyle, subjectSymbol } from "./look.js";
 import { guessTermLanguage } from "./buddy.js";
 import { startExperience } from "./app.js";
 
@@ -19,6 +19,10 @@ const MARKS = [UNCHECKED, CHECKED, BULLET];
 const plain = (line) => line.replace(/^(☐|☑|•)\s*/, "");
 
 const ICON = {
+  pinFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M9 3h6l-1 6 3.5 3.5V14H13v6.5l-1 1.5-1-1.5V14H6.5v-1.5L10 9z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17"/><path class="f" d="M7 12.5h2v2H7zM11 12.5h2v2h-2zM15 12.5h2v2h-2zM7 16h2v2H7zM11 16h2v2h-2z"/></svg>',
+  // SF Symbols' square.and.pencil, the app's New note
+  compose: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 4.5H6.8a2.3 2.3 0 0 0-2.3 2.3v10.4a2.3 2.3 0 0 0 2.3 2.3h10.4a2.3 2.3 0 0 0 2.3-2.3v-4.7"/><path d="M17.7 3.7a1.9 1.9 0 0 1 2.7 2.7l-7.9 7.9-3.5.8.8-3.5z"/></svg>',
   note: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>',
   words: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
@@ -267,13 +271,11 @@ export function openNotesPage() {
       <button class="nt-open" type="button" data-nt-open="${n.id}">
         <span class="nt-ico ${words ? "words" : ""}">${words ? ICON.words : ICON.note}</span>
         <span class="nt-text"><b>${n.pinned ? '<i class="nt-pin" aria-label="Pinned">📌</i>' : ""}${esc(plain(title || lines[0] || "New note"))}${n.drawing ? ' <i class="nt-hand" aria-label="Written by hand">✎</i>' : ""}</b>${preview ? `<small>${esc(preview)}</small>` : ""}
-          <em>${n.subject ? `<span class="nt-book" style="--c:${style.color}">${esc(n.subject)}</span>` : ""}${esc([relative(n), n.summary].filter(Boolean).join(" · "))}</em></span>${firstPageOf(n) ? "" : ICON.chev}</button>
+          <em>${n.subject ? `<span class="nt-book" style="--c:${style.color}">${subjectSymbol(n.subject)}${esc(n.subject)}</span>` : ""}${esc([relative(n), n.summary].filter(Boolean).join(" · "))}</em></span>${firstPageOf(n) ? "" : ICON.chev}</button>
       ${firstPageOf(n) ? `<button class="nt-two" type="button" data-nt-two="${n.id}" aria-label="Two minutes with ${esc(title || "this note")}. Opens The First Two Minutes with this note">${ICON.play}<span>2 min</span></button>` : ""}
-      <button class="nt-more" type="button" data-nt-more="${n.id}" aria-label="More for ${esc(title || "this note")}">${ICON.more}</button>
-      <div class="nt-menu" hidden>
+      <div class="nt-menu" role="menu" aria-label="${esc(title || "This note")}" hidden>
         <button type="button" data-nt-pin="${n.id}"><span aria-hidden="true">📌</span><span>${n.pinned ? "Unpin" : "Pin"}</span></button>
         <button type="button" data-nt-read="${n.id}">${ICON.speaker}<span>Read to me</span></button>
-        <button type="button" data-nt-save="${n.id}"><span aria-hidden="true">⤓</span><span>Save as a file</span></button>
         <button type="button" class="danger" data-nt-del="${n.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg><span>Delete</span></button></div>
     </div>`;
   }
@@ -287,7 +289,7 @@ export function openNotesPage() {
     if (!notes.length) return q ? `<p class="muted center nt-none">No notes with “${esc(query)}”.</p>` : "";
     return GROUPS.map((g) => {
       const members = notes.filter((n) => groupOf(n) === g);
-      return members.length ? `<p class="nt-group">${g === "Pinned" ? "📌 " : ""}${g}</p>${members.map(rowHtml).join("")}` : "";
+      return members.length ? `<p class="nt-group ${g === "Pinned" ? "pinned" : ""}">${g === "Pinned" ? ICON.pinFill : ICON.calendar}<span>${g}</span></p>${members.map(rowHtml).join("")}` : "";
     }).join("");
   }
 
@@ -299,21 +301,26 @@ export function openNotesPage() {
     return `<div class="nt-shelf" role="group" aria-label="Notebooks">${chip(null, all.length, "All notes")}${books.map((b) => chip(b.name, b.count, b.name)).join("")}</div>`;
   }
 
+  const newNote = () => { haptic(); openNoteEditor(null, notebook ? { title: "", body: "", subject: notebook } : null); };
   const page = openPage({
-    title: "Notes", className: "rounded",
+    title: "Notes", className: "rounded", large: true,
     back: "Home",
+    action: { label: "New note", icon: ICON.compose, run: newNote },
     render(body) {
-      body.innerHTML = `<div class="ap-wrap">
-        <div class="ap-head"><p class="caps-orange">${ICON.note}<span>Notes</span></p>
-          <h2 class="big-title" tabindex="-1">Write it once.<br>Study it right away.</h2>
-          <p class="muted lead">Type, dictate, scan a page or write by hand. While you write, Session shows what matters. One tap turns the note into your first two minutes.</p></div>
-        <button class="btn primary wide" type="button" data-nt="new">${ICON.pencil}<span>New note</span></button>
+      body.innerHTML = `<div class="ap-wrap nt-page">
+        <p class="muted lead">Type, dictate, snap a page or write by hand. While you write, SESSION shows what matters, and one tap turns a note into your first two minutes.</p>
+        <button class="btn primary wide" type="button" data-nt="new">${ICON.compose}<span>New note</span></button>
         <input class="text-in nt-search" type="search" placeholder="Search your notes" value="${esc(query)}" aria-label="Search your notes" enterkeyhint="search">
         <div class="nt-shelf-host">${shelfHtml()}</div>
         <div class="nt-list">${listHtml()}</div>
-        <p class="nt-ex-h">${D.library.all().length ? "Examples" : "Or start from an example"}</p>
-        ${EXAMPLES.map((x) => `<button class="nt-example lum" type="button" data-nt-ex="${x.key}" style="--c:${x.color}"><span class="nt-ico" style="color:${x.color}">${x.icon}</span><b>${esc(x.title)}</b>${ICON.chev}</button>`).join("")}
-        <p class="nt-private">${ICON.lock}<span>Notes stay in this browser.</span></p>
+      </div>
+      <div class="nt-help-wrap">
+        <div class="nt-help-menu" role="menu" aria-label="Try an example" hidden>
+          <p class="nt-help-h">Try an example</p>
+          ${EXAMPLES.map((x) => `<button type="button" role="menuitem" data-nt-ex="${x.key}">${x.icon}<span>${esc(x.title)}</span></button>`).join("")}
+          <p class="nt-help-foot">${ICON.lock}<span>Notes stay in this browser.</span></p>
+        </div>
+        <button class="nt-help" type="button" data-nt-help aria-label="Try an example note" aria-expanded="false" aria-haspopup="menu"><span aria-hidden="true">?</span></button>
       </div>`;
       body.querySelector(".nt-search").addEventListener("input", (e) => {
         query = e.target.value;
@@ -326,21 +333,54 @@ export function openNotesPage() {
     page.body.querySelector(".nt-list").innerHTML = listHtml();
   };
   page.page.addEventListener("page-refresh", () => page.rerender());
+
+  // a long press (or a right click) on a note opens Pin, Read to me and
+  // Delete, like the app's context menu
+  let press = null;
+  const showMenu = (row) => {
+    page.body.querySelectorAll(".nt-menu").forEach((m) => (m.hidden = true));
+    const menu = row.querySelector(".nt-menu");
+    if (menu) { menu.hidden = false; haptic(20); menu.querySelector("button")?.focus({ preventScroll: true }); }
+  };
+  const stopPress = () => { if (press) clearTimeout(press.timer); };
+  page.body.addEventListener("pointerdown", (e) => {
+    const row = e.target.closest(".nt-row");
+    press = null;
+    if (!row || e.target.closest(".nt-menu, .nt-two")) return;
+    const p = { x: e.clientX, y: e.clientY, fired: false };
+    p.timer = setTimeout(() => { p.fired = true; showMenu(row); }, 480);
+    press = p;
+  });
+  page.body.addEventListener("pointermove", (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) stopPress(); });
+  page.body.addEventListener("pointerup", stopPress);
+  page.body.addEventListener("pointercancel", stopPress);
+  page.body.addEventListener("contextmenu", (e) => {
+    const row = e.target.closest(".nt-row");
+    if (!row) return;
+    e.preventDefault();
+    stopPress();
+    showMenu(row);
+  });
+  // the tap that ends a long press doesn't open the note
+  page.body.addEventListener("click", (e) => {
+    if (press?.fired) { e.stopPropagation(); e.preventDefault(); }
+    press = null;
+  }, true);
+
   page.body.addEventListener("click", (e) => {
     const t = e.target.closest("button");
-    if (!t) { page.body.querySelectorAll(".nt-menu").forEach((m) => (m.hidden = true)); return; }
+    const help = page.body.querySelector(".nt-help-menu");
+    const showHelp = (on) => { help.hidden = !on; page.body.querySelector("[data-nt-help]").setAttribute("aria-expanded", String(on)); };
+    if (!t) { page.body.querySelectorAll(".nt-menu").forEach((m) => (m.hidden = true)); showHelp(false); return; }
     const d = t.dataset;
-    if (d.nt === "new") { haptic(); openNoteEditor(null, notebook ? { title: "", body: "", subject: notebook } : null); return; }
+    // the ? in the corner: two ready-made notes pop up, to see what happens without writing one first
+    if (d.ntHelp !== undefined) { haptic(); showHelp(help.hidden); return; }
+    showHelp(false);
+    if (d.nt === "new") { newNote(); return; }
     if (d.ntBook !== undefined) { haptic(); notebook = d.ntBook || null; redraw(); return; }
     if (d.ntPin) {
       const n = D.library.all().find((x) => x.id === d.ntPin);
       if (n) { D.library.update(n.id, { pinned: !n.pinned }); haptic(); redraw(); }
-      return;
-    }
-    if (d.ntSave) {
-      const n = D.library.all().find((x) => x.id === d.ntSave);
-      if (n) saveNoteFile(n);
-      page.body.querySelectorAll(".nt-menu").forEach((m) => (m.hidden = true));
       return;
     }
     if (d.ntOpen) { openNoteEditor(d.ntOpen); return; }
@@ -348,13 +388,6 @@ export function openNotesPage() {
       const note = D.library.all().find((n) => n.id === d.ntTwo);
       const first = note && firstPageOf(note);
       if (first) { haptic(); closeAllPages(); startExperience(first); }
-      return;
-    }
-    if (d.ntMore) {
-      const menu = t.parentElement.querySelector(".nt-menu");
-      const open = menu.hidden;
-      page.body.querySelectorAll(".nt-menu").forEach((m) => (m.hidden = true));
-      menu.hidden = !open;
       return;
     }
     if (d.ntRead) {

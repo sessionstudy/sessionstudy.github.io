@@ -568,7 +568,7 @@ export function openWeekPlan({ onCreate } = {}) {
     body._adding = adding;
   };
 
-  const page = openPage({ title: "Plan my week", back: "Cancel", className: "rounded", render(b) { body = b; draw(); } });
+  const page = openPage({ title: "Plan my week", back: "Cancel", sheet: true, className: "rounded", render(b) { body = b; draw(); } });
 
   page.body.addEventListener("change", (e) => {
     if (e.target.name === "wp-min") { st.minutes = Number(e.target.value); D.store.set("session.weekPlan.minutes", st.minutes); haptic(6); draw(); }
