@@ -445,8 +445,8 @@ export const placements = () => store.get("session.languagePlacement", {});
 export const placementFor = (id) => placements()[id] ?? null;
 export const setPlacement = (id, stage) => store.set("session.languagePlacement", { ...placements(), [id]: stage });
 export const progressFor = (course = learningLanguage()) => pathProgress(course, cards.all(), today(), newWordsPerDay(placementFor(course.id)));
-/** a language nobody has started: the level check comes first */
-export const needsLevelCheck = (course = learningLanguage()) => placementFor(course.id) === null && !cards.all().some((c) => c.language === course.id);
+/** the level check stands in front of every language until it's done, cards or not */
+export const needsLevelCheck = (course = learningLanguage()) => placementFor(course.id) === null;
 
 // days with a language session, as "YYYY-MM-DD"
 export const languageDays = () => store.get("session.languageDays", []);

@@ -315,12 +315,14 @@ function renderHome() {
           <span class="hw-label" style="--hc:var(--coral)">${I.langA}<span>Languages</span></span>
           <b class="hw-title">${esc(lang.course.name)}</b>
           <span class="wordpair" aria-hidden="true"><span class="wc back">${esc(word.meaning || "…")}</span><span class="wc front">${esc(word.term)}</span></span>
-          <span class="hw-lang-foot">${lang.started
+          <span class="hw-lang-foot">${lang.needsLevel
+            ? `<small class="hw-lang-gate">${I.lock}<span>Check your level first</span></small>`
+            : lang.started
             ? `<small>Level ${lang.p.level} · ${lang.p.stage.code} · ${lang.p.knownCount} known</small><span class="lang-bar"><i style="width:${Math.round((lang.p.towardNext / 8) * 100)}%"></i></span>`
-            : `<small>${lang.needsLevel ? "Start at your level" : `${["Zero", "One", "Two", "Three", "Four", "Five"][lang.p.newPerDay] || lang.p.newPerDay} new words a day`}</small>`}</span>
+            : `<small>${["Zero", "One", "Two", "Three", "Four", "Five"][lang.p.newPerDay] || lang.p.newPerDay} new words a day</small>`}</span>
         </button>
-        <button class="play-btn hw-play ${lang.doneToday ? "done" : "coral"}" type="button" data-act="language" ${lang.plan.isEmpty ? "disabled" : ""}
-          aria-label="${lang.needsLevel ? "Find your level. A two-minute check before you start" : `${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}`}">${lang.doneToday ? I.check : I.play}</button>
+        <button class="play-btn hw-play ${lang.doneToday ? "done" : "coral"}" type="button" data-act="language" ${!lang.needsLevel && lang.plan.isEmpty ? "disabled" : ""}
+          aria-label="${lang.needsLevel ? "Check your level first. A short check before you start" : `${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}`}">${lang.doneToday ? I.check : I.play}</button>
       </article>
       <button class="acard lum hw hw-small" style="--acc:#7ab8e6;--k:#7ab8e6" type="button" data-act="review" aria-label="Review. ${due.length ? `${due.length} cards are back` : total ? "No cards are back" : "No cards yet"}">
         <span class="hw-sico">${I.stack}</span>${due.length ? `<em class="hw-badge">${due.length}</em>` : ""}

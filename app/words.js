@@ -36,6 +36,7 @@ export const UNIT_ICONS = {
 };
 
 const SPELLED = ["Zero", "One", "Two", "Three", "Four", "Five", "Six"];
+const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 const ICON = {
   bubble: '<svg viewBox="0 0 24 24"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>',
@@ -61,9 +62,9 @@ export function homeLanguage() {
   const doneToday = plan.isEmpty || (D.studiedWordsToday() && !plan.reviews.length);
   const started = p.cards.length > 0;
   const needsLevel = D.needsLevelCheck(course);
-  const line = started
+  const line = needsLevel ? "Check your level first: a short check before the first words."
+    : started
     ? `Level ${p.level} · ${p.stage.code} · ${p.knownCount === 0 ? `${p.learningCount} learning` : `${p.knownCount} known`}${streak > 1 ? ` · ${streak} days in a row` : ""}`
-    : needsLevel ? "Start at your level: a two-minute check first."
     : `${SPELLED[p.newPerDay]} new words a day at your level.`;
   return { course, p, plan, streak, doneToday, started, needsLevel, line, planText: planLine(plan) };
 }
@@ -120,11 +121,16 @@ export function openLanguages() {
         <div class="lw-picker" role="group" aria-label="Language">${D.COURSES.map((c) => `
           <button type="button" class="${c.id === course.id ? "on" : ""}" data-course="${c.id}" aria-pressed="${c.id === course.id}">
             <b>${esc(c.name)}</b><small>${esc(c.note || c.greeting)}</small></button>`).join("")}</div>
-        ${needsLevel ? `<article class="acard lum lw-check">
-          <h3>${UNIT_ICONS.chart}<span>Find your level</span></h3>
-          <p>New to ${esc(course.name)}, or know some already? A two-minute check, and your path starts at your level: A1, A2 or B1.</p>
-          <div class="lw-check-btns"><button class="btn coral" type="button" data-words="level">${ICON.play}<span>Find my level</span></button>
-            <button class="btn link" type="button" data-words="beginner">I’m new: start at A1</button></div></article>` : ""}
+        ${needsLevel ? `<article class="acard lum lw-gate">
+          <div class="lw-gate-top"><span class="lw-gate-ico" aria-hidden="true">${UNIT_ICONS.chart}</span><span class="lw-gate-time">${CLOCK}<span>About 2 min</span></span></div>
+          <p class="lw-gate-caps">First step</p>
+          <h3 class="lw-gate-title">Check your level first</h3>
+          <p class="lw-gate-text">Before your first ${esc(course.name)} words: a short check, so your path starts at your level and the words you know don’t come up as new.</p>
+          <div class="lw-gate-stages" role="img" aria-label="Your path starts at A1, A2 or B1">${STAGES.map((s) => `<span><b>${s.code}</b><small>${esc(s.name)}</small></span>`).join("")}</div>
+          <button class="btn primary wide" type="button" data-words="level" aria-label="Check my level. Opens the ${esc(course.name)} level check">${ICON.play}<span>Check my level</span></button>
+          <p class="lw-gate-foot">Every language starts with its own check.</p></article>
+        <p class="lw-locked">${UNIT_ICONS.lock}<span>Your path opens after the check</span></p>
+        <div class="lw-units lw-behind" aria-hidden="true" inert>${units}</div>` : `
         ${statsPanel(p, streak)}
         <div class="lw-today">
           <button class="btn primary wide" type="button" data-words="start" ${plan.isEmpty ? "disabled" : ""}>
@@ -137,7 +143,7 @@ export function openLanguages() {
           <p class="muted">${p.ownWordCount === 0
             ? "Words from class count too. Paste or scan a word list in “Can’t get started?”, or write one in Notes like “el perro – the dog”."
             : `${p.ownWordCount} of your words come from your own lists. They come back with the rest.`}</p>
-          <button class="pill-btn" type="button" data-words="write">${ICON.pencil}<span>Write a word list</span></button></article>
+          <button class="pill-btn" type="button" data-words="write">${ICON.pencil}<span>Write a word list</span></button></article>`}
         <p class="lw-info">${ICON.info}<span>A word counts as known once you’ve remembered it on different days. Missed words come back sooner. Everything stays in this browser.</span></p>
       </div>`;
     },
@@ -152,7 +158,6 @@ export function openLanguages() {
     if (!w) return;
     if (w.dataset.words === "start") { haptic(); openDailyWords(); }
     if (w.dataset.words === "level") { haptic(); openPlacement(); }
-    if (w.dataset.words === "beginner") { haptic(); D.setPlacement(D.learningLanguage().id, 0); page.rerender(); }
     if (w.dataset.words === "write") openWordListNote();
   });
   return page;

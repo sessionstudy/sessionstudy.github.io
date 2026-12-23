@@ -28,6 +28,10 @@ function place(btn, { instant = false } = {}) {
   }
 }
 
+// iPhone Safari only shows :active (every press, glass included) once
+// something listens for touches
+addEventListener("touchstart", () => {}, { passive: true });
+
 if (bar && bubble) {
   // follow the selection, wherever it's changed from
   new MutationObserver(() => place(current())).observe(bar, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
