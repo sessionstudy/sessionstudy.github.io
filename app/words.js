@@ -2,6 +2,7 @@
 // speakers), German or French, a little every day. Three new words, the ones
 // that are back, and a level that only grows with words that stayed.
 import * as D from "./data.js";
+import { a11yButton } from "./a11y.js";
 import { WORDS_PER_LEVEL, courseWords, newWordCard, planLine } from "./courses.js";
 import { esc, haptic, highlight, openPage, sayWord, hearButton, SPEAKER } from "./ui.js";
 import { mountRound } from "./review.js";
@@ -182,7 +183,7 @@ export function openDailyWords() {
     stage = "round";
   }
 
-  const head = (title) => `<div class="dw-head"><span class="dw-caps">${esc(title)}</span><button class="pill-btn" type="button" data-dw="close">Close</button></div>`;
+  const head = (title) => `<div class="dw-head"><span class="dw-caps">${esc(title)}</span><span class="cover-btns">${a11yButton("glass")}<button class="pill-btn" type="button" data-dw="close">Close</button></span></div>`;
 
   function meet(body, i) {
     const word = plan.newWords[i];

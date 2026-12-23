@@ -4,6 +4,7 @@
 // telling, then says what was understood. This is the app's offline engine
 // (OfflineBuddy), so it runs in the browser and nothing leaves it.
 import * as E from "./engine.js";
+import { a11yButton } from "./a11y.js";
 import { esc, calm, haptic, openPage, sayQueued, stopVoice, listener, canListen, listenProblemText } from "./ui.js";
 
 // ---------- the offline engine ----------
@@ -233,7 +234,7 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     body.innerHTML = `<div class="bd">
       <header class="bd-head"><div><p class="caps-mist">Talk it through</p><h2>Your study buddy</h2>
         <p class="bd-engine"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Runs in your browser · nothing leaves it</p></div>
-        <button class="pill-btn" type="button" data-bd="close">${s.phase === "finished" ? "Done" : "Close"}</button></header>
+        <span class="cover-btns">${a11yButton("glass")}<button class="pill-btn" type="button" data-bd="close">${s.phase === "finished" ? "Done" : "Close"}</button></span></header>
       <div class="bd-orb ${s.listening ? "listening" : ""} ${s.speaking ? "talking" : ""}" aria-hidden="true"><i></i></div>
       <div class="bd-dots" role="img" aria-label="Question ${Math.min(s.index + 1, s.questions.length)} of ${s.questions.length}">${dots()}</div>
       <div class="bd-chat" aria-live="polite">

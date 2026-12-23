@@ -2,6 +2,7 @@
 // pushed views and full-screen covers: a page stack, the word voice and
 // spoken answers. No imports from the screens themselves, so nothing loops.
 import * as D from "./data.js";
+import { a11yButton } from "./a11y.js";
 
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -43,7 +44,7 @@ export function openPage({ title = "", back = "Back", cover = false, className =
   page.innerHTML = LIGHT_FIELD + (cover
     ? `<div class="ap-body"></div>`
     : `<header class="ap-bar"><button class="ap-back" type="button" data-page-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>${esc(back)}</span></button>
-         <h1 class="ap-title">${esc(title)}</h1>${action ? `<button class="ap-action" type="button" data-page-action>${esc(action.label)}</button>` : '<span class="ap-spacer"></span>'}</header><div class="ap-body"></div>`);
+         <h1 class="ap-title">${esc(title)}</h1><span class="ap-right">${a11yButton("bar")}${action ? `<button class="ap-action" type="button" data-page-action>${esc(action.label)}</button>` : ""}</span></header><div class="ap-body"></div>`);
   document.body.append(page);
   document.body.classList.add("has-page");
   const entry = { page, onClose: null };

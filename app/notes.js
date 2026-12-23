@@ -541,6 +541,12 @@ export function openNoteEditor(noteId, template = null) {
 // ======================================================================
 // Read to me: the note, line by line, the line being read lit up
 // ======================================================================
+/** Read to me for one saved note. */
+export function readNote(id) {
+  const n = D.library.all().find((x) => x.id === id);
+  if (n) { const { title, body } = split(n); openReadToMe(title || null, body); }
+}
+
 export function openReadToMe(title, lines) {
   const pieces = [];
   if (title) pieces.push({ text: title, lang: "en", line: -1 });

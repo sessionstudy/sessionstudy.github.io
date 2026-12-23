@@ -4,6 +4,7 @@ import * as E from "./engine.js";
 import * as D from "./data.js";
 import { canInstall, openGate, pasteWork } from "./install.js";
 import { onPagesClosed, openPage, closeAllPages } from "./ui.js";
+import { a11yButton } from "./a11y.js";
 import { openAssessment, pendingCheckIn } from "./assess.js";
 import { openReview } from "./review.js";
 import { openLanguages, openDailyWords, homeLanguage, onWriteWordList } from "./words.js";
@@ -264,6 +265,7 @@ function renderHome() {
         <div class="hx-id"><h1 class="logo" tabindex="-1">SESSION</h1><p class="tagline">Learn in Flow.</p></div>
         <div class="hh-btns">
           <button class="round-btn dark orb-head" type="button" data-act="intro" aria-label="The First Two Minutes. Plays the two-minute start again"><span class="mini-orb" aria-hidden="true"></span></button>
+          ${a11yButton()}
           <button class="round-btn dark" type="button" data-act="search" aria-label="Search everything you studied">${I.search}</button>
           <button class="round-btn dark" type="button" data-act="settings" aria-label="Settings">${I.gear}</button>
         </div>
@@ -466,7 +468,7 @@ function renderFocus() {
     <header class="focus-head">
       <div><p class="caps-lav spark">${I.spark4}<span>Deep focus</span></p>
         <h1 class="big-title" tabindex="-1">Let’s make starting easier</h1></div>
-      <span class="ready-pill">READY</span>
+      <span class="fh-right"><span class="ready-pill">READY</span>${a11yButton()}</span>
     </header>
     <p class="muted lead">Open only the first page or problem. You do not need to finish everything now.</p>
 
@@ -514,7 +516,7 @@ function renderRunning(el, a) {
     <header class="focus-head">
       <div><p class="caps-lav spark">${I.spark4}<span>${a.pausedAt ? "Paused" : "Deep focus"}</span></p>
         <h1 class="big-title run-title" tabindex="-1">${esc(a.task || "Focus without a linked task")}</h1></div>
-      <span class="ready-pill ${a.pausedAt ? "" : "live"}">${a.pausedAt ? "PAUSED" : "FOCUSING"}</span>
+      <span class="fh-right"><span class="ready-pill ${a.pausedAt ? "" : "live"}">${a.pausedAt ? "PAUSED" : "FOCUSING"}</span>${a11yButton()}</span>
     </header>
     <div class="big-ring running" role="timer" aria-label="Time remaining">
       ${ringSvg(1)}
@@ -544,7 +546,7 @@ function renderKeepGoing(el, a) {
     <header class="focus-head">
       <div><p class="caps-lav spark">${I.spark4}<span>Deep focus</span></p>
         <h1 class="big-title run-title" tabindex="-1">${esc(a.task || "Focus without a linked task")}</h1></div>
-      <span class="ready-pill">YOU STARTED</span>
+      <span class="fh-right"><span class="ready-pill">YOU STARTED</span>${a11yButton()}</span>
     </header>
     <div class="big-ring" aria-hidden="true">${ringSvg(0)}<div class="br-text"><b>2:00</b><small>You started</small></div></div>
     <article class="acard keep-going" role="group" aria-label="Two minutes done">
@@ -613,7 +615,7 @@ function endFocus(timeUp) {
 function renderReflect(el) {
   const r = reflect;
   el.innerHTML = `
-    <header class="tab-head"><p class="caps">Session complete</p><h1 class="tab-title" tabindex="-1">Turn focus into memory</h1>
+    <header class="tab-head with-a11y">${a11yButton()}<p class="caps">Session complete</p><h1 class="tab-title" tabindex="-1">Turn focus into memory</h1>
       <p class="subtitle">You focused for ${clock(r.seconds)}${r.task ? ` on “${esc(r.task)}”` : ""}. A 30-second exit ticket turns effort into a useful memory.</p></header>
     <section class="panel glass">
       <label class="caps" for="r-explain">What can you explain now?</label>
@@ -716,7 +718,7 @@ function renderSchedule() {
   const dayLabel = isToday ? "Today" : cap(D.relativeDay(selectedDay).replace(/^on /, ""));
 
   el.innerHTML = `
-    <h1 class="big-title sched-title" tabindex="-1">Schedule & Deadlines</h1>
+    <header class="sched-head"><h1 class="big-title sched-title" tabindex="-1">Schedule & Deadlines</h1>${a11yButton()}</header>
 
     <article class="acard cal">
       <div class="cal-head">
@@ -869,7 +871,9 @@ function openSettings() {
         </article>
         <article class="acard">
           <h2 class="ch">${I.access}<span>Accessibility</span></h2>
-          <label class="tog"><span>Reduce motion</span><input type="checkbox" role="switch" data-pref="calm" ${prefs.get("calm", false) ? "checked" : ""}><i></i></label>
+          <p class="muted small">The same switches are behind the teal accessibility button on every screen.</p>
+          <label class="tog"><span>Easy reading</span><input type="checkbox" role="switch" data-easy ${D.store.get("session.easyReading", false) ? "checked" : ""}><i></i></label>
+          <label class="tog"><span>Calm motion</span><input type="checkbox" role="switch" data-pref="calm" ${prefs.get("calm", false) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Haptic feedback</span><input type="checkbox" role="switch" data-pref="haptics" ${prefs.get("haptics", true) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Feel the page</span><input type="checkbox" role="switch" data-pref="feel" ${prefs.get("feel", false) ? "checked" : ""}><i></i></label>
           <p class="muted small">Touch a page of notes to hear the line under your finger. Key ideas pulse. Works with VoiceOver.</p>
@@ -879,6 +883,14 @@ function openSettings() {
     },
   });
 }
+// "Try it on a page" in the accessibility sheet: Feel the page lives on the
+// page of The First Two Minutes
+document.addEventListener("a11y-try-feel", () => {
+  closeAllPages();
+  closeList();
+  startIntro();
+});
+
 // taps and switches on the Settings page work like the ones in the tabs
 document.addEventListener("click", (e) => {
   const t = e.target.closest(".settings-page button");
@@ -888,6 +900,11 @@ document.addEventListener("click", (e) => {
   handleTap(t, e);
 });
 document.addEventListener("change", (e) => {
+  if (e.target.closest?.(".settings-page") && e.target.dataset?.easy !== undefined) {
+    D.store.set("session.easyReading", e.target.checked);
+    applyPrefs();
+    return;
+  }
   const key = e.target.closest?.(".settings-page") && e.target.dataset?.pref;
   if (!key) return;
   prefs.set(key, e.target.checked);
@@ -1170,6 +1187,7 @@ function renderCoach() {
       <span class="coach-orb" aria-hidden="true">${I.sparkles}</span>
       <div><h1 class="coach-title" tabindex="-1">Study Coach</h1><p class="on-dev">${I.lock}<span>On device</span></p></div>
       <div class="coach-btns">
+        ${a11yButton("coach")}
         <button class="round-btn glassy" type="button" data-act="coach-new" aria-label="New conversation">${I.compose}</button>
         <button class="round-btn glassy" type="button" data-act="coach-history" aria-label="Coach history">${I.history}</button>
         <button class="round-btn glassy" type="button" data-act="coach-more" aria-label="More">${I.dots}</button>
@@ -1503,6 +1521,7 @@ const prefs = {
   set: (k, v) => D.store.set(`session.pref.${k}`, v),
 };
 export function applyPrefs() {
+  document.body.classList.toggle("easy", !!D.store.get("session.easyReading", false));
   document.body.classList.toggle("calm", !!prefs.get("calm", false));
   document.body.dataset.feel = prefs.get("feel", false) ? "on" : "off";
 }
@@ -1560,7 +1579,8 @@ function renderProgress() {
   const story = pendingWeekStory();
 
   el.innerHTML = `
-    <header class="tab-head">
+    <header class="tab-head with-a11y">
+      ${a11yButton()}
       <p class="caps-lav big">Progress</p>
       <h1 class="big-title" tabindex="-1">See what is actually helping</h1>
       <p class="muted lead">A focused summary of your work, reflections, and study rhythm.</p>

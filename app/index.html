@@ -41,6 +41,7 @@
     <ol class="dots" id="dots" aria-hidden="true" hidden>
       <li></li><li></li><li></li><li></li><li></li><li></li>
     </ol>
+    <button class="a11y-btn glass intro-a11y" type="button" data-a11y aria-label="Accessibility" title="Accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.4" r="2" class="f"/><path d="M4.6 8.3c2.4.8 4.9 1.2 7.4 1.2s5-.4 7.4-1.2M12 9.5v4.7M12 14.2l-3 6.4M12 14.2l3 6.4"/></svg></button>
     <button class="glass-pill" id="skip-close" type="button">Skip</button>
     <button class="pill-btn" id="cards-btn" type="button" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/></svg>
@@ -327,7 +328,8 @@
   <div class="sheet-backdrop" id="list-sheet" hidden>
     <div class="sheet list-sheet" role="dialog" aria-modal="true" aria-labelledby="ls-title">
       <div class="ls-head"><h2 id="ls-title"></h2>
-        <button class="icon-btn" id="ls-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <span class="cover-btns"><button class="a11y-btn bar" type="button" data-a11y aria-label="Accessibility" title="Accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.4" r="2" class="f"/><path d="M4.6 8.3c2.4.8 4.9 1.2 7.4 1.2s5-.4 7.4-1.2M12 9.5v4.7M12 14.2l-3 6.4M12 14.2l3 6.4"/></svg></button>
+        <button class="icon-btn" id="ls-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div>
       <div class="ls-body" id="ls-body"></div>
     </div>
   </div>
