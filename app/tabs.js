@@ -1183,19 +1183,17 @@ function materialLines() {
   return note ? { title: note.title, subject: note.subject, lines: linesOf(note.text) } : null;
 }
 
-const bigTool = (tool, icon, title, sub) => `<button class="tool-big" type="button" data-tool="${tool}">
-  <span class="tb-ico">${icon}</span><b>${title}</b><small>${sub}</small></button>`;
-const smallTool = (tool, icon, title) => `<button class="tool-small" type="button" data-tool="${tool}"><span>${icon}</span><b>${title}</b></button>`;
 
 function renderCoach() {
   const el = $("#view-coach");
   const mat = materialLines();
   const msgs = coach.messages;
-  // like the app: files you brought in (a file or a photo), not the notes you typed
-  const files = D.library.all().filter((n) => n.file).length;
-  const openTasks = D.tasks.all().filter((t) => !t.done).length;
-  const exams = D.tests.all().filter((t) => t.date >= D.today()).length;
-  const reviews = D.dueCards().length;
+  const started = msgs.length > 0 || !!coach.quiz;
+  // "Knows your 5 notes, 3 tasks and 2 tests." (contextLine in the app)
+  const counts = [[D.library.all().length, "note"], [D.tasks.all().filter((t) => !t.done).length, "task"], [D.tests.all().filter((t) => t.date >= D.today()).length, "test"]]
+    .filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`);
+  const knows = counts.length ? `Knows your ${counts.length > 1 ? `${counts.slice(0, -1).join(", ")} and ${counts[counts.length - 1]}` : counts[0]}. ` : "";
+  const tile = (attr, icon, title, sub) => `<button class="cs-tile" type="button" ${attr}><span class="cs-ico">${icon}</span><span class="cs-tt"><b>${title}</b><small>${sub}</small></span></button>`;
   el.innerHTML = `
     <header class="coach-head">
       <span class="coach-orb" aria-hidden="true">${I.sparkles}</span>
@@ -1208,48 +1206,39 @@ function renderCoach() {
       </div>
     </header>
 
-    <article class="acard space">
-      <div class="card-head"><div><p class="caps-green">Connected study space</p><h2 class="space-title">Coach knows what you are working on</h2></div>
-        <span class="shield">${I.shield}</span></div>
-      <div class="metrics4">
-        <div><b>${files}</b><span>Files</span></div><i></i><div><b>${openTasks}</b><span>Tasks</span></div><i></i>
-        <div><b>${exams}</b><span>Exams</span></div><i></i><div><b>${reviews}</b><span>Reviews</span></div>
+    ${started ? "" : `<section class="coach-start">
+      <h2 class="cs-title">What do you want to do?</h2>
+      <p class="muted">Pick your notes and a way to study. Or just ask below.</p>
+      <p class="cs-context">${I.lock}<span>${knows}Nothing leaves this device.</span></p>
+      <button class="cs-notes ${mat ? "on" : ""}" type="button" data-act="coach-notes" aria-label="${mat ? `Your notes: ${esc(mat.title)}. Change` : "Choose your notes, a photo or a file"}">
+        <span class="cs-nico">${mat ? I.books : I.clip}</span>
+        <span class="cs-ntext"><small>Your notes</small><b>${mat ? esc(mat.title) : "Choose notes, a photo or a file"}</b></span>
+        <em>${mat ? "Change" : "Choose"}</em></button>
+      <div class="cs-grid">
+        ${tile('data-tool="quiz"', I.qmark, "Quiz me", "One question at a time")}
+        ${tile('data-tool="explain"', I.bulb, "Explain", "The ideas that matter, simply")}
+        ${tile('data-tool="outline"', I.listIcon, "Outline", "Main points and examples")}
+        ${tile('data-act="talk"', I.talk, "Talk it through", "Explain your cards out loud")}
       </div>
-      <div class="src-btns">
-        <button class="src gray" type="button" data-act="coach-notes">${I.books}<span>Notes</span></button>
-        <button class="src green" type="button" data-act="coach-photo">${I.photo}<span>Photo</span></button>
-        <button class="src purple" type="button" data-act="coach-file">${I.clip}<span>File</span></button>
-      </div>
-      ${mat ? `<div class="mat-now" style="--c:${subjectColor(mat.subject)}"><span class="subj-ico small">${subjectIcon(mat.subject)}</span>
-        <span class="mat-text"><small>Working with</small><b>${esc(mat.title)}</b></span>
-        <button class="link-btn" type="button" data-act="coach-notes">Change</button></div>`
-        : `<p class="muted small">Choose a file or photo. Printed text is read privately on this device. Or pick notes you already saved.</p>`}
-    </article>
-
-    <p class="caps-white">Work with your notes</p>
-    <div class="tools-big">
-      ${bigTool("quiz", I.qmark, "Quiz me", "One question at a time")}
-      ${bigTool("outline", I.listIcon, "Outline", "Main points + examples")}
-      ${bigTool("explain", I.bulb, "Explain", "The ideas that matter")}
-    </div>
-    <div class="tools-small">
-      ${smallTool("summary", I.summary, "Summary")}${smallTool("terms", I.terms, "Key terms")}
-      ${smallTool("exam", I.checklist, "Practice exam")}${smallTool("cards", I.stack, "Flashcards")}
-    </div>
-    ${talkRow()}
-    <div class="suggest">${["What should I study next?", "Which deadline needs attention?", "How did my week go?"]
-      .map((q) => `<button class="sugg" type="button" data-ask="${q}">${q}</button>`).join("")}</div>
+      <button class="cs-more" type="button" data-act="coach-tools">${I.dots}<span>More ways to study</span></button>
+    </section>`}
 
     <div class="chat" id="chat" aria-live="polite">
-      ${msgs.length ? msgs.map(messageHtml).join("") : `<div class="bubble-coach intro">
-        <p>Hi! I’m your Study Coach. Pick your notes, then ask me anything about them, or choose a tool above.</p>
-        <p class="muted">I run entirely in your browser with on-device language analysis. Nothing is uploaded, so I only use what’s in your notes and your plans.</p></div>`}
+      ${msgs.map(messageHtml).join("")}
       ${coach.quiz ? quizHtml() : ""}
     </div>
 
+    ${started ? `<div class="coach-chips" role="group" aria-label="Study tools">
+      <button class="cchip ${mat ? "on" : ""}" type="button" data-act="coach-notes">${mat ? I.books : I.clip}<span>${mat ? esc(mat.title) : "Choose notes"}</span></button>
+      <button class="cchip" type="button" data-tool="quiz">${I.qmark}<span>Quiz me</span></button>
+      <button class="cchip" type="button" data-tool="explain">${I.bulb}<span>Explain</span></button>
+      <button class="cchip" type="button" data-tool="outline">${I.listIcon}<span>Outline</span></button>
+      <button class="cchip" type="button" data-act="coach-tools">${I.dots}<span>More</span></button>
+    </div>` : ""}
+
     <form class="ask2" id="ask-form" autocomplete="off">
       <label class="sr-only" for="ask-input">Ask about your notes</label>
-      <input id="ask-input" maxlength="200" placeholder="Ask about your notes…" enterkeyhint="send">
+      <input id="ask-input" maxlength="200" placeholder="${started ? "Ask about your notes…" : "Or ask anything…"}" enterkeyhint="send">
       <button class="round-btn glassy" type="button" data-act="kbd" aria-label="Type a question">${I.keyboard}</button>
       <button class="round-btn glassy send2" type="submit" aria-label="Send">${I.up}</button>
     </form>`;
@@ -2130,6 +2119,15 @@ function handleTap(t) {
     case "kbd": $("#ask-input")?.focus(); break;
     case "notes": openNotesPage(); break;
     case "talk": talkItThrough(); break;
+    case "coach-tools":
+      menu("More ways to study", [
+        { label: "Summary", on: () => { coach.quiz = null; runTool("summary"); } },
+        { label: "Key terms", on: () => { coach.quiz = null; runTool("terms"); } },
+        { label: "Practice exam", on: () => { coach.quiz = null; runTool("exam"); } },
+        { label: "Flashcards", on: () => { coach.quiz = null; runTool("cards"); } },
+        { label: "Talk it through", on: () => talkItThrough() },
+      ]);
+      break;
     case "go-focus": select("focus"); break;
     case "go-coach": select("coach"); break;
     case "language": startLanguage(); break;
@@ -2252,16 +2250,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && ac
 export { render as renderTab };
 
 // ---------- Talk (the quick dock): up to three cards, the ones that are back first, one language at a time ----------
-// on Coach: talk your cards through with the study buddy (CoachTalkRow in the app)
-function talkRow() {
-  const cards = D.cards.all();
-  const due = D.dueCards().length;
-  const line = !cards.length ? "Make cards in the first two minutes, then explain them out loud."
-    : due ? `Explain your cards out loud. ${due} ${due === 1 ? "is" : "are"} back today.` : "Explain your cards out loud, in your own words.";
-  return `<button class="talk-row" type="button" data-act="talk">
-      <span class="talk-ico">${I.talk}</span><span class="talk-text"><b>Talk it through</b><small>${line}</small></span>${I.chev}</button>`;
-}
-
 function talkItThrough() {
   const ordered = D.cards.all().slice().sort((a, b) => a.due.localeCompare(b.due));
   if (!ordered.length) { startIntro(); return; } // no cards yet: make some first
