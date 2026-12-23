@@ -25,7 +25,7 @@ const ICON = {
 const BLANK = "_____";
 const hasGap = (q) => q.includes(BLANK);
 const filled = (card) => esc(card.question).replace(BLANK, `<b class="rr-fill">${esc(card.answer)}</b>`);
-const questionHtml = (card) => esc(card.question).replace(BLANK, '<span class="rr-blank" aria-label="blank"></span>');
+const questionHtml = (card) => esc(card.question).replace(BLANK, '<span class="rr-blank" aria-label="blank">?</span>');
 
 // "today", "tomorrow", "on Sunday" or "in 12 days"
 export function reviewDay(day) {

@@ -9,7 +9,8 @@ import { openAssessment, pendingCheckIn } from "./assess.js";
 import { openReview } from "./review.js";
 import { openLanguages, openDailyWords, startLanguage, homeLanguage, onWriteWordList } from "./words.js";
 import { openBuddy, guessTermLanguage } from "./buddy.js";
-import { openNotesPage, openNoteEditor, nextTwoMinutes } from "./notes.js";
+import { openNotesPage, openNoteEditor, nextTwoMinutes, openReadToMe } from "./notes.js";
+import { openTeachBack, openExamRescue } from "./lab.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 import { openPlanner, openWeekPlan, planWeekRow, setPlannerHooks } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openSubjectWorkspace, savePracticeExam } from "./subjects.js";
@@ -399,6 +400,7 @@ Object.assign(I, {
   pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" class="f"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" class="f"/></svg>',
   chevLeft: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
   chevRight: '<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 10.5H6.5A2.5 2.5 0 0 0 4 13v5.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V13a2.5 2.5 0 0 0-2.5-2.5H16"/></svg>',
   ttStack: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="6" rx="2" class="f"/><rect x="3.5" y="13" width="17" height="6" rx="2" class="f"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5" class="f"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>',
   compose: '<svg viewBox="0 0 24 24"><path d="M11 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-4"/><path d="M17.5 3.5a2 2 0 0 1 3 3L12 15l-4 1 1-4 8.5-8.5Z"/></svg>',
@@ -1849,49 +1851,109 @@ function runSearch(q) {
     ${tasks.length ? `<h3 class="ls-h">Tasks</h3><ul class="items">${tasks.map(taskRow).join("")}</ul>` : ""}`;
 }
 
+// FeatureTourView: everything SESSION does on one screen, each part one tap
+// away, in the same order and words as the app. Two stops need the iPhone
+// (Siri, a timetable from a photo); they say so instead of opening.
+const TOUR_ICONS = {
+  speaker: '<svg viewBox="0 0 24 24"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  test: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M12 12.5v3M12 17.6h.01"/></svg>',
+  chart: '<svg viewBox="0 0 24 24"><path class="f" d="M4 13h4v7H4zM10 8h4v12h-4zM16 4h4v16h-4z"/></svg>',
+  wave: '<svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0"/></svg>',
+  cards: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="14" height="12" rx="2.5" class="f"/><path d="M7 5h11a3 3 0 0 1 3 3v8"/></svg>',
+  table: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15M15 4.5v15"/></svg>',
+  people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" class="f"/><path class="f" d="M3.5 19c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5z"/><path d="M16.5 8.5c1.6.8 2.6 2.4 2.6 4.2M19 6c2.3 1.4 3.6 4 3.3 6.7"/></svg>',
+  rescue: '<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="13" rx="3" class="f"/><path class="cut" d="M12 10.5v6M9 13.5h6"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path class="cut" d="M9 11.5h6v4.5H9zM10.2 11.5V10a1.8 1.8 0 0 1 3.6 0v1.5"/></svg>',
+};
 function openTour() {
-  const rows = [
-    ["⚡", "The First Two Minutes", "A page of notes becomes one two-minute step.", true],
-    ["🗂", "Spaced review", "Cards come back just before you’d forget them.", true],
-    ["✨", "Study Coach", "Summarize, explain, quiz and plan from your notes. In the app it uses Apple Intelligence; here it uses on-device language analysis.", true],
-    ["⏱", "Focus", "One task, a timer, parked thoughts and a short reflection.", true],
-    ["📅", "Schedule & timetable", "Tasks, tests and your classes, with a warm-up before class.", true],
-    ["💬", "Learn words", "Spanish, English, German or French: a level check first, then a path from A1 to B1, a few new words a day.", true],
-    ["🎙", "Talk it through", "A study buddy that asks about each idea. In Coach.", true],
-    ["📖", "Your week", "Every Sunday evening, your week as a short story, in Progress.", true],
-    ["🖐", "Feel the page", "Touch a page to hear each line. Turn it on in Settings → Accessibility.", true],
-    ["🔒", "Live Activity", "Your focus timer on the Lock Screen. In the iPhone app.", false],
-    ["📸", "Timetable from a photo", "Snap your timetable and it’s read on the device. In the iPhone app.", false],
-  ];
+  const feelOn = prefs.get("feel", false);
+  const stop = (icon, color, title, text, action) => `<article class="tour-stop" style="--c:${color}">
+      <span class="ts-ico" aria-hidden="true">${icon}</span>
+      <div><b>${title}</b><p>${text}</p>${action}</div></article>`;
+  const go = (attr, label) => `<button class="ts-btn" type="button" ${attr}>${label}</button>`;
+  const iphone = `<em class="ts-only">In the iPhone app</em>`;
   const pillar = (attr, icon, color, title, caption) => `<button class="tp-pillar" type="button" ${attr} style="--c:${color}"><span class="tp-ico">${icon}</span><b>${title}</b><small>${caption}</small></button>`;
-  openList("Everything in SESSION", `<p class="caps-mist">Session at a glance</p>
-    <p class="muted">One tap opens each part. Almost all of it works both here and in the iPhone app.</p>
-    <div class="tour-pillars">
-      ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "One task, one calm timer")}
-      ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
-      ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
-      ${pillar('data-tour-open="notes"', I.notes, "#ff9f0a", "Notes", "Key ideas while you write")}
-      ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
-      ${pillar('data-tour-tab="progress"', I.checklist, "#30d158", "Progress", "Your week, as a story")}
-    </div>
-    <p class="caps-gray">For every student</p>
-    <article class="acard lum tour-access" style="--acc:#40c8e0">
-      <b class="ta-title">Accessibility is part of every screen</b>
-      <p class="muted small">Session is made for students who read slowly, can’t see the page well, or can’t sit still for long.</p>
-      <ul class="ta-list">
-        <li>🔊 Every page can be read out loud, word by word</li>
-        <li>🖐 Touch a line to hear it: Feel the page</li>
-        <li>✍️ Answer by writing, typing or saying it</li>
-        <li>🔠 Text grows with your device’s text size</li>
-        <li>🗣 Labels for VoiceOver on every button</li>
-        <li>🐢 Calm motion when movement is too much</li>
-      </ul>
-      <button class="soft-btn" type="button" data-tour-open="settings">Accessibility settings</button>
-    </article>
-    <p class="caps-gray">Everything else</p>
-    <ul class="tour">${rows.map(([e, t, d, web]) => `<li><span class="t-ico">${e}</span><span><b>${t}</b><small>${d}</small></span>${web
-      ? `<em class="on" aria-label="Works on the web and in the iPhone app">Web + iPhone</em>`
-      : `<em aria-label="Only in the iPhone app">iPhone only</em>`}</li>`).join("")}</ul>`);
+  const section = (t) => `<p class="tour-sec">${t}</p>`;
+  const page = openPage({
+    title: "Everything SESSION does", back: null, sheet: true, className: "rounded tour-page",
+    action: { label: "Done", run: (api) => api.close() }, actionLast: true,
+    render(body) {
+      body.innerHTML = `<div class="ap-wrap tour-wrap">
+        <header class="lab-head"><p class="tab-caps" style="--tc:#ccd1fa">SESSION at a glance</p>
+          <h2 class="big-title" tabindex="-1">Everything SESSION does</h2>
+          <p class="lab-lead">One tap opens each part. Each takes a minute to try, and sample material is ready, so you don’t need your own notes yet.</p>
+          ${D.sampleLoaded()
+            ? `<p class="tour-sample">${I.checkCircle}<span>Sample week loaded. Remove it any time in Settings.</span></p>`
+            : `<button class="btn primary wide" type="button" data-tour-sample>Fill SESSION with a sample week first</button>`}</header>
+        <div class="tour-pillars">
+          ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "One task, one calm timer")}
+          ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
+          ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
+          ${pillar('data-tour-open="notes"', I.notes, "#ff9f0a", "Notes", "Key ideas while you write")}
+          ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
+          ${pillar('data-tour-tab="progress"', TOUR_ICONS.chart, "#30d158", "Progress", "Your week, as a story")}
+        </div>
+        ${section("For every student")}
+        <article class="acard lum tour-access" style="--acc:#40c8e0">
+          <b class="ta-title">${I.access}<span>Accessibility is part of every screen</span></b>
+          <p class="muted small">SESSION is made for students who read slowly, can’t see the page well, or can’t sit still for long.</p>
+          <ul class="ta-list">
+            <li>🔊 Every page can be read out loud, word by word</li>
+            <li>👆 Touch a line to hear it: Feel the page</li>
+            <li>✍️ Answer by writing, typing or saying it</li>
+            <li>🔠 Text grows with your device’s text size</li>
+            <li>♿️ Every button has a VoiceOver label</li>
+            <li>🐢 Calm motion when movement is too much</li>
+          </ul>
+          <button class="soft-btn" type="button" data-tour-open="settings">${I.gear}<span>Accessibility settings</span></button>
+        </article>
+        ${stop(TOUR_ICONS.speaker, "#7ab8e6", "Read to me", "For slow or tired readers: your notes, a photographed page or a coach answer, read out loud while each word lights up. Word lists are read in their own language, then the meaning. Easy reading makes the letters bigger.", go("data-tour-do=read", "Listen to a page"))}
+        ${stop(I.hand, "#30c8be", "Feel the page", "For students who can’t see the page well: touch your notes and hear the line under your finger. Key ideas pulse. Off until you turn it on.", go("data-tour-do=feel", feelOn ? "On — try it" : "Turn on and try"))}
+        ${section("Start here")}
+        ${stop(TOUR_ICONS.test, "#ff9f0a", "Ready by the test", "Write “test Friday” on your page and SESSION notices. Your cards come back so the last review is the day before, and the test joins your deadlines.", go("data-tour-do=intro", "Try it"))}
+        ${stop(I.notes, "#ff9f0a", "Notes that find what matters", "Type, dictate or snap the board. While you write, SESSION shows the key ideas, or spots a word list and its language. One tap turns the note into your first two minutes.", go('data-tour-open="notes"', "Open Notes"))}
+        ${section("Every day")}
+        ${stop(I.langA, "#fa7366", "Learn words", "A path in Spanish, English (for Hungarian speakers), German or French: a two-minute level check first, so the path starts at A1, A2 or B1. Then a few new words a day, said in their own language and checked when you write or say them. Your level grows only with words that stayed. Your own word lists count too.", go('data-tour-open="languages"', "Start learning"))}
+        ${stop(I.talk, "#b59cf0", "Talk it through", "Explain your cards out loud. Your study buddy asks, nudges instead of telling, and says what you’ve got. Apple Intelligence where your device has it.", go("data-tour-do=talk", "Try it"))}
+        ${stop(TOUR_ICONS.chart, "#7ab8e6", "Your week, as a story", "Every Sunday evening it waits on Progress: how often you started, how two minutes grew, how it felt, what stayed and which test is next. It plays by itself, and you can share it as a picture. Load the sample week first to see a full one.", go("data-tour-do=week", "Play my week"))}
+        ${stop(TOUR_ICONS.wave, "#5e5ce6", "Ask Siri when you’re stuck", "Say “I can’t get started with SESSION” and the first two minutes open. It’s in Spotlight, Shortcuts and Control Center too.", iphone)}
+        ${section("More in SESSION")}
+        ${stop(TOUR_ICONS.cards, "#7ab8e6", "Cards that come back", "They return just before you’d forget them. Write or type the missing word and it’s checked on this device — missed ones come back tomorrow.", go("data-tour-do=review", "Open"))}
+        ${stop(TOUR_ICONS.table, "#30c8be", "Timetable from a photo", "Snap your timetable once. SESSION shows what’s on now and what’s next.", iphone)}
+        ${stop(I.bolt, "#ffd60a", "Warm up before class", "Two minutes before Physics: two questions, then the three ideas from your own Physics notes. Shows up with today’s classes on Schedule once your timetable is in.", go('data-tour-tab="schedule"', "See it on Schedule"))}
+        ${stop(TOUR_ICONS.people, "#ff9f0a", "Teach it back", "Explain a topic as if to a 12-year-old. SESSION shows what your explanation is missing.", go("data-tour-do=teach", "Try it"))}
+        ${stop(TOUR_ICONS.rescue, "#ff6b60", "Exam Rescue", "A test tomorrow? Turn the hours you have left into a realistic plan.", go("data-tour-do=rescue", "Try it"))}
+        ${stop(I.calendar, "#8e8cd8", "Deadlines and exams", "Add a test once. SESSION counts down to it and asks how it went afterwards.", go('data-tour-tab="schedule"', "Open"))}
+        <p class="tour-foot">${TOUR_ICONS.lock}<span>Everything runs on this device. No account, no internet needed.</span></p>
+      </div>`;
+    },
+  });
+  page.body.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+    if (d.tourSample !== undefined) { D.loadSampleWeek(); haptic(30); page.rerender(); render(); return; }
+    if (d.tourTab) { closeAllPages(); select(d.tourTab); return; }
+    if (d.tourOpen) {
+      closeAllPages();
+      ({ notes: openNotesPage, languages: openLanguages, settings: openSettings })[d.tourOpen]?.();
+      return;
+    }
+    switch (d.tourDo) {
+      case "read": {
+        const note = D.library.all().filter((n) => linesOf(n.text || "").length >= 3).slice(-1)[0];
+        if (note) { const lines = linesOf(note.text); openReadToMe(note.title || null, lines); }
+        break;
+      }
+      case "feel": prefs.set("feel", true); applyPrefs(); closeAllPages(); startIntro(); break;
+      case "intro": closeAllPages(); startIntro(); break;
+      case "talk": closeAllPages(); select("coach"); talkItThrough(); break;
+      case "week": closeAllPages(); select("progress"); $("#view-progress [data-act='story']")?.click(); break;
+      case "review": closeAllPages(); openReview(); break;
+      case "teach": openTeachBack(); break;
+      case "rescue": openExamRescue(); break;
+    }
+  });
 }
 
 function openJournal() {
@@ -1910,24 +1972,64 @@ function openJournal() {
       ${j.explain ? `<p><b>What became clearer:</b> ${esc(j.explain).replace(/\n/g, " · ")}</p>` : ""}${j.nextStep ? `<p><b>Next:</b> ${esc(j.nextStep)}</p>` : ""}</li>`).join("")}</ul>` : `<p class="muted">After a focus session, write one line about what became clearer. It shows up here.</p>`}`);
 }
 
+// PrivacyCenterView: what's kept on this device, how to take it with you,
+// and how to delete it. Only what a browser needs on top: restoring a
+// backup and bringing work over from Safari.
 function openPrivacy() {
-  openList("Privacy & data", `
-    <div class="privacy-hero"><span class="tile green big">${I.hand}</span><p><b>Everything stays on this device.</b> Your notes, cards and plans are saved in this browser, automatically, and nothing is uploaded.</p></div>
-    <p class="muted">${standalone ? "You’re using Session from your Home Screen, so it keeps everything you save." : "Tip: add Session to your Home Screen and use it from there. Safari keeps a separate copy."} A backup lets you move it to another device, or keep it extra safe.</p>
-    <div class="two-btns"><button class="soft-btn" type="button" data-act="backup">⬆︎<span>Back up</span></button><button class="soft-btn" type="button" data-act="restore">⬇︎<span>Restore</span></button></div>
-    <p class="muted small">${D.store.get("session.lastBackup", null) ? `Last backup: ${new Date(D.store.get("session.lastBackup")).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No backup yet."}</p>
-    ${canInstall ? `<button class="btn purple" type="button" data-act="get-app">📲<span>Put Session on your Home Screen</span></button>` : ""}
-    ${standalone ? `<button class="soft-btn wide" type="button" data-act="paste-work">⬇︎<span>Bring my work from Safari</span></button>` : ""}
-    <hr>
-    <button class="link-row" type="button" data-act="cards-sheet"><span>Manage my cards</span></button>
-    <a class="link-row" href="#" data-feedback><span>Send feedback</span></a>
-    <button class="link-row danger-text" type="button" data-act="reset-all"><span>Delete all my data</span></button>`);
+  const counts = [
+    [D.tasks.all().length, "Tasks", "#b59cf0"],
+    [D.library.all().filter((n) => n.file).length, "Materials", "#7ab8e6"],
+    [D.cards.all().length, "Cards", "#30d158"],
+    [D.log.all().length, "Journal", "#ff9f0a"],
+  ];
+  const last = D.store.get("session.lastBackup", null);
+  openPage({
+    title: "Privacy Center", back: "Settings",
+    render(body) {
+      body.innerHTML = `<div class="ap-wrap settings-page pc-page">
+        <header class="pc-head"><p class="tab-caps" style="--tc:#30d158">${I.hand}<span>Your data, your device</span></p>
+          <h2 class="big-title" tabindex="-1">Privacy Center</h2>
+          <p class="pc-lead">SESSION keeps your study space local. Your materials and study history are never sent to a SESSION server.</p></header>
+        <article class="acard pc-card">
+          <div class="pc-row"><span class="tile green">${I.lock}</span><div><b>Stored on this device</b>
+            <p>Your notes, plans, study materials, flashcards, journal entries, and reflections stay in this browser’s storage. Coaching stays on-device.</p></div></div>
+          <div class="pc-counts">${counts.map(([n, label, c]) => `<div><b style="color:${c}">${n}</b><small>${label}</small></div>`).join("<i></i>")}</div>
+        </article>
+        <article class="acard pc-card">
+          <h3 class="pc-title"><span class="tile green">${I.share}</span>Export your study data</h3>
+          <p class="pc-text">Create a readable data file with everything in SESSION, to keep or to move to another device.</p>
+          <button class="pc-export" type="button" data-act="backup">${I.docPlus}<span>Export all study data</span>${I.chevRight}</button>
+          <p class="pc-small">${last ? `Last export: ${new Date(last).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No export yet."} <button class="pc-link" type="button" data-act="restore">Restore from a file</button></p>
+          ${standalone ? `<button class="pc-link" type="button" data-act="paste-work">Bring my work from Safari</button>` : ""}
+        </article>
+        <article class="acard pc-card">
+          <h3 class="pc-title"><span class="tile red">${I.trash}</span>Delete all study data</h3>
+          <p class="pc-text">This permanently removes your name, notes, plans, calendar, flashcards, words, uploaded materials, coach chats, journal, progress, and reflections from SESSION on this device. Files you exported stay under your control.</p>
+          <button class="pc-delete" type="button" data-act="reset-all">${I.trash}<span>Delete all study data</span></button>
+        </article>
+        <p class="pc-small center"><a href="#" data-feedback>Send feedback</a></p>
+      </div>`;
+    },
+  });
 }
 
+// NotificationSettingsView in the app. A web page can't ring at the right
+// time without a server, so here it says so, under the same header.
 function openReminders() {
-  openList("Reminders", `
-    <div class="privacy-hero"><span class="tile orange big">${I.bell}</span><p><b>Reminders need the iPhone app.</b> A web page can’t ring at the right time without a server, and Session doesn’t use one, so nothing leaves your device.</p></div>
-    <p class="muted">Instead, Home always shows what’s due: cards to review, your next class and the next test. Two minutes a day is enough.</p>`);
+  openPage({
+    title: "Notifications", back: "Settings",
+    render(body) {
+      body.innerHTML = `<div class="ap-wrap settings-page pc-page">
+        <header class="pc-head"><p class="tab-caps" style="--tc:#ff9f0a">${I.bell}<span>Stay on track</span></p>
+          <h2 class="big-title" tabindex="-1">Reminders that respect your time</h2>
+          <p class="pc-lead">Choose the few prompts that genuinely help. SESSION uses local notifications only — no account or server is involved.</p></header>
+        <article class="acard pc-card">
+          <div class="pc-row"><span class="tile orange">${I.bell}</span><div><b>Reminders need the iPhone app</b>
+            <p>A web page can’t ring at the right time without a server, and SESSION doesn’t use one, so nothing leaves your device.</p></div></div>
+          <p class="pc-text">Instead, Home always shows what’s due: cards to review, your next class and the next test. Two minutes a day is enough.</p>
+        </article></div>`;
+    },
+  });
 }
 
 function openAddSubject() {

@@ -42,7 +42,7 @@ export function onPagesClosed(fn) { afterClose = fn; }
 // once the page scrolls, like .navigationBarTitleDisplayMode(.large).
 const BACK_CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg>';
 
-export function openPage({ title = "", back = "Back", cover = false, sheet = false, large = false, className = "", action = null, render }) {
+export function openPage({ title = "", back = "Back", cover = false, sheet = false, large = false, className = "", action = null, actionLast = false, render }) {
   const page = document.createElement("section");
   // a sheet (.sheet in the app) slides up over the tab bar, with its Cancel in glass
   page.className = `app-page ${cover ? "cover" : ""} ${sheet ? "as-sheet" : ""} ${large ? "large" : ""} ${className}`;
@@ -54,10 +54,10 @@ export function openPage({ title = "", back = "Back", cover = false, sheet = fal
     : "";
   page.innerHTML = LIGHT_FIELD + (cover
     ? `<div class="ap-body"></div>`
-    : `<header class="ap-bar">${sheet
+    : `<header class="ap-bar">${back === null ? "<span></span>" : sheet
         ? `<button class="ap-back text" type="button" data-page-back>${esc(back)}</button>`
         : `<button class="ap-back" type="button" data-page-back aria-label="Back to ${esc(back)}">${BACK_CHEVRON}</button>`}
-         <h1 class="ap-title" ${large ? 'aria-hidden="true"' : ""}>${esc(title)}</h1><span class="ap-right">${actionButton}${a11yButton("nav")}</span></header><div class="ap-body"></div>`);
+         <h1 class="ap-title" ${large ? 'aria-hidden="true"' : ""}>${esc(title)}</h1><span class="ap-right">${actionLast ? a11yButton("nav") + actionButton : actionButton + a11yButton("nav")}</span></header><div class="ap-body"></div>`);
   document.body.append(page);
   document.body.classList.add("has-page");
   const entry = { page, onClose: null, under: null };
