@@ -3263,3 +3263,11 @@ body.easy .read-cover .ap-body, body.easy .sketch-page .ap-body { zoom: 1; }
 .add-pill svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .upc-card.calm .upc-ico svg { fill: none; stroke: currentColor; stroke-width: 1.8; }
 .upc-card.calm .upc-ico svg .f { fill: currentColor; stroke: none; }
+
+/* ---------- card titles like Settings: a coloured tile and a rounded title (CardTitle) ---------- */
+.ch.tiled { gap: 10px; font: 700 20px/1.2 var(--round) !important; }
+.ch.tiled svg { flex: none; width: 30px; height: 30px; padding: 6px; box-sizing: border-box; border-radius: 9px; color: #fff; stroke: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tile) 80%, white), var(--tile)); }
+.ch.tiled svg .f { fill: #fff; }
+.focus-tab-head .big-title { font: 700 31px/1.15 var(--round); margin: 0; }
+.acard .ch.tiled svg, #view-progress .ch.tiled svg, .settings-page .ch.tiled svg { width: 30px !important; height: 30px !important; min-width: 30px; padding: 6px; border-radius: 9px; }

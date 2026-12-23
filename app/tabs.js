@@ -141,6 +141,7 @@ const I = {
   calPlus: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="14" height="13" rx="3"/><path d="M3.5 9.5h14M7.5 3v3.5M13.5 3v3.5M19 15v6M16 18h6"/></svg>',
   cap: '<svg viewBox="0 0 24 24"><path class="f" d="M12 4 2 9l10 5 8-4v6h1.5V9L12 4Z"/><path d="M6 11.5v4c0 1.5 2.7 3 6 3s6-1.5 6-3v-4"/></svg>',
   target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" class="f"/></svg>',
+  trend: '<svg viewBox="0 0 24 24"><path d="M3.5 17.5 9 12l4 3.5 7.5-8"/><path d="M15.5 7.5h5v5"/></svg>',
   book: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
   books: '<svg viewBox="0 0 24 24"><path class="f" d="M3 4h4v16H3zM8.5 6h4v14h-4zM14 5.2l3.6-1 3.9 14.6-3.6 1z"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
@@ -466,12 +467,12 @@ function renderFocus() {
   const todayLogs = D.log.all().filter((e) => e.day === D.today());
   const todayMin = Math.round(todayLogs.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
   el.innerHTML = `
-    <header class="focus-head">
-      <div><p class="caps-lav spark">${I.spark4}<span>Deep focus</span></p>
-        <h1 class="big-title" tabindex="-1">Let’s make starting easier</h1></div>
-      <span class="fh-right"><span class="ready-pill">READY</span>${a11yButton()}</span>
+    <header class="tab-head with-a11y focus-tab-head">
+      ${a11yButton()}
+      <p class="tab-caps" style="--tc:#b59cf0">Focus · Ready</p>
+      <h1 class="big-title" tabindex="-1">Let’s make starting easier</h1>
+      <p class="muted lead">Open only the first page or problem. You do not need to finish everything now.</p>
     </header>
-    <p class="muted lead">Open only the first page or problem. You do not need to finish everything now.</p>
 
     <article class="acard focus-setup">
       <button class="focus-on" type="button" data-act="pick-focus-task">
@@ -886,12 +887,12 @@ function openSettings() {
           <p class="muted">Set these up once. The rest of the app follows them.</p></header>
         ${customizeCard()}
         <article class="acard">
-          <h2 class="ch">${I.gear}<span>General</span></h2>
+          <h2 class="ch tiled" style="--tile:#8e8e93">${I.gear}<span>General</span></h2>
           <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bell}</span><b>Reminders</b>${I.chev}</button>
           <button class="set-row" type="button" data-act="privacy"><span class="tile green">${I.hand}</span><b>Privacy & data</b>${I.chev}</button>
         </article>
         <article class="acard">
-          <h2 class="ch">${I.access}<span>Accessibility</span></h2>
+          <h2 class="ch tiled" style="--tile:#30c8be">${I.access}<span>Accessibility</span></h2>
           <p class="muted small">The same switches are behind the teal accessibility button on every screen.</p>
           <label class="tog"><span>Easy reading</span><input type="checkbox" role="switch" data-easy ${D.store.get("session.easyReading", false) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Calm motion</span><input type="checkbox" role="switch" data-pref="calm" ${prefs.get("calm", false) ? "checked" : ""}><i></i></label>
@@ -948,7 +949,7 @@ function customizeCard() {
   const tt = D.timetable.all();
   const todayCount = tt.filter((c) => c.day === D.isoWeekday(D.today())).length;
   return `<article class="acard">
-      <h2 class="ch">${I.sliders}<span>Customize</span></h2>
+      <h2 class="ch tiled" style="--tile:#5e5ce6">${I.sliders}<span>Customize</span></h2>
       <p class="muted small">Set up your school week once. Schedule then shows each day's classes and what's on now.</p>
       <button class="tt-card tt-inner" type="button" data-act="week-timetable">
         <span class="tt-ico">${I.ttStack}</span>
@@ -1619,7 +1620,7 @@ function renderProgress() {
     </button>` : ""}
 
     <article class="acard">
-      <h2 class="ch">${I.target}<span>Daily Goal</span></h2>
+      <h2 class="ch tiled" style="--tile:#ff9f0a">${I.target}<span>Daily goal</span></h2>
       <p class="muted">Choose a realistic amount of focused study time for today.</p>
       <div class="goal-row"><b>${goal} minutes (${fmt(goal)})</b>
         <div class="stepper2" role="group" aria-label="Daily goal">
@@ -1628,7 +1629,7 @@ function renderProgress() {
     </article>
 
     <article class="acard journal-card">
-      <div class="card-head"><div><h2 class="ch">${I.book}<span>Study Journal</span></h2>
+      <div class="card-head"><div><h2 class="ch tiled" style="--tile:#8f67c7">${I.book}<span>Study journal</span></h2>
         <p class="muted">A real record of what you studied, learned, and chose next.</p></div><span class="books">${I.books}</span></div>
       <div class="metrics3 inner">
         <div><b class="mist">${weekMin}m</b><span>This week</span></div><i></i>
@@ -1644,14 +1645,14 @@ function renderProgress() {
     </article>
 
     <article class="acard">
-      <h2 class="ch">${I.calendar}<span>Weekly Review</span></h2>
+      <h2 class="ch tiled" style="--tile:#30d158">${I.calendar}<span>Weekly review</span></h2>
       <p class="muted">See where your focused time actually went and choose one adjustment for tomorrow.</p>
       <ul class="wr">${days.map((d, i) => `<li class="${d === D.today() ? "today" : ""}"><span>${D.weekdayShort(d)}</span>
         <i><b style="width:${perDay[i] ? Math.max(4, (perDay[i] / maxDay) * 100) : 0}%"></b></i><em>${(perDay[i] / 60).toFixed(1)}h</em></li>`).join("")}</ul>
     </article>
 
     <article class="acard">
-      <h2 class="ch"><span>Your Weekly Trend</span></h2>
+      <h2 class="ch tiled" style="--tile:#7ab8e6">${I.trend}<span>Your weekly trend</span></h2>
       ${trendSvg(days, perDay.map((m) => m / 60))}
     </article>
 
