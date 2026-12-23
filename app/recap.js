@@ -149,12 +149,12 @@ function pageData(r, page) {
   switch (page) {
     case "started": return {
       kicker: "THIS WEEK", big: { n: r.starts }, caption: r.starts === 1 ? "time you started" : "times you started",
-      detail: "Each time, Session only asked for two minutes." + (r.firstTwo > 0 ? ` ${r.firstTwo === r.starts ? "All" : r.firstTwo} of them began with The First Two Minutes.` : ""),
+      detail: "Starting is the hard part, and you did it." + (r.firstTwo > 0 ? ` ${r.firstTwo === r.starts ? "All" : r.firstTwo} of them began with The First Two Minutes.` : ""),
       visual: `<div class="wr-dots" style="--cols:${Math.max(1, Math.min(r.starts, 21, 7))}">${Array.from({ length: Math.min(r.starts, 21) }, (_, i) => `<i class="${i < r.firstTwo ? "two" : ""}" style="--d:${0.15 + i * 0.07}s">${i < r.firstTwo ? "2′" : '<svg viewBox="0 0 24 24"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>'}</i>`).join("")}</div>`,
     };
     case "grew": return {
-      kicker: "TWO MINUTES BECAME", big: { n: r.minutes }, caption: "minutes of real studying",
-      detail: `Every start asked for just two minutes. You stayed about ${r.average} each time, because starting was the hard part.`,
+      kicker: "YOUR STARTS BECAME", big: { n: r.minutes }, caption: "minutes of real studying",
+      detail: `Once you began, you stayed about ${r.average} each time. Starting was the hard part.`,
       visual: rings(),
     };
     case "days": {

@@ -450,7 +450,6 @@ function renderFocus() {
   if (reflect) return renderReflect(el);
 
   const length = Math.min(90, Math.max(5, D.store.get("session.focusLength", 25)));
-  const twoFirst = true;  // every start asks for two minutes first
   // like the app: with no task linked, the most important open one is (high
   // priority first, then the one due soonest)
   const linkedNow = D.tasks.all().find((x) => x.id === D.store.get("session.focusTaskId", null) && !x.done);
@@ -487,11 +486,11 @@ function renderFocus() {
 
     <div class="big-ring">
       ${ringSvg(1, "setup-ring")}
-      <div class="br-text"><b id="setup-time">${twoFirst ? "2:00" : `${length}:00`}</b><small id="setup-sub">${setupSub(length, twoFirst)}</small></div>
+      <div class="br-text"><b id="setup-time">${length}:00</b><small id="setup-sub">${setupSub(length)}</small></div>
     </div>
 
     <div class="begin-row">
-      <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span id="begin-label">${twoFirst ? "Start with 2 minutes" : "Begin"}</span></button>
+      <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span id="begin-label">Begin</span></button>
       <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
     </div>
     <button class="link-row breathe-link" type="button" data-act="reset">${I.sparkles}<span>Feeling stuck? Take a 30-second breath</span></button>
@@ -503,14 +502,11 @@ function renderFocus() {
     </article>`;
 }
 
-// Every start asks for two minutes first, like The First Two Minutes; then
-// "keep going?" (TwoMinuteStart and FocusView in the app)
-const TWO = 120;
-const setupSub = (length, twoFirst) => (twoFirst ? `Two minutes first, then up to ${length} if you like` : `Your next ${length} minutes`);
-const totalOf = (a) => (a.starter ? TWO : a.minutes * 60);
+// a plain timer: Begin runs the whole length (FocusView in the app)
+const setupSub = (length) => `Your next ${length} minutes`;
+const totalOf = (a) => a.minutes * 60;
 
 function renderRunning(el, a) {
-  if (a.waiting) return renderKeepGoing(el, a);
   el.innerHTML = `
     <header class="focus-head">
       <div><p class="caps-lav spark">${I.spark4}<span>${a.pausedAt ? "Paused" : "Deep focus"}</span></p>
@@ -519,7 +515,7 @@ function renderRunning(el, a) {
     </header>
     <div class="big-ring running" role="timer" aria-label="Time remaining">
       ${ringSvg(1)}
-      <div class="br-text"><b id="f-time">${clock(totalOf(a))}</b><small>${a.starter ? "Just two minutes" : `of your ${a.minutes} minutes`}</small></div>
+      <div class="br-text"><b id="f-time">${clock(totalOf(a))}</b><small>of your ${a.minutes} minutes</small></div>
     </div>
     <div class="two-btns">
       <button class="soft-btn" type="button" data-act="focus-pause">${a.pausedAt ? I.play : I.pause}<span>${a.pausedAt ? "Resume" : "Pause"}</span></button>
@@ -536,24 +532,6 @@ function renderRunning(el, a) {
     </div>
     <p class="hint">Finishing early still counts. ↺ starts the timer over.</p>`;
   tickFocus();
-}
-
-// after the first two minutes: the hard part is done, and it's a choice
-function renderKeepGoing(el, a) {
-  const more = Math.max(1, a.minutes - 2);
-  el.innerHTML = `
-    <header class="focus-head">
-      <div><p class="caps-lav spark">${I.spark4}<span>Deep focus</span></p>
-        <h1 class="big-title run-title" tabindex="-1">${esc(a.task || "Focus without a linked task")}</h1></div>
-      <span class="fh-right"><span class="ready-pill">YOU STARTED</span>${a11yButton()}</span>
-    </header>
-    <div class="big-ring" aria-hidden="true">${ringSvg(0)}<div class="br-text"><b>2:00</b><small>You started</small></div></div>
-    <article class="acard keep-going" role="group" aria-label="Two minutes done">
-      <p class="kg-title">${I.check}<span>Two minutes done. You started.</span></p>
-      <p class="muted small">That was the hard part. Keep going for ${more} more minutes, or stop here with a win.</p>
-      <button class="btn purple" type="button" data-act="focus-keep">${I.play}<span>Keep going · ${more} min</span></button>
-      <button class="soft-btn" type="button" data-act="focus-stop"><span>Stop here</span></button>
-    </article>`;
 }
 
 function openFocusPicker() {
@@ -573,17 +551,8 @@ function openFocusPicker() {
 function tickFocus() {
   const a = active();
   if (!a) return;
-  if (a.waiting) return;
   const total = totalOf(a);
   const left = total - elapsed(a);
-  if (left <= 0 && a.starter) {
-    // the first two minutes are over: stop and ask
-    clearInterval(focusTimer);
-    setActive({ ...a, waiting: true, pausedAt: Date.now() });
-    if (current === "focus" && !$("#tabs").hidden) render("focus");
-    else toast("Two minutes done. You started. Keep going?");
-    return;
-  }
   if (left <= 0) { endFocus(true); return; }
   const t = $("#f-time");
   if (t) {
@@ -1767,7 +1736,7 @@ function openTour() {
   openList("Everything in SESSION", `<p class="caps-mist">Session at a glance</p>
     <p class="muted">One tap opens each part. Almost all of it works both here and in the iPhone app.</p>
     <div class="tour-pillars">
-      ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "Two minutes first, then keep going")}
+      ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "One task, one calm timer")}
       ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
       ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
       ${pillar('data-tour-open="notes"', I.notes, "#ff9f0a", "Notes", "Key ideas while you write")}
@@ -2075,8 +2044,7 @@ function handleTap(t) {
       const minutes = Number($("#focus-len")?.value || D.store.get("session.focusLength", 25));
       const taskId = task ? D.store.get("session.focusTaskId", null) : null;
       D.store.set("session.focusLength", minutes);
-      const starter = minutes > 2;  // two minutes first, every time
-      setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, parked: [], starter });
+      setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, parked: [] });
       startFocusTimer();
       render("focus");
       break;
@@ -2090,15 +2058,6 @@ function handleTap(t) {
     }
     case "focus-park": $("#park-form").hidden = false; $("#park-input").focus(); break;
     case "focus-finish": endFocus(false); break;
-    case "focus-keep": {
-      // the two minutes count: the rest of the session goes on from there
-      const a = active();
-      setActive({ ...a, starter: false, waiting: false, start: Date.now() - TWO * 1000, paused: 0, pausedAt: null });
-      startFocusTimer();
-      render("focus");
-      break;
-    }
-    case "focus-stop": endFocus(false); break;
     case "focus-reset": {
       // like the app: the timer goes back to the start and nothing is logged
       if (active()) {
@@ -2238,9 +2197,8 @@ $("#tabs").addEventListener("input", (e) => {
     D.store.set("session.focusLength", v);
     e.target.style.setProperty("--p", `${((v - 5) / 85) * 100}%`);
     $("#len-label").textContent = `${v} min`;
-    const twoFirst = true;  // every start asks for two minutes first
-    $("#setup-time").textContent = twoFirst ? "2:00" : `${v}:00`;
-    $("#setup-sub").textContent = setupSub(v, twoFirst);
+    $("#setup-time").textContent = `${v}:00`;
+    $("#setup-sub").textContent = setupSub(v);
     const mode = $("#view-focus .metrics3 .mist");
     if (mode) mode.textContent = `${v}m`;
     return;
