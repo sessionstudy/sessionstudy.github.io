@@ -489,7 +489,6 @@ function renderFocus() {
       <button class="btn purple begin" type="button" data-act="focus-start">${I.play}<span id="begin-label">Begin</span></button>
       <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
     </div>
-    <button class="link-row breathe-link" type="button" data-act="reset">${I.sparkles}<span>Feeling stuck? Take a 30-second breath</span></button>
 
     <article class="acard metrics3">
       <div><b class="lav2">${todayLogs.length}</b><span>Sessions</span></div><i></i>

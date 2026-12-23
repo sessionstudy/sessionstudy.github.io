@@ -95,7 +95,7 @@ main { max-width: 640px; margin: 0 auto; }
   mask-image: linear-gradient(to bottom, #000 62%, transparent);
 }
 .scene[data-scene="hook"] .b3 { bottom: 14%; }
-@keyframes enter { from { opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(6px); } }
+@keyframes enter { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
 .head { display: grid; gap: 8px; }
 .head.center, .center { text-align: center; }
 .caps { margin: 0; font: 800 12px/1.2 var(--round); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mist); }
@@ -780,7 +780,7 @@ body[data-mode="tabs"] .btn.glass { background: rgba(255, 255, 255, 0.08); }
 .round-btn.lav svg { color: var(--lav); stroke-width: 2.6; }
 .orb-btn { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 3px rgba(181, 156, 240, 0.22); }
 .orb-btn i { width: 32px; height: 32px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e2d6ff, #7d55d8 55%, #3b2577); box-shadow: 0 0 16px rgba(150, 110, 240, 0.6); animation: breatheOrb 4s ease-in-out infinite; }
-@keyframes breatheOrb { 50% { transform: scale(1.07); box-shadow: 0 0 22px rgba(150, 110, 240, 0.8); } }
+@keyframes breatheOrb { 50% { transform: scale(1.07); } }
 
 /* sample week */
 .sample-week, .row-card { grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; }
@@ -2179,7 +2179,7 @@ body:not([data-mode="tabs"]) .scroll-edge, #tabs[hidden] ~ .scroll-edge { displa
   transition: transform 0.55s cubic-bezier(0.32, 1.28, 0.5, 1), width 0.45s var(--ease);
 }
 .tab-bubble.instant, .tab-bubble.dragging { transition: none; }
-.tab-bubble.dragging { transition: transform 0.08s linear; }
+.tab-bubble.dragging { transition: none; }
 /* the selected tab sits in a darker pool of glass, like the app's */
 .tab-bubble i {
   position: absolute; inset: 0; border-radius: inherit;
@@ -2200,8 +2200,7 @@ body:not([data-mode="tabs"]) .scroll-edge, #tabs[hidden] ~ .scroll-edge { displa
 /* pressed: it swells into a clear lens */
 .tabbar.pressing .tab-bubble i {
   transform: scale(1.16, 1.12);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 60%, rgba(255, 255, 255, 0.08));
-  -webkit-backdrop-filter: blur(1.5px) brightness(1.18) saturate(140%); backdrop-filter: blur(1.5px) brightness(1.18) saturate(140%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06) 60%, rgba(255, 255, 255, 0.11));
   box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.6), inset 0 -1px 1px rgba(255, 255, 255, 0.25), inset 0 0 18px rgba(255, 255, 255, 0.1), 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 body.calm .tab-bubble, body.calm .tab-bubble i { transition: none; animation: none; }
@@ -3421,8 +3420,10 @@ body.calm .nt-menu { animation: none; }
 
 /* Pushing a page like UINavigationController: the page underneath slides a
    little to the left and dims while the new one comes in over it */
-.tab-view, .app-page { transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), filter 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
-.tab-view.behind, .app-page.in.behind { transform: translateX(-28%); filter: brightness(0.72); }
+.tab-view, .app-page { transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
+.tab-view.behind, .app-page.in.behind { transform: translateX(-28%); }
+/* the page coming in casts a soft shadow on the one it covers */
+.app-page:not(.cover):not(.as-sheet) { box-shadow: -12px 0 36px rgba(0, 0, 0, 0.5); will-change: transform; }
 .app-page.dragging, .tab-view.dragging, .app-page.in.behind.dragging { transition: none; }
 .app-page.out { transition-duration: 0.36s; }
 /* the left edge that swipes a page back */
@@ -3442,3 +3443,19 @@ body.calm .acard:is(button, a):active { transform: none; }
 .settings-page .set-row .tile svg { width: 20px; height: 20px; }
 .settings-page .set-row > svg:last-child { width: 14px; height: 14px; opacity: 0.35; }
 .settings-page .sw-set-text small { font-size: 12px; }
+
+/* =====================================================================
+   Smooth on iPhone. Live blur (backdrop-filter) is recalculated on every
+   scroll frame, so it's kept where something really moves under the
+   glass: the tab bar, the page bar's buttons, menus and sheets. Cards sit
+   on the still background, where a painted tint looks the same.
+   ===================================================================== */
+.acard, #tabs .glass, .lum, .acard.lum, .scroll-edge { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.lum, .acard.lum { background-color: rgba(118, 114, 140, 0.17); }
+.acard:not(.lum) { background: linear-gradient(180deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.06)); }
+.tabbar { will-change: transform; transform: translateZ(0); }
+/* the selection bubble moves on the GPU */
+.tab-bubble, .tab-bubble i { will-change: transform; }
+/* TabHeader in the app: a rounded 31 pt title and a 17 pt line under it, on every tab */
+.tab-head .big-title, .tab-head .tab-title { font-family: var(--rnd); }
+.tab-head > .lead, .tab-head > .muted.lead { font-size: 17px; line-height: 1.3; color: rgba(255, 255, 255, 0.64); }

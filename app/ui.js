@@ -123,11 +123,7 @@ function swipeBack(entry) {
     drag.dx = Math.max(0, e.clientX - drag.x);
     const w = page.clientWidth || innerWidth;
     page.style.transform = `translateX(${drag.dx}px)`;
-    if (entry.under) {
-      const f = Math.min(1, drag.dx / w);
-      entry.under.style.transform = `translateX(${-28 * (1 - f)}%)`;
-      entry.under.style.filter = `brightness(${0.72 + 0.28 * f})`;
-    }
+    if (entry.under) entry.under.style.transform = `translateX(${-28 * (1 - Math.min(1, drag.dx / w))}%)`;
   });
   const end = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
@@ -139,11 +135,11 @@ function swipeBack(entry) {
     entry.under?.classList.remove("dragging");
     if (dx > w * 0.35 || (fast && dx > 30)) {
       page.style.transform = "translateX(100%)";
-      if (entry.under) { entry.under.style.transform = ""; entry.under.style.filter = ""; }
+      if (entry.under) entry.under.style.transform = "";
       setTimeout(() => closePage(page), calm() ? 0 : 280);
     } else {
       page.style.transform = "";
-      if (entry.under) { entry.under.style.transform = ""; entry.under.style.filter = ""; }
+      if (entry.under) entry.under.style.transform = "";
     }
   };
   edge.addEventListener("pointerup", end);
@@ -160,7 +156,7 @@ export function closePage(page) {
   entry.page.classList.remove("in");
   entry.page.classList.add("out");
   // what was under it comes forward again
-  if (entry.under) { entry.under.classList.remove("behind"); entry.under.style.transform = ""; entry.under.style.filter = ""; }
+  if (entry.under) { entry.under.classList.remove("behind"); entry.under.style.transform = ""; }
   setTimeout(() => entry.page.remove(), calm() ? 0 : 380);
   if (!stack.length) document.body.classList.remove("has-page");
   // the page underneath shows the newest numbers

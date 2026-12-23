@@ -61,15 +61,23 @@ if (bar && bubble) {
     // the lens grows from the tab that was touched
     place(btn);
   });
+  // the bubble follows the finger once per frame, with no transition in
+  // between, so it never lags behind or jumps
+  let frame = 0;
+  let nextX = 0;
+  let barRect = null;
   bar.addEventListener("pointermove", (e) => {
     if (!down || e.pointerId !== down.id) return;
     if (Math.abs(e.clientX - down.x) > 8) {
-      if (!down.moved) { down.moved = true; try { bar.setPointerCapture(e.pointerId); } catch { /* fine */ } }
-      const r = bar.getBoundingClientRect();
+      if (!down.moved) {
+        down.moved = true;
+        barRect = bar.getBoundingClientRect();
+        bubble.classList.add("dragging");
+        try { bar.setPointerCapture(e.pointerId); } catch { /* fine */ }
+      }
       const w = parseFloat(bubble.style.getPropertyValue("--bw")) || 60;
-      const x = Math.max(4, Math.min(r.width - w - 4, e.clientX - r.left - w / 2));
-      bubble.classList.add("dragging");
-      bubble.style.setProperty("--bx", `${x}px`);
+      nextX = Math.max(4, Math.min(barRect.width - w - 4, e.clientX - barRect.left - w / 2));
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; bubble.style.setProperty("--bx", `${nextX}px`); });
     }
   });
   const release = (e) => {
@@ -77,6 +85,7 @@ if (bar && bubble) {
     const was = down;
     down = null;
     bar.classList.remove("pressing");
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
     bubble.classList.remove("dragging");
     if (was.moved) {
       const target = nearest(e.clientX);
