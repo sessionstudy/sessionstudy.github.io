@@ -1534,6 +1534,7 @@ export function applyPrefs() {
   document.body.classList.toggle("easy", !!D.store.get("session.easyReading", false));
   document.body.classList.toggle("calm", !!prefs.get("calm", false));
   document.body.dataset.feel = prefs.get("feel", false) ? "on" : "off";
+  document.body.classList.toggle("a11y-on", document.body.classList.contains("easy") || document.body.classList.contains("calm") || document.body.dataset.feel === "on");
 }
 
 function sundayWeek() {

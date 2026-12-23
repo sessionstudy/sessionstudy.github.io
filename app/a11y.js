@@ -1,5 +1,6 @@
-// Accessibility, one tap away on every screen: the same teal button opens one
-// short sheet, like the app's AccessibilityQuickSheet. Every switch works on
+// Accessibility, one tap away on every screen: the same button opens one
+// short sheet, like the app's AccessibilityQuickSheet. Everything starts off,
+// and the button only turns teal once something is on. Every switch works on
 // the whole app at once, so nothing has to be found in Settings first.
 import * as D from "./data.js";
 
@@ -25,14 +26,18 @@ const TILE = {
 
 /** The button. "round" sits in a tab's header, "bar" in a page's top bar,
  *  "glass" over a full-screen experience. */
-export const a11yButton = (kind = "round") =>
-  `<button class="a11y-btn ${kind}" type="button" data-a11y aria-label="Accessibility" title="Accessibility">${ICON}</button>`;
+const turnedOn = () => [["easy", "Easy reading"], ["feel", "Feel the page"], ["calm", "Calm motion"]].filter(([k]) => get(k)).map(([, name]) => name);
+export const a11yButton = (kind = "round") => {
+  const on = turnedOn();
+  return `<button class="a11y-btn ${kind}" type="button" data-a11y aria-label="Accessibility. ${on.length ? `On: ${on.join(", ")}` : "All off"}" title="Accessibility">${ICON}</button>`;
+};
 
 /** What the switches change on the page itself. */
 export function applyA11y() {
   document.body.classList.toggle("easy", get("easy"));
   document.body.classList.toggle("calm", get("calm"));
   document.body.dataset.feel = get("feel") ? "on" : "off";
+  document.body.classList.toggle("a11y-on", turnedOn().length > 0);
 }
 
 /** the latest note with something in it, for Read to me */
