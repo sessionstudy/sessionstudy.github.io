@@ -1,7 +1,7 @@
 // Everything Session remembers, kept in this browser only (localStorage).
 // Works without storage too (private window): it just forgets on reload.
 import { SAMPLE } from "./engine.js";
-import { COURSES, courseById, languageProgress as pathProgress, newWordCard, streakFrom } from "./courses.js";
+import { COURSES, courseById, languageProgress as pathProgress, newWordCard, newWordsPerDay, streakFrom } from "./courses.js";
 
 export const store = {
   get(key, fallback) {
@@ -440,7 +440,13 @@ export function restoreBackup(backup) {
 export { COURSES, courseById };
 export const learningLanguage = () => courseById(store.get("session.learningLanguage", "es")) || COURSES[0];
 export const setLearningLanguage = (id) => store.set("session.learningLanguage", id);
-export const progressFor = (course = learningLanguage()) => pathProgress(course, cards.all(), today());
+// the level each language started at, from the level check: { es: 1 }
+export const placements = () => store.get("session.languagePlacement", {});
+export const placementFor = (id) => placements()[id] ?? null;
+export const setPlacement = (id, stage) => store.set("session.languagePlacement", { ...placements(), [id]: stage });
+export const progressFor = (course = learningLanguage()) => pathProgress(course, cards.all(), today(), newWordsPerDay(placementFor(course.id)));
+/** a language nobody has started: the level check comes first */
+export const needsLevelCheck = (course = learningLanguage()) => placementFor(course.id) === null && !cards.all().some((c) => c.language === course.id);
 
 // days with a language session, as "YYYY-MM-DD"
 export const languageDays = () => store.get("session.languageDays", []);

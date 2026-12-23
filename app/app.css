@@ -3141,3 +3141,51 @@ body.easy .read-cover .ap-body, body.easy .sketch-page .ap-body { zoom: 1; }
 .wp-row-chev { width: 16px; height: 16px; fill: none; stroke: rgba(255, 255, 255, 0.4); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 .tp-empty-btns { display: flex; align-items: center; gap: 8px; }
 .tp-empty-btns .tp-one { width: 40px; height: 40px; }
+
+/* ---------- the level check and the path in stages (PlacementTestView) ---------- */
+.btn.coral { background: #f97366; color: #120f3a; }
+.btn.coral svg { fill: currentColor; }
+.lw-stage { display: inline-grid; place-items: center; min-height: 24px; margin-left: 8px; padding: 0 9px; border-radius: 999px; background: #f97366; color: #120f3a; font: 900 13px/1 var(--round); vertical-align: middle; }
+.lw-check { display: grid; gap: 12px; padding: 18px; --acc: #f97366; }
+.lw-check h3 { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 17px/1.2 var(--round); color: #f97366; }
+.lw-check h3 svg, .lw-recheck svg { width: 20px; height: 20px; fill: currentColor; }
+.lw-check p { margin: 0; font-size: 15.5px; line-height: 1.4; color: rgba(255, 255, 255, 0.75); }
+.lw-check-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lw-pathhead { display: flex; align-items: baseline; justify-content: space-between; }
+.lw-recheck { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: #f97366; font: 700 13px/1 var(--round); cursor: pointer; }
+.lw-recheck svg { width: 14px; height: 14px; }
+.lw-stagehead { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; }
+.lw-stagehead:first-child { margin-top: 0; }
+.lw-scode { display: grid; place-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #fff; font: 900 14px/1 var(--round); }
+.lw-scode.here { background: #f97366; color: #120f3a; }
+.lw-stagehead b { font: 700 17px/1.2 var(--round); color: #fff; }
+.lw-stagehead em { margin-left: auto; font: 600 13px/1 var(--round); font-style: normal; color: rgba(255, 255, 255, 0.55); }
+.lw-stagehead em.all { color: #6aedb3; }
+.pt { gap: 16px; }
+.pt-badge { display: grid; place-items: center; width: 64px; height: 64px; margin-top: 14px; border-radius: 50%; background: linear-gradient(160deg, #ff8a7d, #f0594a); color: #fff; box-shadow: 0 8px 22px rgba(249, 115, 102, 0.45); }
+.pt-badge svg { width: 30px; height: 30px; fill: currentColor; }
+.pt-stages { display: grid; gap: 10px; }
+.pt-stage { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); }
+.pt-code { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); color: #fff; font: 900 17px/1 var(--round); }
+.pt-stage.passed .pt-code { background: #30d158; color: #120f3a; }
+.pt-stage.here .pt-code { background: #f97366; color: #120f3a; }
+.pt-stext { display: grid; gap: 2px; }
+.pt-stext b { font: 700 17px/1.2 var(--round); color: #fff; }
+.pt-stext small { font-size: 14px; color: rgba(255, 255, 255, 0.6); }
+.pt-stage svg { width: 26px; height: 26px; }
+.pt-stage svg .f { fill: #30d158; }
+.pt-stage svg .cut { stroke: #120f3a; stroke-width: 2.4; fill: none; }
+.pt-stage em { font: 700 13px/1 var(--round); font-style: normal; color: #f97366; }
+.pt-progress { height: 6px; margin-top: 18px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.pt-progress i { display: block; height: 100%; background: #f97366; border-radius: 3px; transition: width 0.4s var(--ease); }
+.pt-caption { margin: 0; text-align: center; font: 600 15px/1.2 var(--round); color: rgba(255, 255, 255, 0.6); }
+.pt-word { display: grid; justify-items: center; gap: 14px; padding: 28px 20px; }
+.pt-options { display: grid; gap: 10px; }
+.pt-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 54px; padding: 0 18px; border: 0; border-radius: 18px; text-align: left;
+  background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); color: #fff; font: 600 17px/1.25 var(--round); cursor: pointer; }
+.pt-option:disabled { cursor: default; color: #fff; }
+.pt-option.right { background: rgba(48, 209, 88, 0.22); box-shadow: inset 0 0 0 1px rgba(48, 209, 88, 0.6); }
+.pt-option.wrong { background: rgba(255, 159, 10, 0.22); box-shadow: inset 0 0 0 1px rgba(255, 159, 10, 0.6); }
+.pt-option svg { width: 22px; height: 22px; flex: none; }
+.pt-option svg .f { fill: #30d158; }
+.pt-option svg .cut { stroke: #120f3a; stroke-width: 2.4; fill: none; }

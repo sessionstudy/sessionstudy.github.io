@@ -394,7 +394,7 @@ export function weekPlan({ start = D.today(), minutes = 60, dayOff = -1, tests =
   for (const d of days) {
     if (d.isDayOff) continue;
     if (hasCards && !plannedOn.has(`${d.index}|Review your cards`) && !covers(["card"], d.index)) d.blocks.push({ id: `cards-${d.index}`, day: d.index, title: "Review your cards", subject: "", minutes: CARDS_MIN, kind: "cards", reason: "The ones that are back today, a few minutes a day" });
-    if (language && !plannedOn.has(`${d.index}|${language} words`) && !covers([language, "word"], d.index)) d.blocks.push({ id: `words-${d.index}`, day: d.index, title: `${language} words`, subject: "", minutes: WORDS_MIN, kind: "words", reason: "Three new words, and the ones that are back" });
+    if (language && !plannedOn.has(`${d.index}|${language} words`) && !covers([language, "word"], d.index)) d.blocks.push({ id: `words-${d.index}`, day: d.index, title: `${language} words`, subject: "", minutes: WORDS_MIN, kind: "words", reason: "A few new words, and the ones that are back" });
   }
 
   // the study day closest to `wanted`, in order after `after`, before the test

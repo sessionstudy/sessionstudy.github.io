@@ -7,7 +7,7 @@ import { onPagesClosed, openPage, closeAllPages } from "./ui.js";
 import { a11yButton } from "./a11y.js";
 import { openAssessment, pendingCheckIn } from "./assess.js";
 import { openReview } from "./review.js";
-import { openLanguages, openDailyWords, homeLanguage, onWriteWordList } from "./words.js";
+import { openLanguages, openDailyWords, startLanguage, homeLanguage, onWriteWordList } from "./words.js";
 import { openBuddy } from "./buddy.js";
 import { openNotesPage, openNoteEditor, nextTwoMinutes } from "./notes.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
@@ -315,11 +315,11 @@ function renderHome() {
           <b class="hw-title">${esc(lang.course.name)}</b>
           <span class="wordpair" aria-hidden="true"><span class="wc back">${esc(word.meaning || "…")}</span><span class="wc front">${esc(word.term)}</span></span>
           <span class="hw-lang-foot">${lang.started
-            ? `<small>Level ${lang.p.level} · ${lang.p.knownCount} known</small><span class="lang-bar"><i style="width:${Math.round((lang.p.towardNext / 8) * 100)}%"></i></span>`
-            : `<small>Three new words a day</small>`}</span>
+            ? `<small>Level ${lang.p.level} · ${lang.p.stage.code} · ${lang.p.knownCount} known</small><span class="lang-bar"><i style="width:${Math.round((lang.p.towardNext / 8) * 100)}%"></i></span>`
+            : `<small>${lang.needsLevel ? "Start at your level" : `${["Zero", "One", "Two", "Three", "Four", "Five"][lang.p.newPerDay] || lang.p.newPerDay} new words a day`}</small>`}</span>
         </button>
         <button class="play-btn hw-play ${lang.doneToday ? "done" : "coral"}" type="button" data-act="language" ${lang.plan.isEmpty ? "disabled" : ""}
-          aria-label="${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}">${lang.doneToday ? I.check : I.play}</button>
+          aria-label="${lang.needsLevel ? "Find your level. A two-minute check before you start" : `${lang.plan.isEmpty ? "All caught up" : lang.doneToday ? "Done for today. Learn more words" : "Start today’s words"}. ${esc(lang.planText)}`}">${lang.doneToday ? I.check : I.play}</button>
       </article>
       <button class="acard lum hw hw-small" style="--acc:#7ab8e6;--k:#7ab8e6" type="button" data-act="review" aria-label="Review. ${due.length ? `${due.length} cards are back` : total ? "No cards are back" : "No cards yet"}">
         <span class="hw-sico">${I.stack}</span>${due.length ? `<em class="hw-badge">${due.length}</em>` : ""}
@@ -1731,7 +1731,7 @@ function openTour() {
     ["✨", "Study Coach", "Summarize, explain, quiz and plan from your notes. In the app it uses Apple Intelligence; here it uses on-device language analysis.", true],
     ["⏱", "Focus", "One task, a timer, parked thoughts and a short reflection.", true],
     ["📅", "Schedule & timetable", "Tasks, tests and your classes, with a warm-up before class.", true],
-    ["💬", "Learn words", "Spanish, English, German or French: three new words a day, on a path of eight units.", true],
+    ["💬", "Learn words", "Spanish, English, German or French: a level check first, then a path from A1 to B1, a few new words a day.", true],
     ["🎙", "Talk it through", "A study buddy that asks about each idea. In Coach.", true],
     ["📖", "Your week", "Every Sunday evening, your week as a short story, in Progress.", true],
     ["🖐", "Feel the page", "Touch a page to hear each line. Turn it on in Settings → Accessibility.", true],
@@ -2132,7 +2132,7 @@ function handleTap(t) {
     case "talk": talkItThrough(); break;
     case "go-focus": select("focus"); break;
     case "go-coach": select("coach"); break;
-    case "language": openDailyWords(); break;
+    case "language": startLanguage(); break;
     case "languages": openLanguages(); break;
     case "tour": openTour(); break;
     case "plan-menu":
