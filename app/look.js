@@ -100,3 +100,27 @@ export function setSubjectStyle(name, style) {
 export const symbolSvg = (icon) => SYMBOLS[icon] || SYMBOLS["books.vertical.fill"];
 export const subjectSymbol = (name) => symbolSvg(subjectStyle(name).icon);
 export const isBuiltIn = (name) => Boolean(BUILT_IN[name]);
+
+// ======================================================================
+// Event types (StudyCalendarEvent.EventType)
+// ======================================================================
+const QMARK = svg('<circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.4v.6M12 16.6h.01"/>');
+const CAP = svg('<path class="f" d="M12 4 1.5 9 12 14l10.5-5z"/><path d="M6 11.5V16c1.5 1.7 3.5 2.5 6 2.5s4.5-.8 6-2.5v-4.5M21 9.5V15"/>');
+export const EVENT_TYPES = {
+  exam: { label: "Exam", icon: CAP, color: "#ff9f0a", test: true },
+  quiz: { label: "Quiz", icon: QMARK, color: "#ffd60a", test: true },
+  oral: { label: "Oral check", icon: svg('<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c0-3.6 2.9-6 6.5-6 1.3 0 2.4.3 3.4.8"/><path d="m14.5 18 2.2 2.2 4-4.2"/>'), color: "#ff375f", test: true },
+  presentation: { label: "Presentation", icon: svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8.5 20h7M7.5 12l3-3 2.2 2 3.8-4"/>'), color: "#b59ce3", test: true },
+  assignment: { label: "Assignment", icon: svg('<path class="f" d="M7.5 3H14v5.5h5V18.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5v-13A2.5 2.5 0 0 1 7.5 3Z"/><path class="cut" d="M8.5 12.5h7M8.5 16h5"/>'), color: "#ff375f" },
+  event: { label: "Class event", icon: svg('<circle class="f" cx="9" cy="8.5" r="3.2"/><path class="f" d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z"/><path d="M16 5.8a3.2 3.2 0 0 1 0 5.7M17.8 14c2 .8 3.2 2.6 3.2 5"/>'), color: "#b59ce3" },
+  study: { label: "Study session", icon: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>'), color: "#64d2ff" },
+};
+// a test saved without a type is an exam, unless its title says otherwise
+export function eventType(t) {
+  if (EVENT_TYPES[t?.type]) return EVENT_TYPES[t.type];
+  const title = String(t?.title || "").toLowerCase();
+  if (/quiz/.test(title)) return EVENT_TYPES.quiz;
+  if (/present/.test(title)) return EVENT_TYPES.presentation;
+  if (/\boral\b/.test(title)) return EVENT_TYPES.oral;
+  return EVENT_TYPES.exam;
+}

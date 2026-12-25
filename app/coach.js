@@ -1,0 +1,593 @@
+// The Study Coach's screen (AIView in the app): the hello, the notes it works
+// with, the chat, the quiz in the chat, what to tap next, and the history.
+// What it says is in coachkit.js.
+import * as E from "./engine.js";
+import * as D from "./data.js";
+import * as K from "./coachkit.js";
+import { makePdf, shareFile } from "./pdf.js";
+import { $, esc, plural, haptic, calm, openPage, popMenu, glassAlert, glassDialog, swipeToDelete, listener, canListen, cardColumns, inColumn } from "./ui.js";
+import { a11yButton } from "./a11y.js";
+import { openBuddy, guessTermLanguage } from "./buddy.js";
+import { openReadToMe } from "./notes.js";
+
+const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const ICON = {
+  sparkles: svg('<path class="f" d="M11 4l1.6 5.4L18 11l-5.4 1.6L11 18l-1.6-5.4L4 11l5.4-1.6L11 4Z"/><path class="f" d="M18 2.5l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3Z"/>'),
+  lock: svg('<rect class="f" x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
+  compose: svg('<path d="M12 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"/><path d="M10 14l.6-2.8L18.4 3.4a1.5 1.5 0 0 1 2.2 2.2L12.8 13.4 10 14Z"/>'),
+  history: svg('<path d="M4.5 12a7.8 7.8 0 1 1 2.3 5.5M4.5 12l-2-2.3M4.5 12l2.4-2.1M12 7.8V12l2.8 1.8"/>'),
+  dots: svg('<circle class="f" cx="5.5" cy="12" r="1.9"/><circle class="f" cx="12" cy="12" r="1.9"/><circle class="f" cx="18.5" cy="12" r="1.9"/>'),
+  dotsCircle: svg('<circle cx="12" cy="12" r="9"/><circle class="f" cx="8" cy="12" r="1.2"/><circle class="f" cx="12" cy="12" r="1.2"/><circle class="f" cx="16" cy="12" r="1.2"/>'),
+  docPlus: svg('<path d="M14 3H9a2.5 2.5 0 0 0-2.5 2.5V11M14 3l5 5M14 3v5h5v10.5a2.5 2.5 0 0 1-2.5 2.5H13"/><circle cx="7" cy="17" r="4"/><path d="M7 15.3v3.4M5.3 17h3.4"/>'),
+  doc: svg('<path class="f" d="M7.5 3H14v5.5h5V18.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5v-13A2.5 2.5 0 0 1 7.5 3Z"/><path class="f" d="M15.3 3.3 18.7 7h-3.4V3.3Z"/><path class="cut" d="M8.5 12.5h7M8.5 16h7"/>'),
+  quiz: svg('<path class="f" d="M5.5 3.5h13A2.5 2.5 0 0 1 21 6v8.5a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 4V17h-2A2.5 2.5 0 0 1 3 14.5V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path class="cut" d="M10 8.3a2.1 2.1 0 1 1 3 1.9c-.6.3-1 .7-1 1.4M12 14h.01"/>'),
+  bulb: svg('<path class="f" d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5.9 1.1.9 1.8v.4h5.8v-.4c0-.7.3-1.3.9-1.8A6.5 6.5 0 0 0 12 2.5Z"/><path d="M9.8 19h4.4M10.8 21.5h2.4"/>'),
+  outline: svg('<path d="M4 6h.01M4 12h.01M8 6h12M11 12h9M11 18h9M7.5 12h.01M7.5 18h.01"/>'),
+  talk: svg('<path class="f" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9A2.5 2.5 0 0 1 17 6.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3A2.5 2.5 0 0 1 3 11.5v-5Z"/><path d="M19.5 9.5c.9.4 1.5 1.2 1.5 2.2v4.3a2.3 2.3 0 0 1-1.5 2.2V21l-3-2.7h-4"/>'),
+  wand: svg('<path d="M4 20 14.5 9.5"/><path class="f" d="m14 7.2 2.8 2.8 1.6-1.6a2 2 0 0 0-2.8-2.8L14 7.2Z"/><path d="M8 4v3M6.5 5.5h3M19.5 14v3M18 15.5h3M11 3h.01M20.5 10h.01"/>'),
+  speaker: svg('<path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
+  save: svg('<path d="M8 9.5H6.5A2.5 2.5 0 0 0 4 12v6.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V12a2.5 2.5 0 0 0-2.5-2.5H16M12 3v11.5M8.5 11.5 12 15l3.5-3.5"/>'),
+  check: svg('<path d="m5.5 12.5 4 4 9-9.5"/>'),
+  calClock: svg('<path d="M20 11V7.5A2.5 2.5 0 0 0 17.5 5h-11A2.5 2.5 0 0 0 4 7.5v10A2.5 2.5 0 0 0 6.5 20H11M4 9.5h16M8 3v3.5M16 3v3.5"/><circle cx="17" cy="17" r="4.5"/><path d="M17 14.8V17l1.5 1"/>'),
+  next: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="M7.5 12h9M12.8 8.3l3.7 3.7-3.7 3.7"/>'),
+  cards: svg('<rect x="4" y="8" width="13" height="12" rx="2.5" transform="rotate(-6 10 14)"/><path d="M9 5.5 17.5 5a2.5 2.5 0 0 1 2.6 2.3l.7 8.7"/>'),
+  text: svg('<path d="M4 6h16M4 10.5h11M4 15h16M4 19.5h9"/>'),
+  book: svg('<rect class="f" x="5" y="3" width="14" height="18" rx="2.5"/><path class="cut" d="M9 13l3-6.5 3 6.5M10 11h4M8.5 17h7"/>'),
+  checklist: svg('<path d="m4 6.5 1.5 1.5L8.5 5M4 13l1.5 1.5 3-3M4 19.5 5.5 21l3-3M12 7h8M12 13.5h8M12 20h8"/>'),
+  stack: svg('<rect class="f" x="3" y="9.5" width="18" height="11" rx="3"/><path d="M5.5 6.5h13M8 3.5h8"/>'),
+  wave: svg('<path d="M2 12h4l2-6 4 12 3-9 2 3h5"/>'),
+  scope: svg('<circle cx="12" cy="12" r="7.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
+  skip: svg('<path class="f" d="M3.5 6v12l8.5-6zM12 6v12l8.5-6z"/>'),
+  stop: svg('<rect class="f" x="6.5" y="6.5" width="11" height="11" rx="2"/>'),
+  mic: svg('<rect class="f" x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>'),
+  up: svg('<path d="M12 19V5m-6 6 6-6 6 6"/>'),
+  x: svg('<circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="m8.5 8.5 7 7M15.5 8.5l-7 7"/>'),
+  arrow: svg('<path d="M5 12h14m-5-5 5 5-5 5"/>'),
+  cpu: svg('<rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/>'),
+  pdf: svg('<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 13h7M8.5 16.5h7"/><rect class="f" x="8.5" y="6.5" width="4" height="3.5" rx=".6"/>'),
+  refresh: svg('<path d="M19 12a7 7 0 1 1-2-4.9M17.5 3v4.3h-4.3"/>'),
+  bubbles: svg('<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9A2.5 2.5 0 0 1 17 6.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3A2.5 2.5 0 0 1 3 11.5v-5Z"/><path d="M20 9.5c.6.4 1 1.2 1 2v4.5a2.3 2.3 0 0 1-1.5 2.2V21l-3-2.7H12"/>'),
+};
+const TOOL_ICON = { outline: ICON.outline, summary: ICON.text, quiz: ICON.quiz, flashcards: ICON.stack, keyTerms: ICON.book, practiceExam: ICON.checklist, examPlan: ICON.calClock, explain: ICON.bulb, weakSpots: ICON.wave, prioritize: ICON.scope };
+const MORE = ["summary", "keyTerms", "practiceExam", "flashcards", "examPlan", "weakSpots", "prioritize"];
+
+const GREETING = "Hi! I’m your Study Coach. Pick your notes, then ask me anything about them. I can make an outline, explain the key ideas, or quiz you one question at a time.";
+const LABEL = "Built-in coach · on this device";
+
+let hooks = { show() {}, toast() {}, refresh() {}, planWeek() {}, addPhoto() {}, openFile() {} };
+export const setCoachHooks = (h) => { hooks = { ...hooks, ...h }; };
+
+const fresh = () => ({ id: null, messages: [{ id: "hello", me: false, text: GREETING }], notes: null, quiz: null, lastSource: null, asked: new Set(), thinking: false, step: 0, newest: null, saved: null });
+const c = { ...fresh(), subject: "", pending: null, talksAfter: false, labels: new Set(), draft: "", timer: null, listening: false };
+const started = () => c.messages.some((m) => m.me);
+const subject = () => c.subject || D.allSubjects()[0].name;
+
+// ---------- history ----------
+const HISTORY = "session.coachHistory";
+// earlier versions kept the answers as HTML: their words are enough
+function textOf(m) {
+  if (m.text !== undefined) return m.text;
+  const box = document.createElement("div");
+  box.innerHTML = String(m.html || "").replace(/<(\/p|\/li|\/div|br)[^>]*>/g, "\n");
+  return box.textContent.replace(/🔊 Read it to me/g, "").replace(/\n{2,}/g, "\n").trim();
+}
+const history = () => D.store.get(HISTORY, [])
+  .map((h) => ({ ...h, messages: h.messages.map((m) => ({ id: m.id || D.uid(), me: m.me ?? m.role === "me", text: textOf(m) })) }))
+  .sort((a, b) => b.at.localeCompare(a.at));
+
+function persist() {
+  const first = c.messages.find((m) => m.me);
+  if (!first) return;
+  const title = first.text.trim().slice(0, 52) || "Study conversation";
+  c.id ||= D.uid();
+  const entry = { id: c.id, title, at: new Date().toISOString(), messages: c.messages.slice(-80) };
+  D.store.set(HISTORY, [entry, ...history().filter((h) => h.id !== c.id)].slice(0, 20));
+}
+// a chat left open by the version before this one goes to the history too
+(function keepOldChat() {
+  const old = D.store.get("session.coachChat", []);
+  if (old.length) {
+    const messages = old.map((m) => ({ id: D.uid(), me: m.role === "me", text: textOf(m) }));
+    const mine = messages.find((m) => m.me);
+    if (mine) D.store.set(HISTORY, [{ id: D.uid(), title: mine.text.slice(0, 52), at: new Date().toISOString(), messages }, ...history()].slice(0, 20));
+  }
+  D.store.remove("session.coachChat");
+})();
+
+function cancelReply() { clearTimeout(c.timer); c.timer = null; c.thinking = false; }
+function newConversation() {
+  cancelReply();
+  persist();
+  Object.assign(c, fresh(), { draft: "", pending: null, talksAfter: false });
+}
+// every time the Coach opens, it opens on a new conversation; the last one is kept in History
+export function freshCoach() { if (started() || c.quiz) newConversation(); }
+
+// ---------- drawing ----------
+const view = () => $("#view-coach");
+const tile = (attr, icon, title, detail, color) => `<button class="cs-tile" type="button" ${attr} style="--tc:${color}"><span class="cs-ico">${icon}</span><span class="cs-tt"><b>${title}</b><small>${detail}</small></span></button>`;
+
+// the one most useful thing to do now: a test that's close, cards that are back, or the latest notes
+function pick() {
+  const test = K.upcomingTests().find((t) => D.daysBetween(D.today(), t.date) <= 14);
+  if (test) return { kind: "test", color: "#ff9f0a", icon: ICON.calClock, title: `${test.title} is ${K.whenIs(test.date)}`, detail: "A few short sessions before it, so nothing piles up.", button: "Plan for it" };
+  const due = K.dueCount();
+  if (due) return { kind: "cards", color: "#ff6fa0", icon: ICON.cards, title: `${due} ${due === 1 ? "card is" : "cards are"} back today`, detail: "Explain them out loud: the quickest way to make them stay.", button: "Talk it through" };
+  const latest = K.documents()[0];
+  if (latest && !c.notes) return { kind: "note", color: "#7ab8e6", icon: ICON.doc, title: `Pick up “${latest.title}”`, detail: "The ideas that matter in it, explained simply.", button: "Explain it" };
+  return null;
+}
+
+// "Knows your 5 notes, 3 tasks and 2 tests."
+function contextLine() {
+  const parts = [[K.documents().length, "note"], [K.openTasks().length, "task"], [K.upcomingTests().length, "test"]].filter(([n]) => n).map(([n, w]) => plural(n, w));
+  const known = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `${known ? `Knows your ${known}. ` : ""}Nothing leaves this device.`;
+}
+
+function notesCard() {
+  const n = c.notes;
+  return `<div class="cs-notes ${n ? "on" : ""}">
+    <button class="cs-nbtn" type="button" data-coach="notes" aria-label="${n ? `Your notes: ${esc(n.title)}` : "Choose your notes"}">
+      <span class="cs-nico">${n ? ICON.doc : ICON.docPlus}</span>
+      <span class="cs-ntext"><small>Your notes</small><b>${n ? esc(n.title) : "Choose notes, a photo or a file"}</b></span>
+      <em>${n ? "Change" : "Choose"}</em></button>
+    ${n ? `<div class="cs-nrow"><label class="cs-subject"><span class="sr-only">Subject</span><select data-coach-subject>${D.allSubjects().map((s) => `<option ${s.name === subject() ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      ${n.stored ? "" : '<button class="cs-keep" type="button" data-coach="keep">Save to Notes</button>'}
+      <button class="cs-drop" type="button" data-coach="drop" aria-label="Stop using these notes">${ICON.x}</button></div>` : ""}</div>`;
+}
+
+function start() {
+  const hour = new Date().getHours();
+  const hello = hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const name = String(D.store.get("session.name", "") || "").trim().split(/\s+/)[0];
+  const p = pick();
+  return `<section class="coach-start" data-cols>
+    <div class="cs-hero" data-col="l"><span class="cs-orb" aria-hidden="true"><i></i></span>
+      <h2 class="cs-title">${hello}${name ? `, ${esc(name)}` : ""}</h2><p class="cs-ask">What shall we work on?</p>
+      <p class="cs-context">${ICON.lock}<span>${contextLine()}</span></p></div>
+    ${p ? `<article class="cs-pick" data-col="l" style="--pc:${p.color}"><p class="cs-pick-caps">${ICON.sparkles}<span>Picked for you</span></p>
+      <div class="cs-pick-row"><span class="cs-pick-ico">${p.icon}</span><span><b>${esc(p.title)}</b><small>${p.detail}</small></span></div>
+      <button class="cs-pick-btn" type="button" data-coach="pick" data-kind="${p.kind}">${ICON.arrow}<span>${p.button}</span></button></article>` : ""}
+    ${inColumn("l", notesCard())}
+    <div class="cs-grid" data-col="r">
+      ${tile('data-coach-tool="quiz"', ICON.quiz, "Quiz me", "One question at a time", "#ff9f0a")}
+      ${tile('data-coach-tool="explain"', ICON.bulb, "Explain", "The ideas that matter, simply", "#ffd60a")}
+      ${tile('data-coach-tool="outline"', ICON.outline, "Outline", "Main points and examples", "#7ab8e6")}
+      ${tile('data-coach="talk"', ICON.talk, "Talk it through", "Explain it out loud", "#ff6fa0")}</div>
+    <button class="cs-more" data-col="r" type="button" data-coach="tools">${ICON.dotsCircle}<span>More ways to study</span></button></section>`;
+}
+
+const AVATAR = `<span class="cv-face" aria-hidden="true">${ICON.sparkles}</span>`;
+function bubble(m) {
+  if (m.me) return `<div class="cv-row me"><div class="cv-bubble">${K.inline(m.text)}</div></div>`;
+  return `<div class="cv-row"><div class="cv-line">${AVATAR}<div class="cv-bubble ${m.id === c.newest && !calm() ? "fresh" : ""}">${K.answerHtml(m.text)}</div></div>
+    ${c.labels.has(m.id) ? `<p class="cv-label">${ICON.cpu}<span>${LABEL}</span></p>` : ""}</div>`;
+}
+const STEPS = ["Reading your notes", "Finding what matters", "Writing your answer"];
+const thinking = () => `<div class="cv-row"><div class="cv-line">${AVATAR.replace("cv-face", "cv-face works")}<div class="cv-bubble cv-think" role="status"><span class="cv-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${STEPS[0]}…</span></div></div></div>`;
+
+// after the latest answer: quick next steps, so nothing has to be typed
+function followUps() {
+  if (!started() || c.thinking || c.quiz || c.messages[c.messages.length - 1].me) return "";
+  const chip = (attr, icon, label, off = "") => `<button class="cf-chip" type="button" ${attr} ${off}>${icon}<span>${label}</span></button>`;
+  const last = c.messages[c.messages.length - 1];
+  const asked = c.messages.filter((m) => m.me).pop();
+  const inner = K.smallTalk(asked.text)
+    ? K.suggestions(c.notes).map((s) => chip(`data-coach-tool="${s.tool}" data-straight`, ICON[s.icon], s.title)).join("")
+    : chip('data-coach-say="Make it simpler."', ICON.wand, "Simpler")
+      + chip('data-coach-say="Give me one concrete example."', ICON.bulb, "An example")
+      + chip('data-coach-say="Quiz me on this."', ICON.quiz, "Quiz me")
+      + chip('data-coach="read"', ICON.speaker, "Read it to me")
+      + (c.saved === last.id ? chip('data-coach="save"', ICON.check, "Saved to Notes", "disabled") : chip('data-coach="save"', ICON.save, "Save to Notes"));
+  return `<div class="cf-row" role="group" aria-label="What next">${inner}</div>`;
+}
+
+function actionBar() {
+  if (!started()) return "";
+  const chip = (attr, icon, label, on = "") => `<button class="cchip ${on}" type="button" ${attr}>${icon}<span>${label}</span></button>`;
+  return `<div class="coach-chips" role="group" aria-label="Study tools">
+    ${chip('data-coach="notes"', c.notes ? ICON.doc : ICON.docPlus, c.notes ? esc(c.notes.title) : "Choose notes", c.notes ? "on" : "")}
+    ${c.quiz ? chip('data-coach="skip"', ICON.skip, "Skip") + chip('data-coach="stop-quiz"', ICON.stop, "Stop quiz")
+      : chip('data-coach-tool="quiz"', ICON.quiz, "Quiz me") + chip('data-coach-tool="explain"', ICON.bulb, "Explain") + chip('data-coach-tool="outline"', ICON.outline, "Outline") + chip('data-coach="tools"', ICON.dots, "More")}</div>`;
+}
+
+export function renderCoach({ scroll = false } = {}) {
+  const el = view();
+  const field = $("#ask-input");
+  const typing = field && document.activeElement === field;
+  const on = started();
+  const canSend = c.draft.trim() || c.thinking;
+  const sideways = [".coach-chips", ".cf-row"].map((s) => el.querySelector(s)?.scrollLeft || 0);
+  el.innerHTML = `
+    <header class="coach-head">
+      <span class="coach-orb" aria-hidden="true">${ICON.sparkles}</span>
+      <div><h1 class="coach-title" tabindex="-1">Study Coach</h1><p class="on-dev">${ICON.lock}<span>On device</span></p></div>
+      <div class="coach-btns">${a11yButton("coach")}
+        <button class="round-btn glassy" type="button" data-coach="new" aria-label="New conversation" ${on || c.quiz ? "" : "disabled"}>${ICON.compose}</button>
+        <button class="round-btn glassy" type="button" data-coach="history" aria-label="Conversation history">${ICON.history}</button>
+        <button class="round-btn glassy" type="button" data-coach="more" aria-label="More">${ICON.dots}</button></div>
+    </header>
+    ${on ? `<div class="cv" id="chat" aria-live="polite">${c.messages.map(bubble).join("")}${c.thinking ? thinking() : ""}${followUps()}</div>` : start()}
+    <div class="cv-foot">${actionBar()}
+      <form class="ask2" id="ask-form" autocomplete="off">
+        <label class="sr-only" for="ask-input">Ask your Study Coach</label>
+        <textarea id="ask-input" rows="1" maxlength="1200" enterkeyhint="send" placeholder="${c.quiz ? "Your answer…" : on ? "Ask about your notes…" : "Or ask anything…"}">${esc(c.draft)}</textarea>
+        <button class="round-btn glassy ask-mic ${c.listening ? "live" : ""}" type="button" data-coach="mic" ${c.thinking ? "disabled" : ""} aria-label="${c.listening ? "Stop listening" : "Say it instead of typing"}">${c.listening ? ICON.stop : ICON.mic}</button>
+        <button class="round-btn glassy send2 ${canSend ? "ready" : ""}" type="submit" ${canSend ? "" : "disabled"} aria-label="${c.thinking ? "Stop the answer" : "Send message"}">${c.thinking ? ICON.stop : ICON.up}</button>
+      </form></div>`;
+  [".coach-chips", ".cf-row"].forEach((s, i) => { const row = el.querySelector(s); if (row) row.scrollLeft = sideways[i]; });
+  el.querySelectorAll("[data-cols]").forEach(cardColumns);
+  c.newest = null;
+  grow();
+  if (typing) { const f = $("#ask-input"); f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
+  if (scroll) toEnd();
+}
+const toEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: calm() ? "auto" : "smooth" });
+function grow() {
+  const f = $("#ask-input");
+  if (!f) return;
+  f.style.height = "auto";
+  if (f.scrollHeight) f.style.height = `${Math.min(f.scrollHeight, 128)}px`;
+}
+
+// ---------- the chat ----------
+function add(me, text, labelled = false) {
+  const m = { id: D.uid(), me, text };
+  c.messages.push(m);
+  if (labelled) c.labels.add(m.id);
+  if (!me) c.newest = m.id;
+  return m;
+}
+const done = () => { persist(); renderCoach({ scroll: true }); };
+
+function send(text, tool = null) {
+  if (c.listening) { listener.cancel(); c.listening = false; }
+  const prompt = text.trim();
+  if (!prompt || c.thinking) return;
+  if (c.quiz && !tool) { answerQuiz(prompt); return; }
+  if (tool === "quiz" || (!tool && (K.inferTool(prompt) === "quiz" || (c.lastSource && K.isAgain(prompt))))) { startQuiz(prompt); return; }
+  c.draft = "";
+  c.quiz = tool ? null : c.quiz;
+  add(true, prompt);
+  c.thinking = true;
+  done();
+  // the answer is found at once; a moment of the dots shows that it's on its way
+  c.timer = setTimeout(() => {
+    const answer = K.coachReply(c.messages, { attachment: c.notes, tool, subject: subject() });
+    c.thinking = false;
+    add(false, answer, true);
+    haptic(20);
+    done();
+  }, calm() ? 150 : 650);
+}
+
+// ---------- the quiz, in the chat ----------
+function startQuiz(prompt) {
+  c.draft = "";
+  add(true, prompt);
+  const source = c.notes || (K.isAgain(prompt) ? c.lastSource : null) || K.relevantDocuments(prompt)[0] || c.lastSource;
+  if (!source) {
+    add(false, "Which notes should I quiz you on? Pick them and we’ll start.");
+    done();
+    c.talksAfter = false;
+    chooseNotes("quiz");
+    return;
+  }
+  const quiz = K.makeQuiz(source, source.id === c.lastSource?.id ? c.asked : new Set());
+  if (!quiz) { add(false, "These notes are too short for a quiz. Add a longer page and try again."); done(); return; }
+  if (source.id !== c.lastSource?.id) c.asked = new Set();
+  c.quiz = quiz;
+  c.lastSource = source;
+  quiz.questions.forEach((q) => c.asked.add(q.prompt));
+  add(false, K.quizOpening(quiz));
+  haptic();
+  done();
+}
+function answerQuiz(attempt) {
+  c.draft = "";
+  add(true, attempt);
+  const answer = K.quizReply(c.quiz, attempt);
+  if (K.quizDone(c.quiz)) { K.saveMissed(c.quiz, subject()); c.quiz = null; haptic(30); } else haptic();
+  add(false, answer);
+  done();
+}
+function stopQuiz() {
+  if (!c.quiz) return;
+  K.saveMissed(c.quiz, subject());
+  c.quiz = null;
+  add(false, "Quiz stopped. Say **again** whenever you want another round.");
+  done();
+}
+
+// ---------- the notes it works with ----------
+function useNotes(doc) {
+  c.notes = doc;
+  if (doc.subject) c.subject = doc.subject;
+  haptic();
+}
+function runPending() {
+  const tool = c.pending;
+  c.pending = null;
+  if (c.talksAfter) { c.talksAfter = false; renderCoach(); talkItThrough(); } else if (tool) runTool(tool); else renderCoach();
+}
+// "Which notes?": the newest ones, a photo, a file or the sample page
+async function chooseNotes(tool = null) {
+  c.pending = tool;
+  const docs = K.documents();
+  const { title, transcript } = E.SAMPLE;
+  const options = docs.slice(0, 6).map((d) => ({ label: d.title, run: () => { useNotes(d); runPending(); } }));
+  options.push({ label: "Choose a photo", run: () => hooks.addPhoto() }, { label: "Open a file", run: () => hooks.openFile() });
+  if (!docs.some((d) => d.title.startsWith(title))) options.push({ label: `Sample notes: ${title}`, run: () => { useNotes({ id: "sample", subject: "Physics", title, text: transcript.join("\n"), stored: false }); runPending(); } });
+  const i = await glassDialog({ title: "Which notes?", buttons: options.map((o) => o.label) });
+  if (i >= 0) options[i].run();
+  else { c.pending = null; c.talksAfter = false; }
+}
+// a photo's words or a file that was just opened
+export function coachUses({ id = "file", title, text, subject: of = "", stored = false }) {
+  useNotes({ id, title, text, subject: of, stored });
+  hooks.show();
+  runPending();
+}
+export function openNoteInCoach(id, tool = null) {
+  const doc = K.documents().find((d) => d.id === id);
+  newConversation();
+  if (doc) useNotes(doc);
+  hooks.show();
+  if (doc && tool) runTool(tool);
+}
+
+function runTool(tool) {
+  if (c.thinking) return;
+  if (K.TOOLS[tool].needsNotes && !c.notes) { c.talksAfter = false; chooseNotes(tool); return; }
+  send(K.TOOLS[tool].prompt, tool);
+}
+
+function keepNotes() {
+  const n = c.notes;
+  if (!n || n.stored) return;
+  const note = D.addToLibrary(n.title, n.text.split(/\r?\n/), subject());
+  D.library.update(note.id, { file: true, subject: subject() });
+  c.notes = { ...n, id: note.id, subject: subject(), stored: true };
+  haptic(20);
+  renderCoach();
+  say(`Saved to ${subject()} and added to Coach knowledge.`);
+}
+const say = (message) => glassAlert({ title: "Study Coach", message });
+
+// ---------- the latest answer: listen, keep, export ----------
+const lastAnswer = () => c.messages.filter((m) => !m.me).pop();
+function readAnswer() {
+  const lines = [];
+  for (const line of K.plainAnswer(lastAnswer().text).split("\n").map((l) => l.trim())) {
+    if (["answers", "answer key", "marking guide"].includes(line.toLowerCase())) break; // they stay hidden
+    if (line) lines.push(line.replace(/^• /, ""));
+  }
+  openReadToMe("", lines);
+}
+function saveAnswer() {
+  const m = lastAnswer();
+  const question = c.messages.filter((x) => x.me).pop()?.text || "Study Coach";
+  D.library.add({ id: D.uid(), title: K.SAVED_ANSWER + question.trim().slice(0, 48), subject: "", text: K.plainAnswer(m.text), created: D.today() });
+  c.saved = m.id;
+  haptic(20);
+  renderCoach();
+}
+function saveToSubject() {
+  if (!started()) { say("Ask your Study Coach for a reply first."); return; }
+  const text = lastAnswer().text;
+  let to = D.allSubjects()[0].name;
+  const page = openPage({
+    title: "Save Coach Note", back: "Cancel", sheet: true, large: true, a11y: false,
+    action: { label: "Save", run(api) {
+      D.library.add({ id: D.uid(), title: "Study Coach Note", subject: to, text: K.plainAnswer(text), created: D.today(), file: true });
+      api.close();
+      say(`Saved to ${to}.`);
+    } },
+    render(body) {
+      body.innerHTML = `<div class="ap-wrap form"><h3 class="fg-h">Save this reply</h3><div class="fg"><p class="fg-reply">${esc(K.plainAnswer(text))}</p></div>
+        <h3 class="fg-h">Subject</h3><div class="fg"><label class="fg-row"><span>Subject</span><select data-to>${D.allSubjects().map((s) => `<option>${esc(s.name)}</option>`).join("")}</select></label></div></div>`;
+    },
+  });
+  page.body.addEventListener("change", (e) => { if (e.target.matches("[data-to]")) to = e.target.value; });
+}
+
+// The answer as a PDF, made here
+async function exportAnswer() {
+  const text = K.plainAnswer(lastAnswer().text);
+  await shareFile(await makePdf({ name: "Study-Coach-Note", width: 612, height: 792, margin: 40, blocks: text.split("\n").map((line) => ({ text: line, size: 14, line: 17 })) }));
+}
+
+// ---------- history ----------
+function openHistory() {
+  const page = openPage({
+    title: "Coach History", back: null, sheet: true, className: "plain-sheet lead-title", actionLast: true,
+    action: { label: "Done", run: (api) => api.close() },
+    render(body) {
+      const items = history();
+      body.innerHTML = items.length
+        ? `<div class="ch-list">${items.map((h) => `<div class="ch-row" data-row="${h.id}"><button class="ch-open" type="button" data-open="${h.id}">
+            <b><span>${esc(h.title)}</span>${h.id === c.id ? "<em>OPEN</em>" : ""}</b>
+            <small>${esc(h.messages[h.messages.length - 1]?.text || "")}</small>
+            <i>${new Date(h.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${new Date(h.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</i></button></div>`).join("")}</div>`
+        : `<div class="ch-none">${ICON.bubbles}<b>No conversations yet</b><p>Your Study Coach conversations will be saved privately on this device.</p></div>`;
+    },
+  });
+  const remove = (id) => {
+    D.store.set(HISTORY, history().filter((h) => h.id !== id));
+    if (c.id === id) { cancelReply(); Object.assign(c, fresh()); renderCoach(); }
+    page.rerender();
+  };
+  swipeToDelete(page.body, ".ch-row", (row) => remove(row.dataset.row));
+  page.body.addEventListener("click", (e) => {
+    const id = e.target.closest("[data-open]")?.dataset.open;
+    const h = id && history().find((x) => x.id === id);
+    if (!h) return;
+    cancelReply();
+    persist();
+    Object.assign(c, fresh(), { id: h.id, messages: h.messages, draft: "" });
+    page.close();
+    renderCoach({ scroll: true });
+  });
+}
+
+// ---------- talk it through (CoachTalk in the app) ----------
+// About the notes open here, or else the cards that are back; with neither, the
+// notes are chosen first. It starts with ideas that weren't talked about lately.
+const TALK_RECENT = "session.talkRecent";
+const recentTalk = () => D.store.get(TALK_RECENT, []);
+const preferringNew = (items, sentence) => {
+  const seen = new Set(recentTalk());
+  return [...items.filter((x) => !seen.has(sentence(x))), ...items.filter((x) => seen.has(sentence(x)))];
+};
+// a card as an idea to talk about: "el perro – the dog", or the sentence with its gap filled in
+function ideaSentence(card) {
+  if (/ = _____$/.test(card.question)) return `${card.answer} – ${card.question.replace(/ = _____$/, "")}`;
+  if (card.question.includes("_____")) return card.question.replace("_____", card.answer);
+  return `${card.question} — ${card.answer}`;
+}
+// up to three cards: the ones that are back first, one language at a time
+function cardTalk() {
+  const ordered = preferringNew(D.cards.all().slice().sort((a, b) => a.due.localeCompare(b.due)), ideaSentence);
+  if (!ordered.length) return null;
+  const language = ordered[0].language || null;
+  const chosen = ordered.filter((x) => (x.language || null) === language).slice(0, E.IDEA_COUNT);
+  return { ideas: chosen.map((x, i) => ({ id: i, sentence: ideaSentence(x), lineIndices: [] })), pageLines: [], language, cardIds: chosen.map((x) => x.id) };
+}
+// a page of notes: its strongest ideas, the ones not talked about lately first
+function noteTalk(lines) {
+  if (!lines.length) return null;
+  const d = E.distill(lines, E.IDEA_COUNT * 3);
+  const picked = preferringNew(d.ideas, (i) => i.sentence).slice(0, E.IDEA_COUNT);
+  if (!picked.length) return null;
+  const language = E.vocabularyPairs(lines) ? guessTermLanguage(d.prompts.map((x) => x.answer)) : null;
+  return { ideas: picked.map((i, n) => ({ ...i, id: n })), pageLines: lines, language, cardIds: [] };
+}
+function startTalk(talk) {
+  haptic();
+  const said = talk.ideas.map((i) => i.sentence);
+  D.store.set(TALK_RECENT, [...said, ...recentTalk().filter((x) => !said.includes(x))].slice(0, 30));
+  openBuddy({
+    ideas: talk.ideas, pageLines: talk.pageLines, language: talk.language,
+    onFinish: (review) => { D.bringBackTomorrow(review.map((i) => talk.cardIds[i]).filter(Boolean)); hooks.refresh(); },
+  });
+}
+export function talkItThrough() {
+  if (c.notes) {
+    const talk = noteTalk(c.notes.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+    if (talk) { startTalk(talk); return; }
+    add(true, "Talk it through");
+    add(false, "These notes are a bit short to talk through. Add a few full sentences and try again.");
+    done();
+    return;
+  }
+  const cards = cardTalk();
+  if (cards) startTalk(cards);
+  else { c.talksAfter = true; chooseNotes(); }
+}
+function talkAboutCards() {
+  const cards = cardTalk();
+  if (cards) startTalk(cards); else talkItThrough();
+}
+
+// ---------- the microphone next to the field ----------
+// What's said is written into the field, to check and send. Where the browser
+// can't recognise speech, the keyboard opens and its own microphone does it.
+function toggleMic() {
+  if (c.listening) { listener.stop(); return; }
+  if (!canListen() || sessionStorage.getItem("session.speechUnavailable") === "1") {
+    $("#ask-input")?.focus();
+    hooks.toast("Tap the microphone on your keyboard and say it.");
+    return;
+  }
+  haptic();
+  const base = c.draft.trim();
+  const show = (text) => { c.draft = [base, text].filter(Boolean).join(" "); const f = $("#ask-input"); if (f) { f.value = c.draft; typed(); } };
+  const mark = (on) => {
+    c.listening = on;
+    const b = $(".ask-mic");
+    if (!b) return;
+    b.classList.toggle("live", on);
+    b.innerHTML = on ? ICON.stop : ICON.mic;
+    b.setAttribute("aria-label", on ? "Stop listening" : "Say it instead of typing");
+  };
+  listener.start("en", {
+    onState: mark,
+    onUpdate: show,
+    onResult: (guesses) => { if (guesses[0]) show(guesses[0]); },
+    onProblem: (kind) => {
+      mark(false);
+      if (kind === "unheard") { hooks.toast("I didn’t hear anything. Tap the microphone and try again."); return; }
+      sessionStorage.setItem("session.speechUnavailable", "1");
+      $("#ask-input")?.focus();
+      hooks.toast("Speaking doesn’t work in this browser. Tap the microphone on your keyboard and say it.");
+    },
+  });
+}
+function typed() {
+  grow();
+  const b = $(".send2");
+  const ready = Boolean(c.draft.trim());
+  if (b && !c.thinking) { b.classList.toggle("ready", ready); b.disabled = !ready; }
+}
+
+// ---------- one listener for every tap ----------
+const toolMenu = (anchor, withTalk) => popMenu(anchor, [
+  ...MORE.map((t) => ({ label: K.TOOLS[t].title, icon: TOOL_ICON[t], on: () => runTool(t) })),
+  ...(withTalk ? [{ label: "Talk it through", icon: ICON.talk, on: talkItThrough }] : []),
+], { width: 240, align: withTalk ? "right" : "center" });
+
+const TAPS = {
+  new() { newConversation(); haptic(); renderCoach(); window.scrollTo(0, 0); },
+  history: openHistory,
+  more: (t) => popMenu(t, [
+    { label: "Save last answer to my notes", icon: ICON.save, on: saveToSubject },
+    { label: "Export last answer as PDF", icon: ICON.pdf, on: exportAnswer },
+    { label: "Refresh my study library", icon: ICON.refresh, on: () => { haptic(); renderCoach(); } },
+  ]),
+  notes() { haptic(); c.talksAfter = false; chooseNotes(); },
+  drop() { c.notes = null; renderCoach(); },
+  keep: keepNotes,
+  tools: (t) => toolMenu(t, started()),
+  talk: talkItThrough,
+  pick(t) {
+    haptic();
+    if (t.dataset.kind === "test") hooks.planWeek();
+    else if (t.dataset.kind === "cards") talkAboutCards();
+    else { const latest = K.documents()[0]; if (latest) { useNotes(latest); runTool("explain"); } }
+  },
+  skip() { answerQuiz("skip"); },
+  "stop-quiz": stopQuiz,
+  read() { haptic(); readAnswer(); },
+  save: saveAnswer,
+  mic: toggleMic,
+};
+view().addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.answers) {
+    const box = t.parentElement;
+    const open = t.getAttribute("aria-expanded") !== "true";
+    t.setAttribute("aria-expanded", open);
+    t.firstElementChild.textContent = `${open ? "Hide" : "Show"} ${d.answers}`;
+    box.querySelector(".ca-hidden").hidden = !open;
+    box.querySelector(".ca-try").hidden = open;
+    return;
+  }
+  // after "hello" a tool runs with whatever it knows, without asking for notes first
+  if (d.coachTool) { haptic(); if (d.straight !== undefined) send(K.TOOLS[d.coachTool].prompt, d.coachTool); else runTool(d.coachTool); return; }
+  if (d.coachSay) { haptic(); send(d.coachSay); return; }
+  if (d.coach) TAPS[d.coach]?.(t);
+});
+view().addEventListener("submit", (e) => {
+  if (e.target.id !== "ask-form") return;
+  e.preventDefault();
+  if (c.thinking) { cancelReply(); haptic(); renderCoach(); return; }
+  send(c.draft);
+});
+view().addEventListener("input", (e) => { if (e.target.id === "ask-input") { c.draft = e.target.value; typed(); } });
+view().addEventListener("change", (e) => { if (e.target.matches("[data-coach-subject]")) c.subject = e.target.value; });
+view().addEventListener("keydown", (e) => {
+  if (e.target.id === "ask-input" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!c.thinking) send(c.draft); }
+});

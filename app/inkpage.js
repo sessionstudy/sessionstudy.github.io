@@ -1,0 +1,584 @@
+// The page to write on (iPad), like NoteSketchView in the app: pens, a
+// highlighter and an eraser in every size on black, white or cream paper.
+// Apple Pencil writes and a finger scrolls; two fingers zoom.
+import { esc, haptic, openPage, popMenu } from "./ui.js";
+import * as D from "./data.js";
+import * as I from "./ink.js";
+
+const ICON = {
+  undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4 4 8.5l4.5 4.5M4.5 8.5h9.3a5.2 5.2 0 0 1 0 10.4H10"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.5 4 4.5 4.5-4.5 4.5M19.5 8.5h-9.3a5.2 5.2 0 0 0 0 10.4H14"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 20.5 10.3 7.2h3.4l4.1 13.3M8 14.9c2.4 1.7 5.6 1.7 8 0"/><path class="f" d="M10.3 7.7 12 2.3l1.7 5.4z"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 17.2 6.8"/><path class="f" d="m18.3 4.2 1.5 1.5a.9.9 0 0 1 0 1.2l-.6.6-2.7-2.7.6-.6a.9.9 0 0 1 1.2 0zM4 20l1-2.8L6.8 19z"/></svg>',
+  highlighter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 11.4 16 3.6a1.6 1.6 0 0 1 2.3 0l1.6 1.6a1.6 1.6 0 0 1 0 2.3l-7.8 7.8M8.2 11.4l3.9 3.9M8.2 11.4l-1.1 3.2-1.7 2.9 2.9-.4 2.2-1 1.6-.8M4 21h16"/></svg>',
+  eraser: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 4.4a2 2 0 0 1 2.8 0l3.7 3.7a2 2 0 0 1 0 2.8l-8.3 8.3a2 2 0 0 1-2.8 0l-3.7-3.7a2 2 0 0 1 0-2.8zM9 8.9l6.5 6.5"/><path class="fill" d="M9 8.9l6.5 6.5 4.5-4.5a2 2 0 0 0 0-2.8l-3.7-3.7a2 2 0 0 0-2.8 0z"/></svg>',
+  lasso: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.8 14.9c4.1-.4 7-2.6 7-5.4C20.8 6.4 17 4 12.2 4S3.5 6.4 3.5 9.5c0 2.3 2 4.2 5 5M9.3 16.2c-1.3-1.1-.6-3 1.3-3 2.6 0 4.1 2 3.5 3.9-.5 1.6-2.2 2.7-4.4 2.9"/></svg>',
+  paper: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg>',
+};
+const NAMES = { pen: "Pen", pencil: "Pencil", highlighter: "Highlighter", eraser: "Eraser", lasso: "Select" };
+const capital = (word) => word[0].toUpperCase() + word.slice(1);
+const BOTTOM = 130;       // the last line can scroll up from under the tools
+const MAX_ZOOM = 5;
+let clip = null;          // strokes that were cut or copied
+
+export function openInkPage({ title = "", ink, onPause, onDone }) {
+  const kit = I.loadKit();
+  let paper = ink ? { ...ink.paper } : I.lastPaper();
+  let strokes = ink ? ink.strokes : [];
+  let image = ink?.image || null;
+  let picture = null;                    // the image, ready to draw
+  let fingerDraws = D.store.get("session.fingerDraws", true);
+  let panel = null;
+  const past = [], future = [];
+  let cleanup = () => {};
+  const current = () => ({ paper, strokes, image });
+
+  const page = openPage({
+    title: title || "Write by hand", cover: true, className: "rounded ink-page",
+    render(body) {
+      body.innerHTML = `
+        <header class="ap-bar"><button class="ap-back text ink-clear" type="button" data-ink="clear">Clear</button>
+          <h1 class="ap-title">${esc(title || "Write by hand")}</h1>
+          <span class="ap-right"><button class="ap-action" type="button" data-ink="done">Done</button></span></header>
+        <div class="ink-stage" role="img" aria-label="Page to write on. Write with Apple Pencil or your finger.">
+          <canvas class="ink-base"></canvas><canvas class="ink-live"></canvas><i class="ink-tip" hidden></i></div>
+        <div class="ink-dock"><div class="ink-panel ink-glass" hidden></div>
+          <div class="ink-bar ink-glass"><div class="ink-options"></div><div class="ink-tools" role="toolbar" aria-label="Writing tools"></div></div></div>`;
+    },
+  });
+  const $ = (selector) => page.body.querySelector(selector);
+  const stage = $(".ink-stage"), base = $(".ink-base"), live = $(".ink-live"), tip = $(".ink-tip");
+  const g = base.getContext("2d", { alpha: false });
+  const l = live.getContext("2d", { desynchronized: true });
+
+  // ---------- the view: where the page is, and how far it's zoomed in ----------
+  const view = { x: 0, y: 0, z: 1 };
+  let W = 1, H = 1, ratio = 1;
+  const pageSize = () => {
+    let right = picture ? picture.x + picture.w : 0, bottom = picture ? picture.y + picture.h : 0;
+    for (const stroke of strokes) { const s = I.shapeOf(stroke); right = Math.max(right, s.x1); bottom = Math.max(bottom, s.y1); }
+    // the page grows as it fills up; one written in landscape keeps its width
+    return { w: Math.max(W, right + 24), h: Math.max(H * 1.4, bottom + H * 0.6) };
+  };
+  let size = { w: 1, h: 1 };
+  const limits = () => ({ x: Math.max(0, size.w * view.z - W), y: Math.max(0, size.h * view.z + BOTTOM - H) });
+  const toPage = (x, y) => ({ x: (x + view.x) / view.z, y: (y + view.y) / view.z });
+  const place = (context) => context.setTransform(ratio * view.z, 0, 0, ratio * view.z, -view.x * ratio, -view.y * ratio);
+
+  let hidden = null;    // strokes being moved: drawn on top meanwhile
+  function drawBase() {
+    place(g);
+    const area = { x: view.x / view.z, y: view.y / view.z, w: W / view.z, h: H / view.z };
+    I.drawPaperOn(g, paper, area);
+    if (picture) g.drawImage(picture.canvas, picture.x, picture.y, picture.w, picture.h);
+    for (const stroke of strokes) {
+      if (hidden?.has(stroke)) continue;
+      const s = I.shapeOf(stroke);
+      if (s.x1 >= area.x && s.x0 <= area.x + area.w && s.y1 >= area.y && s.y0 <= area.y + area.h) I.drawStroke(g, stroke, paper, s.path);
+    }
+  }
+  const clearLive = () => { l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, live.width, live.height); place(l); };
+
+  let frame = 0, baseDue = false;
+  const paint = (all = false) => {
+    baseDue ||= all;
+    // frames pause in a background tab: a timer keeps it going there
+    frame ||= document.hidden ? setTimeout(flush, 16) : requestAnimationFrame(flush);
+  };
+  function flush() {
+    frame = 0;
+    if (baseDue) drawBase();
+    baseDue = false;
+    drawLive();
+  }
+
+  function fit() {
+    const box = stage.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    // the page is measured as it stands, not on its way in
+    W = stage.clientWidth; H = stage.clientHeight; ratio = Math.min(3, devicePixelRatio || 1);
+    for (const canvas of [base, live]) { canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio); }
+    settle();
+    paint(true);
+  }
+  const settle = () => {
+    size = pageSize();
+    const max = limits();
+    view.x = Math.min(max.x, Math.max(0, view.x)); view.y = Math.min(max.y, Math.max(0, view.y));
+  };
+
+  // ---------- steps to undo ----------
+  function change(next, nextImage = image) {
+    past.push({ strokes, image, picture });
+    if (past.length > 200) past.shift();
+    future.length = 0;
+    if (nextImage !== image) { image = nextImage; if (!image) picture = null; }
+    strokes = next;
+    size = pageSize();
+    refresh();
+  }
+  function step(from, to) {
+    if (!from.length) return;
+    haptic();
+    to.push({ strokes, image, picture });
+    ({ strokes, image, picture } = from.pop());
+    if (image && !picture) showImage();
+    selection = null;
+    settle();
+    refresh();
+    paint(true);
+  }
+  const undo = () => step(past, future);
+  const redo = () => step(future, past);
+
+  const showImage = () => I.pictureInk(image, paper).then((ready) => { picture = image ? ready : null; size = pageSize(); paint(true); }).catch(() => {});
+
+  // ---------- writing ----------
+  let stroke = null;      // being written
+  let ghosts = [];        // where the pen is about to be, drawn early
+  let eraser = null;      // { at, before }
+  let loop = null;        // the lasso's line
+  let selection = null;   // { strokes: Set, dx, dy, box }
+  let drag = null;
+
+  const inkOf = (tool) => ({ k: tool, c: kit[tool].color, w: kit[tool].width, o: kit[tool].opacity });
+  // how wide the stroke is here: pressure, and a pencil on its side shades
+  function force(e, tool) {
+    if (tool === "highlighter") return 1;
+    if (e.pointerType !== "pen" || !e.pressure) return 1;
+    const press = tool === "pencil" ? 0.55 + e.pressure * 0.9 : 0.5 + e.pressure;
+    const lean = tool === "pencil" && e.altitudeAngle !== undefined ? Math.max(0, 0.85 - e.altitudeAngle) * 6 : 0;
+    return Math.min(4, press + lean);
+  }
+  const pointOf = (e, tool) => { const at = toPage(e.clientX - corner.x, e.clientY - corner.y); return { ...at, f: force(e, tool) }; };
+  let corner = { x: 0, y: 0 };
+
+  function begin(e) {
+    corner = stage.getBoundingClientRect();
+    if (panel) openPanel(null);
+    const at = pointOf(e, kit.tool);
+    if (I.writes(kit.tool)) stroke = { ...inkOf(kit.tool), points: [at] };
+    else if (kit.tool === "eraser") { eraser = { at, before: strokes, image }; rub(at, at); }
+    else if (selection && inside(at)) drag = { from: at, moved: false };
+    else { selection = null; loop = [at]; }
+    paint(!!eraser);
+  }
+  function move(e) {
+    const events = e.getCoalescedEvents?.() || [];
+    for (const step_ of events.length ? events : [e]) {
+      const at = pointOf(step_, kit.tool);
+      if (stroke) {
+        const last = stroke.points.at(-1);
+        // the hand's tremble is evened out a little; the pen still leads
+        const ease = e.pointerType === "pen" ? 0.65 : 0.5;
+        const next = { x: last.x + (at.x - last.x) * ease, y: last.y + (at.y - last.y) * ease, f: last.f + (at.f - last.f) * 0.35 };
+        if (Math.hypot(next.x - last.x, next.y - last.y) > 0.35 / view.z) stroke.points.push(next);
+        stroke.tip = at;
+      } else if (eraser) { rub(eraser.at, at); eraser.at = at; }
+      else if (loop) loop.push(at);
+      else if (drag) {
+        selection.dx = at.x - drag.from.x; selection.dy = at.y - drag.from.y;
+        if (!drag.moved && Math.hypot(selection.dx, selection.dy) * view.z > 5) { drag.moved = true; hidden = selection.strokes; paint(true); }
+      }
+    }
+    ghosts = stroke ? (e.getPredictedEvents?.() || []).slice(0, 3).map((x) => pointOf(x, kit.tool)) : [];
+    paint();
+  }
+  function finish(cancelled = false) {
+    if (stroke) {
+      const { tip: end, ...done } = stroke;
+      stroke = null; ghosts = [];
+      if (!cancelled) {
+        if (end) done.points.push(end);
+        if (done.k === "highlighter") done.points = I.straighten(done.points, done.w);
+        done.points = I.simplify(done.points);
+        change([...strokes, done]);
+        place(g);
+        I.drawStroke(g, done, paper);
+      }
+    } else if (eraser) {
+      const { before, image: was } = eraser;
+      eraser = null;
+      const now = strokes, nowImage = image;
+      if (now !== before || nowImage !== was) {
+        strokes = before; image = was;
+        if (!cancelled) change(now, nowImage);
+        paint(true);
+      }
+    } else if (loop) {
+      const line = loop;
+      loop = null;
+      if (!cancelled) circle(line);
+    } else if (drag) {
+      const { moved } = drag;
+      drag = null;
+      hidden = null;
+      if (moved && !cancelled) {
+        const { dx, dy } = selection;
+        const shifted = new Map([...selection.strokes].map((s) => [s, { ...s, points: s.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) }]));
+        change(strokes.map((s) => shifted.get(s) || s));
+        select([...shifted.values()]);
+        paint(true);
+      } else if (moved) { selection.dx = selection.dy = 0; paint(true); }
+      else if (!cancelled) menu();
+    }
+    paint();
+  }
+
+  // ---------- rubbing out ----------
+  const away = (p, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, d = dx * dx + dy * dy;
+    const t = d ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / d)) : 0;
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  };
+  function rub(a, b) {
+    const precise = kit.eraser.precise;
+    const r = (precise ? kit.eraser.width / 2 : 6) / view.z;
+    const box = { x0: Math.min(a.x, b.x) - r, x1: Math.max(a.x, b.x) + r, y0: Math.min(a.y, b.y) - r, y1: Math.max(a.y, b.y) + r };
+    let touched = false;
+    const left = [];
+    for (const s of strokes) {
+      const shape = I.shapeOf(s);
+      if (shape.x1 < box.x0 || shape.x0 > box.x1 || shape.y1 < box.y0 || shape.y0 > box.y1) { left.push(s); continue; }
+      const curve = I.curveOf(s.points, Math.min(2, r / 3));
+      const close = precise ? r : r + s.w / 2;
+      const out = curve.map((p) => away(p, a, b) > close);
+      if (out.every(Boolean)) { left.push(s); continue; }
+      touched = true;
+      if (!precise) continue;
+      // what's left on both sides of the eraser goes on as strokes of its own
+      let run = [];
+      const keep = () => { if (run.length > 1) left.push({ ...s, points: I.simplify(run, 0.15) }); run = []; };
+      curve.forEach((p, i) => (out[i] ? run.push(p) : keep()));
+      keep();
+    }
+    // a picture from before goes as a whole
+    if (!precise && picture && b.x > picture.x && b.x < picture.x + picture.w && b.y > picture.y && b.y < picture.y + picture.h) { image = null; picture = null; touched = true; }
+    if (touched) { strokes = left; paint(true); }
+  }
+
+  // ---------- selecting ----------
+  function circle(line) {
+    if (line.length < 4) { if (clip) menu(line[0]); return; }
+    const within = (p) => {
+      let odd = false;
+      for (let i = 0, j = line.length - 1; i < line.length; j = i++) {
+        const a = line[i], b = line[j];
+        if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
+      }
+      return odd;
+    };
+    const found = strokes.filter((s) => { const { curve } = I.shapeOf(s); return curve.filter(within).length > curve.length / 2; });
+    if (found.length) { haptic(); select(found); }
+  }
+  function select(list) {
+    const boxes = list.map(I.shapeOf);
+    selection = {
+      strokes: new Set(list), dx: 0, dy: 0,
+      box: { x0: Math.min(...boxes.map((b) => b.x0)) - 10, y0: Math.min(...boxes.map((b) => b.y0)) - 10, x1: Math.max(...boxes.map((b) => b.x1)) + 10, y1: Math.max(...boxes.map((b) => b.y1)) + 10 },
+    };
+  }
+  const inside = (p) => p.x > selection.box.x0 && p.x < selection.box.x1 && p.y > selection.box.y0 && p.y < selection.box.y1;
+  // copies land a little to the side, so both can be seen
+  const copyOf = (list, dx, dy) => list.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) }));
+  function add(list) { change([...strokes, ...list]); select(list); paint(true); }
+  function drop() { change(strokes.filter((s) => !selection.strokes.has(s))); selection = null; paint(true); }
+  function menu(at) {
+    const box = selection ? selection.box : { x0: at.x, x1: at.x, y0: at.y, y1: at.y };
+    const anchor = document.createElement("i");
+    anchor.className = "ink-anchor";
+    anchor.style.cssText = `left:${((box.x0 + box.x1) / 2) * view.z - view.x}px;top:${box.y0 * view.z - view.y}px;height:${(box.y1 - box.y0) * view.z}px`;
+    stage.append(anchor);
+    const chosen = selection ? strokes.filter((s) => selection.strokes.has(s)) : [];
+    popMenu(anchor, selection ? [
+      { label: "Cut", on: () => { clip = chosen; drop(); } },
+      { label: "Copy", on: () => { clip = chosen; } },
+      { label: "Duplicate", on: () => add(copyOf(chosen, 24, 24)) },
+      { label: "Delete", danger: true, on: drop },
+    ] : [{ label: "Paste", on: () => { const s = clip.map(I.shapeOf); add(copyOf(clip, at.x - Math.min(...s.map((x) => x.x0)), at.y - Math.min(...s.map((x) => x.y0)))); } }], { width: 200, align: "center" });
+    anchor.remove();
+  }
+
+  function drawLive() {
+    clearLive();
+    // on light paper the highlighter darkens what it covers while it's being drawn too
+    live.style.mixBlendMode = stroke?.k === "highlighter" && !I.isDark(paper) ? "multiply" : "";
+    if (stroke) {
+      const points = [...stroke.points, ...(stroke.tip ? [stroke.tip] : []), ...ghosts];
+      const now = { ...stroke, points };
+      I.drawStroke(l, now, paper, I.shapeOf(now).path);
+    }
+    const dash = () => { l.strokeStyle = I.isDark(paper) ? "rgba(255,255,255,.75)" : "rgba(0,0,0,.55)"; l.lineWidth = 1.5 / view.z; l.setLineDash([6 / view.z, 5 / view.z]); l.stroke(); l.setLineDash([]); };
+    if (loop) { l.beginPath(); loop.forEach((p, i) => (i ? l.lineTo(p.x, p.y) : l.moveTo(p.x, p.y))); dash(); }
+    if (selection) {
+      const { box, dx, dy } = selection;
+      if (hidden) { l.save(); l.translate(dx, dy); for (const s of strokes) if (hidden.has(s)) I.drawStroke(l, s, paper); l.restore(); }
+      l.beginPath(); l.roundRect(box.x0 + dx, box.y0 + dy, box.x1 - box.x0, box.y1 - box.y0, 12 / view.z); dash();
+    }
+  }
+
+  // ---------- pens, palms and fingers ----------
+  let writer = null;              // the pointer that's writing
+  let penAt = -1e9;               // when a pen was last on the page
+  const fingers = new Map();
+  let pinch = null, glide = 0, speed = null;
+
+  const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
+  const spot = (e) => ({ x: e.clientX - corner.x, y: e.clientY - corner.y });
+
+  function down(e) {
+    if (e.pointerType === "mouse" && e.button) return;
+    e.preventDefault();
+    corner = stage.getBoundingClientRect();
+    tip.hidden = true;
+    stopGlide();
+    try { stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    if (e.pointerType === "touch") {
+      // a hand resting on the page while the pen writes
+      if (writer?.type === "pen" || e.timeStamp - penAt < 300) return;
+      fingers.set(e.pointerId, spot(e));
+      if (fingers.size === 2) {
+        if (writer) { finish(true); writer = null; }
+        const [a, b] = [...fingers.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: view.z, at: toPage((a.x + b.x) / 2, (a.y + b.y) / 2) };
+        return;
+      }
+      if (fingers.size > 2) return;
+      if (!fingerDraws) { speed = { x: 0, y: 0, t: e.timeStamp }; return; }
+    }
+    if (e.pointerType === "pen") {
+      penAt = e.timeStamp;
+      // from now on the pencil writes and a finger scrolls, unless it was set otherwise
+      if (fingerDraws && D.store.get("session.fingerDraws", null) === null) { fingerDraws = false; D.store.set("session.fingerDraws", false); }
+      fingers.clear(); pinch = null;
+      if (writer) finish(true);
+    } else if (writer) return;
+    writer = { id: e.pointerId, type: e.pointerType };
+    begin(e);
+  }
+  function moved(e) {
+    if (writer?.id === e.pointerId) { if (e.pointerType === "pen") penAt = e.timeStamp; move(e); return; }
+    if (e.pointerType !== "touch") { hover(e); return; }
+    const was = fingers.get(e.pointerId);
+    if (!was) return;
+    const now = spot(e);
+    fingers.set(e.pointerId, now);
+    if (pinch && fingers.size >= 2) {
+      const [a, b] = [...fingers.values()];
+      view.z = Math.min(MAX_ZOOM, Math.max(1, (pinch.z * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d));
+      view.x = pinch.at.x * view.z - (a.x + b.x) / 2; view.y = pinch.at.y * view.z - (a.y + b.y) / 2;
+      const max = limits();
+      view.x = Math.min(max.x, Math.max(0, view.x)); view.y = Math.min(max.y, Math.max(0, view.y));
+    } else if (speed) {
+      const max = limits();
+      const pull = (v, d, end) => { const next = v + d; return next < 0 || next > end ? v + d * 0.35 : next; };
+      view.x = Math.min(max.x, Math.max(0, view.x + was.x - now.x));
+      view.y = pull(view.y, was.y - now.y, max.y);
+      const dt = Math.max(1, e.timeStamp - speed.t);
+      speed = { x: 0.6 * speed.x + (0.4 * (was.x - now.x)) / dt, y: 0.6 * speed.y + (0.4 * (was.y - now.y)) / dt, t: e.timeStamp };
+    }
+    paint(true);
+  }
+  function up(e, cancelled = false) {
+    if (writer?.id === e.pointerId) {
+      if (e.pointerType === "pen") penAt = e.timeStamp;
+      writer = null;
+      if (!cancelled) move(e);
+      finish(cancelled);
+    }
+    if (!fingers.delete(e.pointerId)) return;
+    if (pinch) { if (!fingers.size) pinch = null; speed = null; return; }
+    if (speed) { const go = e.timeStamp - speed.t < 60 ? speed : { x: 0, y: 0 }; speed = null; roll(go); }
+  }
+  // the page keeps rolling after a flick, and springs back from past its edge
+  function roll({ x, y }) {
+    let last = performance.now();
+    const next = (now) => {
+      const dt = Math.min(40, now - last);
+      last = now;
+      const max = limits(), slow = 0.998 ** dt;
+      const over = view.y < 0 ? view.y : view.y > max.y ? view.y - max.y : 0;
+      if (over) { y *= 0.8; view.y -= over * Math.min(1, dt / 90); if (Math.abs(over) < 0.5) view.y = Math.min(max.y, Math.max(0, view.y)); }
+      view.x = Math.min(max.x, Math.max(0, view.x + x * dt)); view.y += y * dt;
+      x *= slow; y *= slow;
+      drawBase(); drawLive();
+      glide = Math.abs(x) + Math.abs(y) > 0.02 || view.y < 0 || view.y > max.y ? requestAnimationFrame(next) : 0;
+    };
+    glide = requestAnimationFrame(next);
+  }
+  // the tip shows before it touches: a pencil held over the page, or a mouse
+  function hover(e) {
+    const at = spot(e);
+    const tool = kit.tool;
+    if (tool === "lasso" || (tool === "eraser" && !kit.eraser.precise)) { tip.hidden = true; return; }
+    const w = tool === "eraser" ? kit.eraser.width : kit[tool].width * view.z;
+    tip.hidden = false;
+    tip.className = `ink-tip ${tool}`;
+    tip.style.cssText = `width:${tool === "highlighter" ? w * 0.36 : Math.max(3, w)}px;height:${Math.max(3, w)}px;transform:translate(${at.x}px,${at.y}px) translate(-50%,-50%);${tool === "eraser" ? `border-color:${I.isDark(paper) ? "#fff" : "#000"}` : `background:${I.shownColor(kit[tool].color, paper)}`}`;
+  }
+  function wheel(e) {
+    e.preventDefault();
+    stopGlide();
+    const max = () => limits();
+    if (e.ctrlKey) {
+      corner = stage.getBoundingClientRect();
+      const s = spot(e), at = toPage(s.x, s.y);
+      view.z = Math.min(MAX_ZOOM, Math.max(1, view.z * Math.exp(-e.deltaY / 200)));
+      view.x = at.x * view.z - s.x; view.y = at.y * view.z - s.y;
+    } else { view.x += e.deltaX; view.y += e.deltaY; }
+    view.x = Math.min(max().x, Math.max(0, view.x)); view.y = Math.min(max().y, Math.max(0, view.y));
+    paint(true);
+  }
+  stage.addEventListener("pointerdown", down);
+  stage.addEventListener("pointermove", moved);
+  stage.addEventListener("pointerup", (e) => up(e));
+  stage.addEventListener("pointercancel", (e) => up(e, true));
+  stage.addEventListener("pointerleave", () => (tip.hidden = true));
+  stage.addEventListener("wheel", wheel, { passive: false });
+  // no text selection, magnifier or page swipe from the writing hand
+  for (const name of ["touchstart", "touchmove"]) stage.addEventListener(name, (e) => e.preventDefault(), { passive: false });
+  stage.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // ---------- the tools ----------
+  const bar = $(".ink-tools"), options = $(".ink-options"), panelBox = $(".ink-panel");
+  const swatches = () => I.COLORS.map(([name], i) => `<button type="button" class="ink-swatch" data-color="${i}" aria-label="${name}" aria-pressed="${kit[kit.tool].color === i}"><i style="background:${I.shownColor(i, paper)}"></i></button>`).join("");
+  const sizeButton = () => {
+    const [min, max] = I.WIDTHS[kit.tool], { width, opacity = 1 } = kit[kit.tool];
+    const dot = 5 + 17 * ((width - min) / (max - min));
+    return `<button type="button" class="ink-size" data-ink="style" aria-label="${I.writes(kit.tool) ? "Thickness and opacity" : "Size"}" aria-expanded="${panel === "style"}"><i><b style="width:${dot}px;height:${dot}px;opacity:${Math.max(0.35, opacity)}"></b></i></button>`;
+  };
+  function refresh() {
+    bar.querySelector('[data-ink="undo"]').disabled = !past.length;
+    bar.querySelector('[data-ink="redo"]').disabled = !future.length;
+    $(".ink-clear").disabled = !strokes.length && !image;
+  }
+  function drawBar(keepScroll = true) {
+    const button = (key, name) => `<button type="button" data-ink="${key}" aria-label="${name}" ${key === "paper" ? `aria-expanded="${panel === "paper"}"` : ""}>${ICON[key]}</button>`;
+    bar.innerHTML = `${button("undo", "Undo")}${button("redo", "Redo")}<s></s>${I.TOOLS.map((tool) => `<button type="button" class="ink-tool" data-tool="${tool}" aria-label="${NAMES[tool]}" aria-pressed="${kit.tool === tool}">${ICON[tool]}<i style="background:${I.writes(tool) ? I.shownColor(kit[tool].color, paper) : "none"}" ${I.writes(tool) ? "" : "hidden"}></i></button>`).join("")}<s></s>${button("paper", "Paper")}`;
+    const x = keepScroll ? options.querySelector(".ink-swatches")?.scrollLeft : null;
+    if (I.writes(kit.tool)) options.innerHTML = `<div class="ink-swatches" role="group" aria-label="Color">${swatches()}</div>${sizeButton()}`;
+    else if (kit.tool === "eraser") options.innerHTML = `<button type="button" class="ink-choice" data-precise="1" aria-pressed="${kit.eraser.precise}">Precise</button><button type="button" class="ink-choice" data-precise="" aria-pressed="${!kit.eraser.precise}">Whole stroke</button>${kit.eraser.precise ? sizeButton() : ""}`;
+    else options.innerHTML = "<p>Circle your writing, then drag it. Tap it to copy or delete.</p>";
+    const row = options.querySelector(".ink-swatches"), on = row?.querySelector('[aria-pressed="true"]');
+    if (row) row.scrollLeft = x ?? on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+    refresh();
+  }
+
+  // a squiggle in the tool's colour, thickness and opacity, on the note's paper
+  function sample() {
+    const canvas = panelBox.querySelector("canvas");
+    if (!canvas) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    canvas.width = w * 2; canvas.height = h * 2;
+    const c = canvas.getContext("2d");
+    c.scale(2, 2);
+    c.fillStyle = I.pageColor(paper);
+    c.fillRect(0, 0, w, h);
+    const ink = I.isDark(paper) ? "#fff" : "#000";
+    if (kit.tool === "eraser") { c.strokeStyle = ink; c.lineWidth = 1.5; c.beginPath(); c.arc(w / 2, h / 2, kit.eraser.width / 2, 0, Math.PI * 2); c.stroke(); return; }
+    const flat = kit.tool === "highlighter";
+    if (flat) { c.fillStyle = ink; c.font = "600 22px ui-rounded, -apple-system, system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Key idea", w / 2, h / 2); }
+    const points = Array.from({ length: 25 }, (_, i) => ({ x: 34 + ((w - 68) * i) / 24, y: h / 2 - (flat ? 0 : Math.sin((i / 24) * Math.PI * 2) * 11), f: 1 }));
+    I.drawStroke(c, { ...inkOf(kit.tool), points }, paper);
+  }
+  const slider = (key, name, min, max, value, shows) => `<label class="ink-slide"><span>${name}<em>${shows}</em></span><input type="range" data-slide="${key}" min="${min}" max="${max}" step="any" value="${value}" aria-label="${name}" aria-valuetext="${shows}" style="--at:${((value - min) / (max - min)) * 100}%"></label>`;
+  function drawPanel() {
+    panelBox.hidden = !panel;
+    if (!panel) { panelBox.innerHTML = ""; return; }
+    const tool = kit.tool;
+    if (panel === "style") {
+      const [min, max] = I.WIDTHS[tool], { width, opacity } = kit[tool];
+      panelBox.innerHTML = `<canvas class="ink-sample" aria-hidden="true"></canvas>${slider("width", I.writes(tool) ? "Thickness" : "Size", min, max, width, `${Math.round(width)} pt`)}${I.writes(tool) ? slider("opacity", "Opacity", 0.1, 1, opacity, `${Math.round(opacity * 100)}%`) : ""}`;
+      sample();
+      return;
+    }
+    const choice = (kind, value) => `<button type="button" class="ink-paper" data-paper="${kind}" data-value="${value}" aria-pressed="${paper[kind] === value}"><canvas></canvas><span>${capital(value)}</span></button>`;
+    panelBox.innerHTML = `<h2>Paper</h2><div class="ink-papers">${I.SHADES.map((x) => choice("shade", x)).join("")}</div>
+      <h2>Lines</h2><div class="ink-papers">${I.RULINGS.map((x) => choice("ruling", x)).join("")}</div>
+      <label class="ink-finger tog"><span><b>Draw with finger</b><small>Off: Apple Pencil writes, a finger scrolls.</small></span><input type="checkbox" role="switch" data-finger ${fingerDraws ? "checked" : ""}><i></i></label>`;
+    panelBox.querySelectorAll(".ink-paper").forEach((b) => {
+      const canvas = b.querySelector("canvas"), w = canvas.clientWidth, h = canvas.clientHeight;
+      canvas.width = w * 2; canvas.height = h * 2;
+      const c = canvas.getContext("2d");
+      c.scale(2, 2);
+      I.drawPaperOn(c, { ...paper, [b.dataset.paper]: b.dataset.value }, { x: 0, y: 0, w, h }, { side: 13, margin: false });
+    });
+  }
+  function openPanel(next) {
+    const fresh = next && next !== panel;
+    panel = next;
+    drawPanel();
+    panelBox.classList.toggle("in", !!fresh);
+    options.querySelector(".ink-size")?.setAttribute("aria-expanded", panel === "style");
+    bar.querySelector('[data-ink="paper"]').setAttribute("aria-expanded", panel === "paper");
+  }
+
+  $(".ink-dock").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const { ink: act, tool, color, precise, paper: kind, value } = b.dataset;
+    if (act === "undo") return undo();
+    if (act === "redo") return redo();
+    haptic();
+    if (act) return openPanel(panel === act ? null : act);
+    if (tool) {
+      selection = null;
+      if (kit.tool === tool) return openPanel(panel === "style" || tool === "lasso" ? null : "style");
+      kit.tool = tool;
+      if (panel) panel = tool === "lasso" || (tool === "eraser" && !kit.eraser.precise) ? null : "style";
+      drawBar(false); drawPanel(); paint();
+    } else if (color !== undefined) { kit[kit.tool].color = Number(color); drawBar(); if (panel === "style") sample(); }
+    else if (precise !== undefined) { kit.eraser.precise = !!precise; if (!precise) panel = null; drawBar(); drawPanel(); }
+    else if (kind) {
+      paper = { ...paper, [kind]: value };
+      I.savePaper(paper);
+      drawBar(); drawPanel(); paint(true);
+      if (image) showImage();
+    }
+    I.saveKit(kit);
+  });
+  panelBox.addEventListener("input", (e) => {
+    const { slide } = e.target.dataset;
+    if (e.target.dataset.finger !== undefined) { fingerDraws = e.target.checked; D.store.set("session.fingerDraws", fingerDraws); haptic(); return; }
+    if (!slide) return;
+    const value = Number(e.target.value);
+    kit[kit.tool][slide] = value;
+    const shows = slide === "width" ? `${Math.round(value)} pt` : `${Math.round(value * 100)}%`;
+    e.target.style.setProperty("--at", `${((value - e.target.min) / (e.target.max - e.target.min)) * 100}%`);
+    e.target.setAttribute("aria-valuetext", shows);
+    e.target.closest("label").querySelector("em").textContent = shows;
+    options.querySelector(".ink-size").outerHTML = sizeButton();
+    sample();
+    I.saveKit(kit);
+  });
+
+  $("header").addEventListener("click", (e) => {
+    const act = e.target.closest("[data-ink]")?.dataset.ink;
+    // a clean page; undo brings the writing back
+    if (act === "clear") { haptic(20); selection = null; change([], null); settle(); paint(true); }
+    if (act === "done") { cleanup(); page.close(); onDone(current()); }
+  });
+  const keys = (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+    e.preventDefault();
+    if (e.shiftKey) redo(); else undo();
+  };
+  // kept when the app goes to the background too
+  const pause = () => { if (document.hidden && past.length) onPause(current()); };
+  const sizes = new ResizeObserver(fit);
+  sizes.observe(stage);
+  document.addEventListener("keydown", keys);
+  document.addEventListener("visibilitychange", pause);
+  cleanup = () => {
+    sizes.disconnect(); stopGlide();
+    document.removeEventListener("keydown", keys);
+    document.removeEventListener("visibilitychange", pause);
+  };
+  // closed some other way: nothing that was written is lost
+  page.onClose = () => { cleanup(); if (past.length) onPause(current()); };
+
+  drawBar(false);
+  fit();
+  if (image) showImage();
+  return page;
+}

@@ -10,6 +10,15 @@ const BLANK = "_____";
 
 // ---------- Sample page (same as the app) ----------
 
+// Word lists in the four languages SESSION is made for, to try the vocabulary
+// side. Each has some look-alike words, which SESSION skips because they're easy.
+export const SAMPLE_WORDS = [
+  { menuTitle: "Try Spanish words", lines: ["Spanish words (quiz Monday!)", "el perro – the dog", "la familia – the family", "la ventana – the window", "el animal – the animal", "el queso – the cheese", "el hotel – the hotel", "la playa – the beach", "el chocolate – the chocolate", "la luna – the moon", "el color – the color", "Tip: el words are masculine, la words feminine"] },
+  { menuTitle: "Try English words (for Hungarian speakers)", lines: ["English words (test Thursday!)", "the dog – a kutya", "the window – az ablak", "the hotel – a hotel", "the cheese – a sajt", "the taxi – a taxi", "the moon – a hold", "the park – a park", "the apple – az alma", "the film – a film", "the room – a szoba", "Tip: say every word out loud, twice"] },
+  { menuTitle: "Try German words", lines: ["German words (quiz Tuesday!)", "der Hund – the dog", "die Familie – the family", "das Fenster – the window", "das Hotel – the hotel", "der Mond – the moon", "die Musik – the music", "der Strand – the beach", "das Taxi – the taxi", "das Buch – the book", "der Apfel – the apple", "Tip: every noun starts with a capital letter"] },
+  { menuTitle: "Try French words", lines: ["French words (quiz Wednesday!)", "le chien – the dog", "la famille – the family", "la plage – the beach", "le taxi – the taxi", "la lune – the moon", "le chocolat – the chocolate", "le fromage – the cheese", "la musique – the music", "le livre – the book", "la pomme – the apple", "Tip: le words are masculine, la words feminine"] },
+];
+
 export const SAMPLE = {
   title: "Forces and motion",
   reminder: "(test Friday!!)",
@@ -303,14 +312,27 @@ export function rankedUnitIndices(units, limit) {
 }
 
 // How central each line is (0...1), for the "finding what matters" pulse.
-export function lineImportance(lines) {
+// The graph behind the ranking, in page lines, so it can be drawn on the notes:
+// which lines are connected (and how strongly), and how central each line is.
+export function sentenceGraph(lines, maxLinks = 16) {
   const units = sentenceUnits(lines);
-  if (units.length < 2) return {};
-  const { scores } = textRank(units);
+  if (units.length < 2) return { links: [], importance: {} };
+  const { weights, scores } = textRank(units);
+  const strongest = Math.max(0, ...weights.flat());
+  if (!strongest) return { links: [], importance: {} };
+  const links = [];
+  units.forEach((unit, i) => {
+    for (let j = i + 1; j < units.length; j += 1) {
+      // a sentence over several lines is drawn from its first line
+      const [from, to] = [unit.lineIndices[0], units[j].lineIndices[0]];
+      if (weights[i][j] > 0 && from !== to) links.push({ from, to, strength: weights[i][j] / strongest });
+    }
+  });
   const top = Math.max(...scores, Number.EPSILON);
   const importance = {};
   units.forEach((u, i) => u.lineIndices.forEach((line) => (importance[line] = scores[i] / top)));
-  return importance;
+  // only the strongest ones, otherwise it's just noise
+  return { links: links.sort((a, b) => b.strength - a.strength).slice(0, maxLinks), importance };
 }
 
 // For every key idea, the other sentence it's most connected to that isn't a key
@@ -560,10 +582,13 @@ function schedule(first, gap) {
   return result;
 }
 
-export function curveWithReviews(first, gap) {
+export const curveWithReviews = (first, gap) => curveAt(schedule(first, gap));
+
+// The same for any review days, like the ones planned around a test
+export function curveAt(days) {
   const points = [];
   let start = 0;
-  for (const review of schedule(first, gap).filter((d) => d > 0)) {
+  for (const review of days.filter((d) => d > 0)) {
     const strength = (review - start) / Math.log(1 / REVIEW_LEVEL);
     const stop = Math.min(review, CURVE_DAYS);
     for (let day = start; day < stop - 0.001; day += 0.1) points.push({ day, memory: Math.exp(-(day - start) / strength) });

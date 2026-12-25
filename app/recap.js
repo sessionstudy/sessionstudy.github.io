@@ -197,7 +197,7 @@ function pageData(r, page) {
       return {
         kicker: "COMING UP", big: { t: t.title }, caption: when.charAt(0).toUpperCase() + when.slice(1),
         detail: t.readyCards > 0 ? `${t.readyCards} card${t.readyCards === 1 ? " is" : "s are"} planned so the last review is the day before. You'll walk in ready.`
-          : "Snap the page you need for it, and Session plans the reviews so you're ready the day before.",
+          : "Snap the page you need for it, and SESSION plans the reviews so you're ready the day before.",
         visual: `<div class="wr-cal"><b>${date.toLocaleDateString("en-US", { month: "short" }).toUpperCase()}</b><strong>${date.getDate()}</strong><span>${date.toLocaleDateString("en-US", { weekday: "long" })}</span></div>`,
       };
     }
@@ -311,8 +311,8 @@ export function openWeekRecap({ onStart, end, onClose } = {}) {
         case "back": back(); break;
         case "start": page.close(); onStart?.(); break;
         case "share": {
-          const text = `My week in Session: ${r.starts} starts. Two minutes became ${r.minutes}. Two minutes at a time.`;
-          try { if (navigator.share) await navigator.share({ title: "My week in Session", text }); else { await navigator.clipboard.writeText(text); b.querySelector("span").textContent = "Copied"; } } catch { /* cancelled */ }
+          const text = `My week in SESSION: ${r.starts} starts. Two minutes became ${r.minutes}. Two minutes at a time.`;
+          try { if (navigator.share) await navigator.share({ title: "My week in SESSION", text }); else { await navigator.clipboard.writeText(text); b.querySelector("span").textContent = "Copied"; } } catch { /* cancelled */ }
           break;
         }
       }

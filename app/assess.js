@@ -1,10 +1,11 @@
 // Assessment Details, like AssessmentDetailView in the app: what the test is,
 // and after it happens: reflect, skip the reflection, move the date, or delete.
 import * as D from "./data.js";
-import { openPage } from "./ui.js";
+import { openPage, glassDialog } from "./ui.js";
+import { eventType } from "./look.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const kindOf = (t) => (/quiz/i.test(t.title || "") ? "Quiz" : /exam/i.test(t.title || "") ? "Exam" : "Test");
+const kindOf = (t) => eventType(t).label;
 const isDone = (t) => t.status === "completed" || !!t.result;
 const longDate = (t) => {
   const d = new Date(`${t.date}T${t.time || "08:00"}:00`);
@@ -25,9 +26,10 @@ const ICON = {
 /** Opens the details for one test. `onChange` runs after anything is saved. */
 export function openAssessment(id, { onChange = () => {} } = {}) {
   let movingDate = false;
+  const first = D.tests.all().find((x) => x.id === id);
   openPage({
-    title: "Assessment Details",
-    back: "Back",
+    title: !first || eventType(first).test ? "Assessment Details" : "Schedule Details",
+    back: null, sheet: true, actionLast: true, className: "rounded",
     action: { label: "Done", run: (page) => page.close() },
     render(body, page) {
       const t = D.tests.all().find((x) => x.id === id);
@@ -35,10 +37,10 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
       const done = isDone(t);
       const r = t.reflection;
       body.innerHTML = `<div class="assess-page">
-        <article class="acard as-head lum" style="--acc:#ffd60a">
-          <span class="as-ico">?</span>
-          <div><p class="as-kind">${kindOf(t).toUpperCase()}</p><h2>${esc(t.title)}</h2><small>${done ? "Completed" : "Scheduled"}</small></div>
-          ${done ? "" : '<span class="as-alert">!</span>'}
+        <article class="acard as-head lum" style="--acc:${eventType(t).color};--ec:${eventType(t).color}">
+          <span class="as-ico">${eventType(t).icon}</span>
+          <div><p class="as-kind">${kindOf(t).toUpperCase()}</p><h2>${esc(t.title)}</h2><small class="${done ? "ok" : ""}">${done ? "Completed" : t.status === "postponed" ? "Rescheduled" : "Scheduled"}</small></div>
+          ${done || !eventType(t).test ? "" : '<span class="as-alert">!</span>'}
         </article>
         <article class="acard as-info">
           <p>${ICON.cal}<span>${esc(longDate(t))}</span></p>
@@ -52,18 +54,18 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
           ${r ? `<div class="as-metrics"><div><b>${r.prepared}/5</b><small>Prepared</small></div><div><b>${r.matched}/5</b><small>Matched</small></div><div><b>${r.feeling}/5</b><small>Feeling</small></div></div>
             ${r.note ? `<p class="muted">${esc(r.note)}</p>` : ""}`
           : `<p class="muted">You chose not to save a reflection. The assessment stays in your history without extra detail.</p>`}
-        </article>` : `
+        </article>` : !eventType(t).test ? "" : `
         <article class="acard as-after">
           <h3>After it happens</h3>
           <p class="muted small">Save a quick reflection, skip it if you do not want to revisit the result, or move the assessment if the date changed.</p>
           <button class="btn purple" type="button" data-as="reflect">${ICON.bubble}<span>Mark happened &amp; reflect</span></button>
           <button class="as-link" type="button" data-as="skip">${ICON.check}<span>Mark happened without reflection</span></button>
-          <button class="as-link as-row" type="button" data-as="move"><span>The date changed</span>${ICON.chev}</button>
-          ${movingDate ? `<div class="as-move"><input type="date" id="as-date" value="${D.dayString(1, D.toDate(t.date))}"><button class="btn primary small" type="button" data-as="save-date">Save new date</button></div>` : ""}
+          <button class="as-link as-row ${movingDate ? "open" : ""}" type="button" data-as="move" aria-expanded="${movingDate}"><span>The date changed</span>${ICON.chev}</button>
+          ${movingDate ? `<div class="as-move"><div class="as-when"><span>New date</span><span class="fg-dt"><input type="date" id="as-date" aria-label="New date" value="${D.dayString(1, D.toDate(t.date))}"><input type="time" id="as-time" aria-label="New time" value="${t.time || "08:00"}"></span></div><button class="as-link strong" type="button" data-as="save-date">Save new date</button></div>` : ""}
         </article>`}
         <button class="as-delete" type="button" data-as="delete">${ICON.trash}<span>Delete from schedule</span></button>
       </div>`;
-      body.onclick = (e) => {
+      body.onclick = async (e) => {
         const act = e.target.closest("[data-as]")?.dataset.as;
         if (!act) return;
         if (act === "reflect") openReflection(t, () => { page.rerender(); onChange(); });
@@ -71,9 +73,10 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
         if (act === "move") { movingDate = !movingDate; page.rerender(); }
         if (act === "save-date") {
           const day = body.querySelector("#as-date").value;
-          if (day) { D.tests.update(t.id, { date: day }); movingDate = false; page.rerender(); onChange(); }
+          const time = body.querySelector("#as-time").value || t.time || "08:00";
+          if (day) { D.tests.update(t.id, { date: day, time, status: "postponed", rescheduledFrom: `${t.date}T${t.time || "08:00"}` }); movingDate = false; page.rerender(); onChange(); }
         }
-        if (act === "delete" && confirm(`Delete "${t.title}" from your schedule?`)) { D.tests.remove(t.id); onChange(); page.close(); }
+        if (act === "delete" && await glassDialog({ title: "Delete this schedule item?", buttons: [{ label: "Delete", danger: true }] }) === 0) { D.tests.remove(t.id); onChange(); page.close(); }
       };
     },
   });
@@ -83,8 +86,8 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
 function openReflection(t, saved) {
   const values = { prepared: 3, matched: 3, feeling: 3 };
   openPage({
-    title: `After ${kindOf(t).toLowerCase()}`,
-    back: "Cancel",
+    title: `After ${kindOf(t)}`,
+    back: "Cancel", sheet: true, large: true,
     action: {
       label: "Save",
       run(page) {
@@ -95,15 +98,15 @@ function openReflection(t, saved) {
       },
     },
     render(body) {
-      const rating = (key, title) => `<section class="as-rate"><p class="caps-gray">${title}</p>
-        <div class="seg" role="radiogroup" aria-label="${title}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${values[key] === n}" data-rate="${key}|${n}">${n}</button>`).join("")}</div></section>`;
-      body.innerHTML = `<div class="assess-page">
-        <p class="muted small">A short reflection helps SESSION show what preparation actually works for you. You can skip this at any time.</p>
+      const rating = (key, title) => `<p class="fg-h">${title}</p><div class="fg as-seg">
+        <div class="px-seg" role="radiogroup" aria-label="${title}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${values[key] === n}" data-rate="${key}|${n}">${n}</button>`).join("")}</div></div>`;
+      body.innerHTML = `<div class="ap-wrap form">
+        <div class="fg alone"><p class="fg-note as-why">A short reflection helps SESSION show what preparation actually works for you. You can skip this at any time.</p></div>
         ${rating("prepared", "How prepared did you feel?")}
         ${rating("matched", "How closely did it match what you studied?")}
         ${rating("feeling", "How do you feel about it now?")}
-        <section class="as-rate"><p class="caps-gray">One useful note</p>
-          <textarea class="text-in" id="as-note" rows="3" placeholder="What would you repeat or change next time?"></textarea></section>
+        <p class="fg-h">One useful note</p>
+        <div class="fg"><textarea class="fg-input" id="as-note" rows="2" placeholder="What would you repeat or change next time?" aria-label="One useful note"></textarea></div>
       </div>`;
       body.onclick = (e) => {
         const b = e.target.closest("[data-rate]");

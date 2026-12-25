@@ -7,7 +7,7 @@ import * as D from "./data.js";
 import { esc, plural, haptic, openPage } from "./ui.js";
 import { subjectStyle, symbolSvg } from "./look.js";
 import { focusOn } from "./planner.js";
-import { openReview } from "./review.js";
+import { openCards } from "./pages.js";
 import { openNoteEditor } from "./notes.js";
 
 const KEY = "session.autopilot";
@@ -219,7 +219,7 @@ export function openAutopilot({ planId = null } = {}) {
           <span class="stepper"><button type="button" data-ap-step="-1" aria-label="Less">−</button><i></i><button type="button" data-ap-step="1" aria-label="More">+</button></span></div>
       </article>
       <article class="acard apl-card">
-        <h3 class="apl-h">${ICON.seal}<span>What Session will create</span></h3>
+        <h3 class="apl-h">${ICON.seal}<span>What SESSION will create</span></h3>
         <p class="apl-promise">${ICON.map}<span>A source-grounded topic map</span></p>
         <p class="apl-promise">${ICON.checklist}<span>Daily tasks with a reason for their order</span></p>
         <p class="apl-promise">${ICON.stack}<span>Adaptive recall cards and an exam event</span></p>
@@ -266,7 +266,7 @@ export function openAutopilot({ planId = null } = {}) {
       body.innerHTML = `<div class="ap-wrap autop">
         <div class="ap-head"><p class="caps-mist">${ICON.map}<span>Study Autopilot</span></p>
           <h2 class="big-title sm rounded-t">${plan && !building ? "Your study system is connected" : "One file. One exam. A complete plan."}</h2>
-          <p class="muted">Session reads your material in this browser, finds the key ideas, and connects them to Tasks, Cards, Calendar, and Focus.</p></div>
+          <p class="muted">SESSION reads material in this browser, finds the key ideas, and connects them to Tasks, Cards, Calendar, and Focus.</p></div>
         ${plan && !building ? result(plan) : builder()}
       </div>`;
     },
@@ -316,14 +316,14 @@ export function openAutopilot({ planId = null } = {}) {
         if (!note || !form.examTitle.trim()) return;
         const big = note.text.length > 15000;
         plan = buildPlan({ subject: form.subject, note, examTitle: form.examTitle.trim(), examDate: form.examDate, examTime: form.examTime, minutes: form.minutes });
-        form.notice = big ? "Session used the first readable section of this large file." : "";
+        form.notice = big ? "SESSION used the first readable section of this large file." : "";
         building = false;
         haptic(25);
         page.rerender();
         page.body.scrollTop = 0;
         break;
       }
-      case "review": openReview({ subject: plan.subject }); break;
+      case "review": openCards(plan.subject); break;
       case "new":
         building = true; form.noteId = null; form.examTitle = ""; form.examDate = D.dayString(7); form.notice = "";
         page.rerender();

@@ -4,13 +4,19 @@
 // The First Two Minutes. Plus "Read to me".
 import * as E from "./engine.js";
 import * as D from "./data.js";
-import { esc, haptic, highlight, openPage, closeAllPages, sayWord, stopVoice, voiceLanguage, SPEAKER } from "./ui.js";
+import { esc, haptic, highlight, isPad, openPage, closeAllPages, popMenu, glassAlert, glassDialog, sayWord, stopVoice, voiceLanguage, SPEAKER } from "./ui.js";
+import { findTest, testBadge } from "./testdate.js";
+import { makePdf, shareFile } from "./pdf.js";
+import { choosePage, openPageText, showProblem } from "./pagetext.js";
+import { documentLines } from "./wordlist.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 import { guessTermLanguage } from "./buddy.js";
 import { startExperience } from "./app.js";
+import { ROWS_PER_PAGE, rowsOf } from "./paper.js";
+import { hasWriting, inkFile, inkParts, inkPreview, isHandwritten, loadInk, removeInk, saveInk } from "./ink.js";
+import { openInkPage } from "./inkpage.js";
 
 const MIN_LINES = 3;
-const LINES_PER_PAGE = 12;
 const LANGUAGE_NAMES = { es: "Spanish", en: "English", de: "German", fr: "French", hu: "Hungarian" };
 const linesOf = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 // lists, like in Notes: a box or a dot at the start of a line
@@ -19,6 +25,7 @@ const MARKS = [UNCHECKED, CHECKED, BULLET];
 const plain = (line) => line.replace(/^(☐|☑|•)\s*/, "");
 
 const ICON = {
+  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3.5" y="10" width="17" height="10.5" rx="2.6"/><path d="M6 7h12M8 3.8h8"/></svg>',
   pinFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M9 3h6l-1 6 3.5 3.5V14H13v6.5l-1 1.5-1-1.5V14H6.5v-1.5L10 9z"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17"/><path class="f" d="M7 12.5h2v2H7zM11 12.5h2v2h-2zM15 12.5h2v2h-2zM7 16h2v2H7zM11 16h2v2h-2z"/></svg>',
   // SF Symbols' square.and.pencil, the app's New note
@@ -38,6 +45,19 @@ const ICON = {
   hare: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17c2-4 6-6 10-6l3-5 1 5c1.5.5 2.5 1.8 2.5 3.5S19 18 17 18H7"/><circle class="f" cx="17.5" cy="13" r=".9"/></svg>',
   tortoise: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c0-3.5 3-6 7-6s7 2.5 7 6zM17 13h2.5a1.5 1.5 0 0 1 0 3H17M6 15v3M14 15v3"/></svg>',
   textSize: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 8 6l5 13M4.8 14.5h6.4M14 19l3.5-9 3.5 9M15.2 16h4.6"/></svg>',
+  // pencil.tip, on its own and in its circle
+  nib: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 7.4 20.5M12 3.2l4.6 17.3M9 14.6c1.9 1.3 4.1 1.3 6 0"/><path class="f" d="M12 2.6 10.6 8h2.8z"/></svg>',
+  nibCircle: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9.5"/><path class="cut" d="M12 5.6 8.8 18.4M12 5.6l3.2 12.8M9.7 14.4c1.4 1 3.2 1 4.6 0"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9H7.3A1.8 1.8 0 0 0 5.5 10.8v7.9a1.8 1.8 0 0 0 1.8 1.8h9.4a1.8 1.8 0 0 0 1.8-1.8v-7.9A1.8 1.8 0 0 0 16.7 9h-1.2M12 14.5V3.2M8.7 6.3 12 3l3.3 3.3"/></svg>',
+  books: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3" y="4" width="4.6" height="16" rx="1.2"/><rect class="f" x="8.6" y="6" width="4.6" height="14" rx="1.2"/><path class="f" d="m14.6 6.1 3-.8a1 1 0 0 1 1.2.7l3.2 12a1 1 0 0 1-.7 1.2l-2.9.8a1 1 0 0 1-1.2-.7L13.9 7.3a1 1 0 0 1 .7-1.2z"/></svg>',
+  tray: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 13.5 6 5.5h12l2.5 8v4a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5zM3.5 13.5h5l1.2 2.2h4.6l1.2-2.2h5"/></svg>',
+  textScan: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 9h8M8 12h8M8 15h5"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6"/></svg>',
+  done: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="m8 12.3 2.7 2.7L16 9.6"/></svg>',
+  checklist: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="5.5" cy="7" r="3.2"/><path class="cut" d="m4.2 7.1 1 1 1.7-2"/><circle cx="5.5" cy="17" r="2.6"/><path d="M12 7h9M12 17h9"/></svg>',
+  bullets: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h12M9 12h12M9 17.5h12"/><g class="f"><circle cx="4.3" cy="6.5" r="1.3"/><circle cx="4.3" cy="12" r="1.3"/><circle cx="4.3" cy="17.5" r="1.3"/></g></svg>',
+  sparkles: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M10 4.5 11.9 10l5.6 2-5.6 2L10 19.5 8.1 14l-5.6-2 5.6-2zM18.5 2.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM18.8 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 5.5a5.3 5.3 0 0 0-3.2 9.5c.5.4.8 1 .8 1.6v.4h4.8v-.4c0-.6.3-1.2.8-1.6A5.3 5.3 0 0 0 12 5.5zM9.8 18.2h4.4v1.3a1.5 1.5 0 0 1-1.5 1.5h-1.4a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M12 1.5v1.5M3.5 5.2l1.3.9M20.5 5.2l-1.3.9M2 11.5h1.7M22 11.5h-1.7"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10M20 4.5a10.5 10.5 0 0 1 0 15"/></svg>',
 };
@@ -72,24 +92,34 @@ const summaryOf = (insight) => insight.kind === "words"
   ? `${insight.count} ${LANGUAGE_NAMES[insight.language] ? `${LANGUAGE_NAMES[insight.language]} ` : ""}words`
   : insight.kind === "ideas" ? (insight.ideas.length === 1 ? "1 key idea" : `${insight.ideas.length} key ideas`) : null;
 
-// a long note is cut into pages of twelve lines: one page at a time
+// a long note is cut into pages of twelve rows: one page at a time
 function pagesOf(title, rawLines) {
-  const bodyLines = rawLines.map(plain).filter(Boolean);
-  const pages = [];
-  for (let i = 0; i < bodyLines.length; i += LINES_PER_PAGE) pages.push([pageTitle(title), ...bodyLines.slice(i, i + LINES_PER_PAGE)]);
-  return pages;
+  const chunks = [];
+  let used = ROWS_PER_PAGE;
+  for (const line of rawLines.map(plain).filter(Boolean)) {
+    const rows = rowsOf(line).length;
+    if (used + rows > ROWS_PER_PAGE) { chunks.push([]); used = 0; }
+    chunks.at(-1).push(line);
+    used += rows;
+  }
+  // a last page too short to work with joins the one before
+  if (chunks.length > 1 && chunks.at(-1).length < MIN_LINES) chunks.at(-2).push(...chunks.pop());
+  return chunks.map((lines, i) => [chunks.length > 1 ? `${pageTitle(title)} (page ${i + 1} of ${chunks.length})` : pageTitle(title), ...lines]);
 }
 
 // The next two minutes, worked out from the latest note with enough in it:
 // its first page and first small step (TwoMinuteStart in the app)
 export function nextTwoMinutes() {
+  const [note] = startingNotes(1);
+  return note ? { ...note, step: E.distill(note.page).firstStep } : null;
+}
+
+// the latest notes with enough in them, each as its first page
+export function startingNotes(limit = 2) {
   const stamp = (n) => n.updatedAt || `${n.updated || n.created || ""}T00:00:00`;
-  const note = D.library.all().slice().sort((a, b) => stamp(b).localeCompare(stamp(a)))
-    .find((n) => split(n).body.length >= MIN_LINES);
-  if (!note) return null;
-  const { title, body } = split(note);
-  const page = pagesOf(title, body)[0];
-  return { noteTitle: title || body[0] || "Your note", step: E.distill(page).firstStep, page };
+  return D.library.all().slice().sort((a, b) => stamp(b).localeCompare(stamp(a)))
+    .map(split).filter(({ body }) => body.length >= MIN_LINES).slice(0, limit)
+    .map(({ title, body }) => ({ noteTitle: title || body[0] || "Your note", page: pagesOf(title, body)[0] }));
 }
 
 // any note with enough in it is two minutes away from a first step
@@ -98,18 +128,18 @@ function firstPageOf(note) {
   return body.length >= MIN_LINES ? pagesOf(title, body)[0] : null;
 }
 
-// A note as a file to keep: Save to Files on iPhone and iPad (the share sheet
-// where it's there), a download elsewhere. Handwriting goes as a picture.
+// A material's file, as it's kept: its text, and the handwriting as a picture.
 export async function saveNoteFile(note) {
   const { title, body } = split(note);
   const name = (plain(title || body[0] || "Note").replace(/[\\/:*?"<>|]/g, "").slice(0, 60) || "Note");
   const files = [new File([[title, "", ...body].join("\n")], `${name}.txt`, { type: "text/plain" })];
-  if (note.drawing) {
-    const blob = await (await fetch(note.drawing)).blob();
+  const ink = loadInk(note);
+  if (ink) {
+    const blob = await inkFile(ink);
     files.push(new File([blob], `${name} (handwriting).png`, { type: "image/png" }));
   }
   if (navigator.canShare?.({ files })) {
-    try { await navigator.share({ files, title: name }); return; } catch { /* cancelled: nothing to do */ return; }
+    try { await navigator.share({ files, title: name }); return; } catch (error) { if (error.name === "AbortError") return; }
   }
   for (const file of files) {
     const link = document.createElement("a");
@@ -121,6 +151,17 @@ export async function saveNoteFile(note) {
   }
 }
 
+// The note as a PDF, laid out like NotePDF in the app: the title, the lines, the handwriting in dark ink
+async function shareNotePdf(note, bodyText) {
+  const { title, body } = split(note);
+  const heading = plain(title || body[0] || "Note");
+  const blocks = [{ text: heading, size: 24, weight: 700, gap: 14 }, ...(bodyText ?? body.join("\n")).split("\n").map((line) => ({ text: line, size: 14, color: "#555", gap: 4 }))];
+  const ink = loadInk(note);
+  if (ink) blocks.push(...(await inkParts(ink, 595 - 96, 842 - 96)).map((part) => ({ ...part, before: 12 })));
+  const name = heading.replace(/[\\/:*?"<>|%]/g, "").slice(0, 60) || "Note";
+  const day = D.toDate(note.updated || D.today()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  await shareFile(await makePdf({ name, footer: `SESSION · ${day}`, blocks }));
+}
 // Return after a list line carries the list on; Return on an empty item ends it
 function continueList(area, e) {
   const { value, selectionStart: at, selectionEnd } = area;
@@ -168,74 +209,6 @@ function tickBox(area) {
   return true;
 }
 
-// Writing by hand: a lined page, Apple Pencil or a finger; it's kept as a picture
-function openSketch(existing, done) {
-  let strokes = 0;
-  let box = null;          // where there's writing, in page points
-  let ratio = 1;
-  const grow = (x, y, pad = 6) => {
-    box = box ? { x0: Math.min(box.x0, x - pad), y0: Math.min(box.y0, y - pad), x1: Math.max(box.x1, x + pad), y1: Math.max(box.y1, y + pad) }
-      : { x0: x - pad, y0: y - pad, x1: x + pad, y1: y + pad };
-  };
-  // only the part with writing on it is kept, so it shows up big in the note
-  const picture = (canvas) => {
-    if (!box) return null;
-    const pad = 16;
-    const x0 = Math.max(0, box.x0 - pad), y0 = Math.max(0, box.y0 - pad);
-    const w = Math.min(canvas.width / ratio, box.x1 + pad) - x0, h = Math.min(canvas.height / ratio, box.y1 + pad) - y0;
-    const out = document.createElement("canvas");
-    out.width = Math.round(w * ratio); out.height = Math.round(h * ratio);
-    out.getContext("2d").drawImage(canvas, x0 * ratio, y0 * ratio, w * ratio, h * ratio, 0, 0, out.width, out.height);
-    return out.toDataURL("image/png");
-  };
-  const page = openPage({
-    title: "Write by hand", className: "rounded sketch-page",
-    back: "Cancel",
-    action: { label: "Done", run(p) { done(picture(p.body.querySelector("canvas"))); p.close(); } },
-    render(body) {
-      body.innerHTML = `<div class="sk-wrap"><canvas class="sk-canvas" aria-label="Page to write on with Apple Pencil or your finger"></canvas>
-        <button class="pill-btn sk-clear" type="button">Clear</button></div>`;
-      const canvas = body.querySelector("canvas");
-      ratio = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.min(body.clientWidth || window.innerWidth, 900);
-      const height = Math.max(window.innerHeight * 1.4, 900);
-      canvas.width = width * ratio; canvas.height = height * ratio;
-      canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
-      const ctx = canvas.getContext("2d");
-      ctx.scale(ratio, ratio);
-      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#ffffff";
-      // what was written before goes back at the top of the page, its own size
-      if (existing) {
-        const img = new Image();
-        img.onload = () => {
-          const w = Math.min(width, img.width / ratio), h = img.height / ratio * (w / (img.width / ratio));
-          ctx.drawImage(img, 16, 16, w, h);
-          grow(16, 16, 0); grow(16 + w, 16 + h, 0);
-        };
-        img.src = existing;
-      }
-      let last = null;
-      const point = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure || 0.5 }; };
-      canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); last = point(e); });
-      canvas.addEventListener("pointermove", (e) => {
-        if (!last) return;
-        const now = point(e);
-        ctx.lineWidth = 1.5 + now.p * 3;
-        ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(now.x, now.y); ctx.stroke();
-        grow(now.x, now.y);
-        last = now; strokes += 1;
-      });
-      const end = () => (last = null);
-      canvas.addEventListener("pointerup", end);
-      canvas.addEventListener("pointercancel", end);
-      // a pen or a finger on the page writes instead of scrolling
-      canvas.style.touchAction = "none";
-      body.querySelector(".sk-clear").addEventListener("click", () => { ctx.clearRect(0, 0, width, height); strokes = 0; box = null; existing = null; });
-    },
-  });
-  return page;
-}
-
 function relative(note) {
   const day = note.updated || note.created || D.today();
   const d = D.daysBetween(day, D.today());
@@ -251,9 +224,10 @@ const EXAMPLES = [
     lines: ["el perro – the dog", "la familia – the family", "la ventana – the window", "el animal – the animal", "el queso – the cheese", "el hotel – the hotel", "la playa – the beach", "el chocolate – the chocolate", "la luna – the moon", "el color – the color", "Tip: el words are masculine, la words feminine"] },
 ];
 
-export function openNotesPage() {
+/** `notebook` is a subject's name: only its notes; null is every note. A material (a file) isn't a note. */
+export function openNotesPage(notebook = null) {
   let query = "";
-  let notebook = null;   // a subject's name; null is every note
+  const allNotes = () => D.library.all().filter((n) => !n.file);
   const stamp = (n) => n.updatedAt || `${n.updated || n.created || ""}T00:00:00`;
   const groupOf = (n) => {
     if (n.pinned) return "Pinned";
@@ -270,11 +244,11 @@ export function openNotesPage() {
     return `<div class="nt-row lum">
       <button class="nt-open" type="button" data-nt-open="${n.id}">
         <span class="nt-ico ${words ? "words" : ""}">${words ? ICON.words : ICON.note}</span>
-        <span class="nt-text"><b>${n.pinned ? '<i class="nt-pin" aria-label="Pinned">📌</i>' : ""}${esc(plain(title || lines[0] || "New note"))}${n.drawing ? ' <i class="nt-hand" aria-label="Written by hand">✎</i>' : ""}</b>${preview ? `<small>${esc(preview)}</small>` : ""}
+        <span class="nt-text"><b>${n.pinned ? `<i class="nt-pin" role="img" aria-label="Pinned">${ICON.pinFill}</i>` : ""}${esc(plain(title || lines[0] || "New note"))}${isHandwritten(n) ? ` <i class="nt-hand" role="img" aria-label="Written by hand">${ICON.nib}</i>` : ""}</b>${preview ? `<small>${esc(preview)}</small>` : ""}
           <em>${n.subject ? `<span class="nt-book" style="--c:${style.color}">${subjectSymbol(n.subject)}${esc(n.subject)}</span>` : ""}${esc([relative(n), n.summary].filter(Boolean).join(" · "))}</em></span>${firstPageOf(n) ? "" : ICON.chev}</button>
       ${firstPageOf(n) ? `<button class="nt-two" type="button" data-nt-two="${n.id}" aria-label="Two minutes with ${esc(title || "this note")}. Opens The First Two Minutes with this note">${ICON.play}<span>2 min</span></button>` : ""}
       <div class="nt-menu" role="menu" aria-label="${esc(title || "This note")}" hidden>
-        <button type="button" data-nt-pin="${n.id}"><span aria-hidden="true">📌</span><span>${n.pinned ? "Unpin" : "Pin"}</span></button>
+        <button type="button" data-nt-pin="${n.id}">${ICON.pinFill}<span>${n.pinned ? "Unpin" : "Pin"}</span></button>
         <button type="button" data-nt-read="${n.id}">${ICON.speaker}<span>Read to me</span></button>
         <button type="button" class="danger" data-nt-del="${n.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg><span>Delete</span></button></div>
     </div>`;
@@ -283,7 +257,7 @@ export function openNotesPage() {
   // the notes in the chosen notebook that match the search, grouped like Notes
   function listHtml() {
     const q = query.trim().toLowerCase();
-    const notes = D.library.all().slice().sort((a, b) => stamp(b).localeCompare(stamp(a)))
+    const notes = allNotes().sort((a, b) => stamp(b).localeCompare(stamp(a)))
       .filter((n) => !notebook || n.subject === notebook)
       .filter((n) => !q || `${n.title} ${n.text}`.toLowerCase().includes(q));
     if (!notes.length) return q ? `<p class="muted center nt-none">No notes with “${esc(query)}”.</p>` : "";
@@ -294,10 +268,10 @@ export function openNotesPage() {
   }
 
   function shelfHtml() {
-    const all = D.library.all();
+    const all = allNotes();
     const books = D.allSubjects().map((s) => ({ name: s.name, count: all.filter((n) => n.subject === s.name).length })).filter((b) => b.count);
     if (!books.length) return "";
-    const chip = (name, count, label) => `<button class="nt-chip ${notebook === name ? "on" : ""}" type="button" data-nt-book="${esc(name || "")}" style="--c:${name ? subjectStyle(name).color : "#b59cf0"}" aria-pressed="${notebook === name}">${esc(label)}<em>${count}</em></button>`;
+    const chip = (name, count, label) => `<button class="nt-chip ${notebook === name ? "on" : ""}" type="button" data-nt-book="${esc(name || "")}" style="--c:${name ? subjectStyle(name).color : "#b59cf0"}" aria-pressed="${notebook === name}">${name ? subjectSymbol(name) : ICON.all}<span>${esc(label)}</span><em>${count}</em></button>`;
     return `<div class="nt-shelf" role="group" aria-label="Notebooks">${chip(null, all.length, "All notes")}${books.map((b) => chip(b.name, b.count, b.name)).join("")}</div>`;
   }
 
@@ -307,12 +281,12 @@ export function openNotesPage() {
     back: "Home",
     action: { label: "New note", icon: ICON.compose, run: newNote },
     render(body) {
-      body.innerHTML = `<div class="ap-wrap nt-page">
-        <p class="muted lead">Type, dictate, snap a page or write by hand. While you write, SESSION shows what matters, and one tap turns a note into your first two minutes.</p>
-        <button class="btn primary wide" type="button" data-nt="new">${ICON.compose}<span>New note</span></button>
-        <input class="text-in nt-search" type="search" placeholder="Search your notes" value="${esc(query)}" aria-label="Search your notes" enterkeyhint="search">
-        <div class="nt-shelf-host">${shelfHtml()}</div>
-        <div class="nt-list">${listHtml()}</div>
+      body.innerHTML = `<div class="ap-wrap nt-page" data-cols>
+        <p class="muted lead" data-col="l">${isPad() ? "Type, dictate, snap a page or write by hand." : "Type, dictate or snap a page."} While you write, SESSION shows what matters, and one tap turns a note into your first two minutes.</p>
+        <button class="btn primary wide" data-col="l" type="button" data-nt="new">${ICON.compose}<span>New note</span></button>
+        <input class="text-in nt-search" data-col="r" type="search" placeholder="Search your notes" value="${esc(query)}" aria-label="Search your notes" enterkeyhint="search">
+        <div class="nt-shelf-host" data-col="l">${shelfHtml()}</div>
+        <div class="nt-list" data-col="r">${listHtml()}</div>
       </div>
       <div class="nt-help-wrap">
         <div class="nt-help-menu" role="menu" aria-label="Try an example" hidden>
@@ -396,8 +370,8 @@ export function openNotesPage() {
       return;
     }
     if (d.ntDel) {
-      if (!confirm("Delete this note? Its cards stay.")) return;
       D.library.remove(d.ntDel);
+      removeInk(d.ntDel);
       redraw();
       return;
     }
@@ -415,14 +389,18 @@ export function openNotesPage() {
 // ======================================================================
 // Writing a note
 // ======================================================================
+/** "3 days ago · 3 key ideas" under a note on its subject's page */
+export const noteLine = (note) => [relative(note), note.summary].filter(Boolean).join(" · ");
 export function openNoteEditor(noteId, template = null) {
   let note = noteId ? D.library.all().find((n) => n.id === noteId) : null;
   const start = note ? split(note) : { title: template?.title || "", body: linesOf(template?.body) };
   let subject = note ? note.subject || "" : template?.subject || "";
-  let drawing = note?.drawing || null;
+  let ink = loadInk(note);
+  let inkImage = "";   // the handwriting as it shows on its card
   let saveTimer = null;
   let insightTimer = null;
   let lastInsight = null;
+  let suggested = D.suggestSubject([start.title, ...start.body].join(" "));
 
   const read = (body) => ({ title: body.querySelector("#ne-title").value, lines: linesOf(body.querySelector("#ne-body").value) });
 
@@ -436,18 +414,52 @@ export function openNoteEditor(noteId, template = null) {
     const insight = insightOf(title, lines);
     const fields = { title: title.trim() || plain(lines[0] || "") || "New note", text, updated: D.today(), updatedAt: new Date().toISOString(), summary: summaryOf(insight) };
     if (note) note = D.library.update(note.id, fields);
-    else note = D.library.add({ id: D.uid(), subject: subject || D.guessSubject(text), created: D.today(), drawing, ...fields });
+    else note = D.library.add({ id: D.uid(), subject: subject || null, created: D.today(), ...fields });
   }
 
   function insightPanel(insight) {
-    if (insight.kind === "short") return `<article class="acard ni ni-short lum"><p class="ni-h">✦ What matters</p>
-      <p class="muted">Keep writing. After three lines, Session shows what matters here. It all happens in this browser.</p></article>`;
-    if (insight.kind === "ideas") return `<article class="acard ni ni-ideas lum"><p class="ni-h">💡 What matters so far</p>
+    if (insight.kind === "short") return `<article class="acard ni ni-short lum"><p class="ni-h">${ICON.sparkles}<span>What matters</span></p>
+      <p class="muted">Keep writing. After three lines, SESSION shows what matters here. It all happens on this device.</p></article>`;
+    if (insight.kind === "ideas") return `<article class="acard ni ni-ideas lum"><p class="ni-h">${ICON.bulb}<span>What matters so far</span></p>
       ${insight.ideas.map((idea, i) => `<p class="ni-idea"><span style="background:${highlight(i)}">${i + 1}</span>${esc(idea)}</p>`).join("")}</article>`;
     const name = LANGUAGE_NAMES[insight.language];
-    return `<article class="acard ni ni-words lum"><p class="ni-h">${name ? `Word list · ${name}` : "Word list"}</p>
+    return `<article class="acard ni ni-words lum"><p class="ni-h">${ICON.words}<span>${name ? `Word list · ${name}` : "Word list"}</span></p>
       <p class="muted">${insight.count} words. These need practice first:</p>
       <div class="ni-chips">${insight.practise.map((w, i) => `<button type="button" data-hear="${esc(w)}" data-hear-lang="${insight.language}" style="background:${highlight(i)}">${SPEAKER}<span>${esc(w)}</span></button>`).join("")}</div></article>`;
+  }
+
+  // a test on the page: its cards are planned to finish before it
+  const testNotice = (test) => (test ? `<div class="ne-test">${testBadge(test)}<span>Cards from this note finish the day before.</span></div>` : "");
+
+  // which subject the note is saved to; "Save to Math" first when it looks like Math
+  function notebookPill() {
+    const style = subject ? subjectStyle(subject) : null;
+    const guess = subject ? "" : suggested;
+    return `${guess ? `<button class="ne-book guess" type="button" data-ne="guess" style="--c:${subjectStyle(guess).color}">${subjectSymbol(guess)}<span>Save to ${esc(guess)}</span></button>` : ""}<button class="ne-book ${guess ? "icon" : ""}" type="button" data-ne="book" style="--c:${style?.color || "#fff"}" aria-haspopup="menu" aria-label="Subject: ${esc(subject || "None")}">${style ? subjectSymbol(subject) : ICON.books}${guess ? "" : `<span>${esc(subject || "Save to a subject")}</span>`}</button>`;
+  }
+
+  // writing by hand is for iPad; a page that has some already shows it everywhere
+  const handCard = () => (ink
+    ? `<${isPad() ? 'button type="button" data-ne="draw" aria-label="Your handwriting. Opens a page to write on with Apple Pencil or your finger"' : 'div role="img" aria-label="Your handwriting"'} class="ne-hand has">${inkImage ? `<img src="${inkImage}" alt="">` : ""}<span class="ne-hand-row">${ICON.nib}<span>Kept with this note.</span>${isPad() ? "<b>Edit</b>" : ""}</span></${isPad() ? "button" : "div"}>`
+    : isPad() ? `<button class="ne-hand" type="button" data-ne="draw"><i>${ICON.nibCircle}</i><span><b>Write by hand</b><small>With Apple Pencil, or your finger.</small></span>${ICON.chev}</button>` : "");
+  async function showInk(body) {
+    const spot = body.querySelector(".ne-hand-spot");
+    inkImage = ink ? await inkPreview(ink).catch(() => "") : "";
+    spot.innerHTML = handCard();
+  }
+  function keepInk(next, body) {
+    ink = hasWriting(next) ? next : null;
+    save(body);
+    const now = { ink: !!ink, drawing: undefined, updated: D.today(), updatedAt: new Date().toISOString() };
+    const before = note && { ink: note.ink, drawing: note.drawing };
+    if (note) note = D.library.update(note.id, now);
+    else if (ink) note = D.library.add({ id: D.uid(), title: "Handwritten note", text: "Handwritten note", subject: subject || null, created: D.today(), ...now });
+    if (!note) return;
+    page.setActionEnabled(true);
+    if (saveInk(note.id, next)) return;
+    // what the note had before stays with it
+    if (before) note = D.library.update(note.id, before);
+    glassAlert({ title: "There’s no room left in this browser", message: "This page couldn’t be saved. Delete a note you no longer need, then tap Done again." });
   }
 
   function startHint(title, lines, insight) {
@@ -461,9 +473,16 @@ export function openNoteEditor(noteId, template = null) {
     clearTimeout(insightTimer);
     insightTimer = setTimeout(() => {
       const { title, lines } = read(body);
+      const guess = D.suggestSubject([title, ...lines].join(" "));
+      if (guess !== suggested) { suggested = guess; if (!subject) body.querySelector(".ne-subject").innerHTML = notebookPill(); }
       const insight = insightOf(title, lines);
-      const key = JSON.stringify(insight);
-      if (key !== lastInsight) { lastInsight = key; body.querySelector(".ni-host").innerHTML = insightPanel(insight); }
+      const test = findTest([title, ...lines]);
+      const key = JSON.stringify([insight, test]);
+      if (key !== lastInsight) {
+        lastInsight = key;
+        body.querySelector(".ni-host").innerHTML = insightPanel(insight);
+        body.querySelector(".ne-test-host").innerHTML = testNotice(test);
+      }
       body.querySelector("#ne-start").disabled = lines.length < MIN_LINES;
       body.querySelector(".ne-hint").textContent = startHint(title, lines, insight);
       body.querySelector("[data-ne='read']").hidden = !lines.length;
@@ -472,103 +491,165 @@ export function openNoteEditor(noteId, template = null) {
   }
 
   const page = openPage({
-    title: "Note", className: "rounded",
+    title: "Note", className: "rounded note-page",
     back: "Notes",
+    action: { label: "Save or share as PDF", icon: ICON.share, run(p) {
+      document.activeElement?.blur();
+      save(p.body);
+      if (note) shareNotePdf(note, p.body.querySelector("#ne-body").value.trimEnd());
+    } },
     render(body) {
       const insight = insightOf(start.title, start.body);
-      lastInsight = JSON.stringify(insight);
-      body.innerHTML = `<div class="ap-wrap ne">
+      const test = findTest([start.title, ...start.body]);
+      lastInsight = JSON.stringify([insight, test]);
+      body.innerHTML = `<div class="ap-wrap ne" data-cols>
         <input id="ne-title" class="ne-title" type="text" placeholder="Title" value="${esc(start.title)}" enterkeyhint="next" aria-label="Title">
-        <label class="ne-book"><span>Notebook</span><select id="ne-subject" aria-label="Notebook">
-          <option value="">No notebook</option>${D.allSubjects().map((x) => `<option ${x.name === subject ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-        <div class="ne-bar" role="toolbar" aria-label="Lists">
-          <button type="button" data-mark="check" aria-label="Checklist">☐ Checklist</button>
-          <button type="button" data-mark="bullet" aria-label="Bulleted list">• List</button>
-          <button type="button" data-ne="draw" aria-label="Write by hand">✎ Write by hand</button>
-          <button type="button" data-ne="save" aria-label="Save as a file">⤓ Save</button>
+        <div class="ne-subject">${notebookPill()}</div>
+        <div class="ne-box" data-col="l"><textarea id="ne-body" rows="10" placeholder="One idea per line.&#10;For a word list: el perro – the dog&#10;Lists and checklists: the buttons above the keyboard" aria-label="Note">${esc(start.body.join("\n"))}</textarea></div>
+        <div class="ne-hand-spot" data-col="r">${handCard()}</div>
+        <div class="ne-tools" data-col="l">
+          <div class="ne-caps"><button class="pill-btn" type="button" data-ne="snap">${ICON.textScan}<span>Snap a page</span></button>
+            <button class="pill-btn ice" type="button" data-ne="read" ${start.body.length ? "" : "hidden"}>${ICON.speaker}<span>Read to me</span></button></div>
+          <p class="ne-line">${ICON.mic}<span>Or tap the mic on the keyboard to dictate</span></p>
+          <p class="ne-line ne-saved" ${note ? "" : "hidden"}>${ICON.done}<span>Saved in this browser as you write. Share or save it as a PDF with the button at the top.</span></p>
+          <p class="ow-problem" role="alert" hidden></p>
         </div>
-        <div class="ne-box"><textarea id="ne-body" rows="10" placeholder="One idea per line.&#10;For a word list: el perro – the dog&#10;Lists and checklists: the buttons above" aria-label="Note">${esc(start.body.join("\n"))}</textarea></div>
-        <button class="ne-hand ${drawing ? "has" : ""}" type="button" data-ne="draw" aria-label="${drawing ? "Your handwriting. Opens it to write more" : "Write by hand with Apple Pencil or your finger"}">
-          ${drawing ? `<img src="${drawing}" alt="">` : `<b>✎ Write by hand</b><small>With Apple Pencil on iPad, or your finger.</small>`}</button>
-        <p class="ne-saved" ${note ? "" : "hidden"}>✓ Saved in this browser as you write. Save it as a file with ⤓ Save.</p>
-        <div class="ne-tools">
-          <button class="pill-btn" type="button" data-ne="read" ${start.body.length ? "" : "hidden"}>${ICON.speaker}<span>Read to me</span></button>
-          <p class="ne-tip">🎙 Tap the mic on the keyboard to dictate. On iPhone or iPad, touch and hold in the note and choose <b>Scan Text</b> to add a page from the camera.</p>
-        </div>
-        <div class="ni-host">${insightPanel(insight)}</div>
-        <button class="btn primary wide" id="ne-start" type="button" ${start.body.length >= MIN_LINES ? "" : "disabled"}>${ICON.play}<span>Start my first two minutes</span></button>
-        <p class="muted small center ne-hint">${esc(startHint(start.title, start.body, insight))}</p>
+        <div class="ne-test-host" data-col="r">${testNotice(test)}</div>
+        <div class="ni-host" data-col="r">${insightPanel(insight)}</div>
+        <div class="ne-start" data-col="r"><button class="btn primary wide" id="ne-start" type="button" ${start.body.length >= MIN_LINES ? "" : "disabled"}>${ICON.play}<span>Start my first two minutes</span></button>
+          <p class="muted small center ne-hint">${esc(startHint(start.title, start.body, insight))}</p></div>
       </div>`;
       const area = body.querySelector("#ne-body");
       const grow = () => { area.style.height = "auto"; area.style.height = `${Math.max(230, area.scrollHeight + 4)}px`; };
       requestAnimationFrame(grow);
       body.addEventListener("input", (e) => {
-        if (e.target.id === "ne-subject") return;
         grow(); follow(body);
         body.querySelector(".ne-saved").hidden = false;
+        page?.setActionEnabled(true);
       });
       area.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) continueList(area, e); });
       area.addEventListener("click", () => { if (tickBox(area)) haptic(); });
-      body.querySelector("#ne-subject").addEventListener("change", (e) => {
-        subject = e.target.value;
-        if (note) note = D.library.update(note.id, { subject: subject || null });
-      });
       body.querySelector("#ne-title").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); area.focus(); } });
       // straight to writing: the title can wait
       if (!start.title && !start.body.length) setTimeout(() => area.focus(), 400);
     },
   });
-  page.onClose = () => { clearTimeout(insightTimer); save(page.body); };
-  page.body.addEventListener("click", (e) => {
+  page.setActionEnabled(!!note || !!start.body.length);
+  if (ink) showInk(page.body);
+  const stopFollowing = keyboardBar(page);
+  page.onClose = () => { clearTimeout(insightTimer); stopFollowing(); save(page.body); };
+  page.page.addEventListener("click", async (e) => {
     const t = e.target.closest("button");
     if (!t) return;
-    if (t.dataset.mark) {
-      const area = page.body.querySelector("#ne-body");
-      setMark(area, t.dataset.mark === "check" ? UNCHECKED : BULLET);
+    const area = page.body.querySelector("#ne-body");
+    if (t.dataset.mark) { haptic(); setMark(area, t.dataset.mark === "check" ? UNCHECKED : BULLET); return; }
+    const action = t.dataset.ne;
+    if (action === "hide") { document.activeElement?.blur(); return; }
+    if (action === "guess") { putIn(suggested); return; }
+    if (action === "book") {
+      popMenu(t, [{ label: "No subject", icon: ICON.tray, on: () => putIn("") },
+        ...D.allSubjects().map((x) => ({ label: x.name, icon: subjectSymbol(x.name), on: () => putIn(x.name) }))], { align: "left" });
       return;
     }
-    if (t.dataset.ne === "draw") {
-      openSketch(drawing, (picture) => {
-        drawing = picture;
-        if (!note && picture) save(page.body);
-        if (!note && picture) note = D.library.add({ id: D.uid(), title: "Handwritten note", text: "Handwritten note", subject: subject || null, created: D.today(), updated: D.today(), updatedAt: new Date().toISOString(), drawing: picture });
-        else if (note) note = D.library.update(note.id, { drawing: picture, updated: D.today(), updatedAt: new Date().toISOString() });
-        const hand = page.body.querySelector(".ne-hand");
-        hand.classList.toggle("has", !!picture);
-        hand.innerHTML = picture ? `<img src="${picture}" alt="">` : `<b>✎ Write by hand</b><small>With Apple Pencil on iPad, or your finger.</small>`;
+    if (action === "draw") {
+      document.activeElement?.blur();
+      const title = read(page.body).title.trim();
+      openInkPage({ title, ink, onPause: (next) => keepInk(next, page.body), onDone: (next) => { keepInk(next, page.body); showInk(page.body); } });
+      return;
+    }
+    if (action === "snap") {
+      const problem = page.body.querySelector(".ow-problem");
+      showProblem(problem, "");
+      const nothing = "No writing found on that page. Try a sharper photo.";
+      choosePage({
+        title: "Add the text from a page", fileLabel: "Open a PDF or image", accept: ".pdf,image/*",
+        onPhoto: (photo) => openPageText({
+          photo, titles: ["Text from a photo", "Scan a page"], what: "page", placeholder: "The text from the page", button: "Add to the note",
+          check: () => "", onText: addPage,
+        }),
+        onFile: async (file) => {
+          const label = t.querySelector("span");
+          label.textContent = "Reading the page…";
+          t.disabled = true;
+          let lines = [];
+          try { lines = linesOf((await documentLines(file)).join("\n").replace(/\t+/g, " ")); } catch { /* not a file it knows */ }
+          label.textContent = "Snap a page";
+          t.disabled = false;
+          if (lines.length) addPage(lines); else showProblem(problem, nothing);
+        },
       });
       return;
     }
-    if (t.dataset.ne === "save") {
-      save(page.body);
-      if (note) saveNoteFile(note);
-      return;
-    }
-    if (t.dataset.ne === "read") {
+    if (action === "read") {
       const { title, lines } = read(page.body);
       save(page.body);
       openReadToMe(title || null, lines);
+      return;
     }
     if (t.id === "ne-start") {
       const { title, lines } = read(page.body);
       save(page.body);
       const pages = pagesOf(title, lines);
-      if (pages.length === 1) { closeAllPages(); startExperience(pages[0]); }
-      else if (pages.length > 1) choosePage(pages);
-    }
-    if (t.dataset.nePage) {
-      const pages = pagesOf(read(page.body).title, read(page.body).lines);
-      closeAllPages();
-      startExperience(pages[Number(t.dataset.nePage)]);
+      const pick = pages.length < 2 ? 0 : await glassDialog({
+        title: "Which page first?", message: "One page at a time. Starting is easier that way.",
+        buttons: pages.map((p, i) => `Page ${i + 1}: ${p[1] || ""}`),
+      });
+      if (pages[pick]) { closeAllPages(); startExperience(pages[pick]); }
     }
   });
 
-  function choosePage(pages) {
-    const host = page.body.querySelector(".ne-hint");
-    host.innerHTML = `<span class="ne-pages"><b>Which page first?</b> One page at a time. Starting is easier that way.
-      ${pages.map((p, i) => `<button class="pill-btn" type="button" data-ne-page="${i}">Page ${i + 1}: ${esc(p[1] || "")}</button>`).join("")}</span>`;
+  function putIn(name) {
+    haptic();
+    subject = name;
+    if (note) note = D.library.update(note.id, { subject: subject || null });
+    page.body.querySelector(".ne-subject").innerHTML = notebookPill();
+  }
+
+  // the text of a page joins the note
+  function addPage(raw) {
+    const lines = linesOf(raw.join("\n"));
+    if (!lines.length) return;
+    const title = page.body.querySelector("#ne-title"), area = page.body.querySelector("#ne-body");
+    // an empty note takes the page's title as its own
+    if (!title.value.trim() && !area.value.trim() && lines.length > MIN_LINES && E.topic(lines) !== "your notes") title.value = lines.shift();
+    area.value = [area.value.trim(), lines.join("\n")].filter(Boolean).join("\n");
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    haptic(20);
   }
   return page;
+}
+
+// The buttons above the keyboard, while the note is being written
+function keyboardBar(page) {
+  const bar = document.createElement("div");
+  bar.className = "ne-keys";
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Writing");
+  bar.innerHTML = `<div><button type="button" data-mark="check" aria-label="Checklist">${ICON.checklist}</button>
+      <button type="button" data-mark="bullet" aria-label="Bulleted list">${ICON.bullets}</button>
+      ${isPad() ? `<button type="button" data-ne="draw" aria-label="Write by hand">${ICON.nibCircle}</button>` : ""}</div>
+    <button type="button" data-ne="hide">Done</button>`;
+  page.page.append(bar);
+  // a tap on the bar doesn't take the cursor out of the note
+  bar.addEventListener("mousedown", (e) => e.preventDefault());
+  const view = window.visualViewport;
+  const place = () => {
+    const covered = view ? Math.max(0, innerHeight - view.offsetTop - view.height) : 0;
+    bar.style.setProperty("--kb", `${covered}px`);
+    bar.classList.toggle("over-keys", covered > 120);
+  };
+  view?.addEventListener("resize", place);
+  view?.addEventListener("scroll", place);
+  const show = () => {
+    const field = document.activeElement?.id;
+    const on = field === "ne-body" || field === "ne-title";
+    page.page.classList.toggle("writing", on);
+    bar.querySelectorAll("[data-mark]").forEach((b) => (b.disabled = field !== "ne-body"));
+    if (on) place();
+  };
+  page.page.addEventListener("focusin", show);
+  page.page.addEventListener("focusout", () => setTimeout(show, 0));
+  return () => { view?.removeEventListener("resize", place); view?.removeEventListener("scroll", place); };
 }
 
 // ======================================================================

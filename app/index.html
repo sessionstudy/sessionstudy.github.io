@@ -32,42 +32,33 @@
   <!-- The First Two Minutes (full screen, like the app's first launch) -->
   <div id="experience" hidden>
   <header class="topbar">
-    <button class="icon-btn" id="restart" type="button" aria-label="Start again" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>
-    </button>
-    <a class="brand" id="brand" href="../" aria-label="Session website">
-      <img src="icons/icon-192.png" alt="" width="28" height="28"><span>Session</span>
-    </a>
     <ol class="dots" id="dots" aria-hidden="true" hidden>
       <li></li><li></li><li></li><li></li><li></li><li></li>
     </ol>
     <button class="a11y-btn glass intro-a11y" type="button" data-a11y aria-label="Accessibility" title="Accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.4" r="2" class="f"/><path d="M4.6 8.3c2.4.8 4.9 1.2 7.4 1.2s5-.4 7.4-1.2M12 9.5v4.7M12 14.2l-3 6.4M12 14.2l3 6.4"/></svg></button>
     <button class="glass-pill" id="skip-close" type="button">Skip</button>
-    <button class="pill-btn" id="cards-btn" type="button" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/></svg>
-      <span id="cards-count">My cards</span>
-    </button>
   </header>
 
   <main id="app">
     <!-- 0 · HOOK -->
     <section class="scene" data-scene="hook" aria-labelledby="hook-title">
-      <button class="review-chip" id="review-chip" type="button" hidden></button>
-      <div class="page-wrap">
-        <div class="paper" id="hook-paper" aria-label="A page of notes"></div>
-        <span class="open-timer" id="open-timer" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><b>0:00</b></span>
-        <div class="bubble b1" aria-hidden="true"><i class="green">💬</i><span><b>Mia</b><small>omg did you see this 😂</small></span></div>
-        <div class="bubble b2" aria-hidden="true"><i class="red">▶</i><span><b>For you</b><small>12 new videos</small></span></div>
-        <div class="bubble b3" aria-hidden="true"><i class="orange">🔥</i><span><b>Streak</b><small>ends in 2 hours!</small></span></div>
+      <div class="hook-stage" id="hook-stage" role="img" aria-label="A page of physics notes, open for 47 minutes, surrounded by notifications: a message from Mia, 12 new videos, and a streak warning.">
+        <div class="page-wrap" id="hook-wrap">
+          <div class="paper" id="hook-paper"></div>
+          <span class="open-timer" id="open-timer" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><b>0:00</b></span>
+        </div>
+        <div class="bubble b1" aria-hidden="true"><i class="green"><svg viewBox="0 0 24 24"><path d="M12 3.6c-5.2 0-9.4 3.3-9.4 7.5 0 2.6 1.6 4.8 4.1 6.2-.2 1.3-.9 2.3-1.8 3.1 2 .1 3.9-.6 5.3-1.9.6.1 1.2.1 1.8.1 5.2 0 9.4-3.3 9.4-7.5S17.2 3.6 12 3.6z"/></svg></i><span><b>Mia</b><small>omg did you see this 😂</small></span></div>
+        <div class="bubble b2" aria-hidden="true"><i class="red"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM10 8.6v6.8l5.6-3.4z"/></svg></i><span><b>For you</b><small>12 new videos</small></span></div>
+        <div class="bubble b3" aria-hidden="true"><i class="orange"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12.8 2c.5 3.2 5.9 5.7 5.9 11.6 0 4.3-2.9 7.4-6.7 7.4s-6.7-2.9-6.7-6.9c0-2.7 1.4-4.7 2.6-6.1.2 1.7.9 2.7 1.7 3.1C9.4 7.6 10.8 4.2 12.8 2zm-.6 11.2c-1.7 1.3-2.5 2.3-2.5 3.7 0 1.3 1 2.2 2.3 2.2s2.4-.9 2.4-2.3c0-1.4-1-2.5-2.2-3.6z"/></svg></i><span><b>Streak</b><small>ends in 2 hours!</small></span></div>
       </div>
       <div class="head center hook-head">
         <h1 class="title" id="hook-title" tabindex="-1">This page has been open for <span id="minutes">47</span> minutes.</h1>
         <p class="subtitle">You haven’t started — not because you’re lazy. It just looks too big to begin.</p>
+        <p class="ow-problem" id="hook-error" role="alert" hidden></p>
       </div>
       <div class="actions">
-        <button class="btn primary" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg><span>Make it smaller</span></button>
-        <button class="btn link" id="start-alt" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg><span>Use my own notes</span></button>
-        <p class="footer-links" hidden><button type="button" id="skip-intro">Skip the introduction</button></p>
+        <button class="btn primary" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5 14 10M14 4.5V10h5.5M3.5 20.5 10 14M10 19.5V14H4.5"/></svg><span>Make it smaller</span></button>
+        <button class="btn link" type="button" data-open-notes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg><span>Use my own notes</span></button>
         <p class="footer-links"><button type="button" id="paste-work" hidden>Tried it in Safari? Bring my work from Safari</button></p>
       </div>
       <aside class="install glass" id="install-tip" hidden>
@@ -80,48 +71,44 @@
 
     <!-- 1 · READ -->
     <section class="scene" data-scene="read" aria-labelledby="read-title" hidden>
-      <div class="head">
+      <div class="head center">
         <h1 class="title" id="read-title" tabindex="-1">Reading your page</h1>
         <p class="subtitle" id="read-sub">Read right here in your browser. Nothing is uploaded.</p>
       </div>
-      <div class="page-wrap">
-        <div class="paper" id="read-paper"><div class="beam" aria-hidden="true"></div></div>
+      <div class="page-wrap" id="read-wrap">
+        <span id="read-test"></span>
+        <div class="paper" id="read-paper"><i class="beam" aria-hidden="true"></i></div>
+        <button class="feel-switch" id="feel-switch" type="button" role="switch" aria-checked="false" aria-label="Feel the page" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12.5V5.2a1.6 1.6 0 0 1 3.2 0v5.3M12.2 10.5a1.5 1.5 0 0 1 3 0v1M15.2 11.2a1.5 1.5 0 0 1 3 0v3.6c0 3.6-2.2 6-5.4 6-2.6 0-4-1-5.2-3l-2.7-4.5a1.5 1.5 0 0 1 2.5-1.6L9 13.5"/></svg><span></span></button>
       </div>
-      <div class="actions">
-        <button class="btn primary" id="to-step" type="button" disabled>Make it one step</button>
-        <button class="btn glass" id="read-page" type="button" data-speech>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5-.5a5 5 0 0 1 0 7"/></svg>
-          <span>Read the page to me</span>
-        </button>
+      <p class="read-status" id="read-status"><i class="spin" aria-hidden="true"></i><span></span></p>
+      <div class="read-more" id="read-more" hidden>
+        <p class="feel-hint">Move your finger down the page to hear each line. Key ideas pulse.</p>
+        <ol class="panel glass idea-rows" id="read-ideas-list"></ol>
+        <button class="ice-pill" id="read-page" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M3.5 9.2v5.6h3.7l4.8 4V5.2l-4.8 4z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.7 6.7a7.5 7.5 0 0 1 0 10.6"/></svg><span>Read the page to me</span></button>
+        <button class="btn primary" id="to-step" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg><span>Make it one step</span></button>
       </div>
     </section>
 
     <!-- 2 · STEP -->
     <section class="scene" data-scene="step" aria-labelledby="step-title" hidden>
-      <div class="funnel" id="funnel" aria-hidden="true">
-        <div><b id="f-lines">11</b><span>lines on the page</span></div>
-        <i>→</i>
-        <div><b id="f-ideas">3</b><span>ideas that matter</span></div>
-        <i>→</i>
-        <div class="one"><b>1</b><span>small step</span></div>
+      <div class="funnel" id="funnel"><b aria-hidden="true"></b><span aria-hidden="true"></span></div>
+      <div class="step-panel">
+        <p class="step-job">Your only job right now</p>
+        <h1 class="step-what" id="step-title" tabindex="-1"></h1>
+        <hr>
+        <p class="step-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13 8.5 9.5M9.5 2.5h5M12 2.5V5"/></svg><span>Two minutes at most. Finish sooner and you’re done.</span></p>
       </div>
-      <div class="head">
-        <p class="caps">Your only job right now</p>
-        <h1 class="title medium" id="step-title" tabindex="-1"></h1>
-      </div>
-      <ol class="ideas" id="step-ideas"></ol>
-      <p class="subtitle center">Two minutes at most. Finish sooner and you’re done.</p>
-      <div class="actions">
+      <div class="actions step-actions">
         <button class="btn primary" id="explore" type="button" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect class="fill" x="4" y="4" width="7" height="7" rx="1.6"/><rect class="fill" x="13" y="4" width="7" height="7" rx="1.6"/><rect class="fill" x="4" y="13" width="7" height="7" rx="1.6"/><rect class="fill" x="13" y="13" width="7" height="7" rx="1.6"/></svg>
-          Explore Session
+          Explore SESSION
         </button>
         <button class="btn primary" id="to-focus" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l12-7z" class="fill"/></svg>
           <span id="to-focus-label">Start my two minutes</span>
         </button>
-        <button class="btn link" id="smaller" type="button">Make it smaller</button>
-        <p class="subtitle center small" id="explore-note" hidden>The glowing orb on Home plays this again any time.</p>
+        <p class="hint" id="step-note">One slow breath first.</p>
       </div>
     </section>
 
@@ -137,96 +124,77 @@
       </div>
 
       <div class="running" id="running" hidden>
+        <div class="half">
+        <p class="step-line" id="focus-step"></p>
         <div class="ring" role="timer" aria-label="Time remaining">
-          <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="52"/><circle class="fill" id="ring-fill" cx="60" cy="60" r="52"/></svg>
+          <i class="orb" aria-hidden="true"></i>
+          <svg viewBox="0 0 210 210" aria-hidden="true"><defs><linearGradient id="ringfill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ccd1fa"/><stop offset="0.5" stop-color="#b59ce3"/><stop offset="1" stop-color="#8f67c7"/></linearGradient></defs>
+            <circle class="track" cx="105" cy="105" r="100"/><circle class="fill" id="ring-fill" cx="105" cy="105" r="100"/></svg>
           <span id="ring-time">2:00</span>
         </div>
-        <p class="step-line" id="focus-step"></p>
-        <ol class="idea-cards" id="focus-ideas"></ol>
-        <button class="btn glass small" id="read-ideas" type="button" data-speech>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5-.5a5 5 0 0 1 0 7"/></svg>
-          <span>Read them to me</span>
-        </button>
+        <button class="ice-pill plain" id="read-ideas" type="button" data-speech><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M3.5 9.2v5.6h3.7l4.8 4V5.2l-4.8 4z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.7 6.7a7.5 7.5 0 0 1 0 10.6"/></svg><span>Read them to me</span></button>
+        </div>
+        <div class="half">
+        <ol class="panel glass idea-rows compact" id="focus-ideas"></ol>
         <p class="parked-note" id="parked-note" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M6 5h12l2 8v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5l2-8Z"/></svg>
-          <span>1 thought parked for later. It’ll be waiting.</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5.8 11h3.7v1.5h5V11h3.7l2.8 4v3.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V15z"/><path d="M12 2.5v6M9.5 6.3 12 8.8l2.5-2.5"/></svg>
+          <span>1 thought parked for later — it’ll be waiting.</span>
         </p>
-        <div class="actions">
-          <button class="btn primary" id="done-focus" type="button">✓ Done, I’ve read them</button>
+        <div class="actions unpinned">
+          <button class="btn primary" id="done-focus" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.8 4.6 4.6L19.5 6.8"/></svg><span>Done — I’ve read them</span></button>
           <p class="hint">Finishing early still counts.</p>
+        </div>
         </div>
       </div>
 
       <div class="message glass" id="message" role="alert" hidden>
-        <i class="green">💬</i>
+        <i class="msg-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c-5 0-9 3.2-9 7.3 0 2.4 1.4 4.5 3.5 5.8-.1 1.1-.6 2.2-1.4 3 1.7-.1 3.2-.7 4.4-1.7.8.2 1.600.2 2.5.2 5 0 9-3.2 9-7.3S17 4 12 4z"/></svg></i>
         <span><b>Mia</b><small>omg did you see this 😂</small></span>
         <button class="later" id="park" type="button">Later</button>
       </div>
     </section>
 
-    <!-- 4 · RECALL (also used for review) -->
+    <!-- 4 · RECALL -->
     <section class="scene" data-scene="recall" aria-labelledby="recall-title" hidden>
-      <div class="head">
-        <p class="caps" id="recall-count">1 of 3</p>
+      <div class="head center">
         <h1 class="title" id="recall-title" tabindex="-1">Now, without looking.</h1>
         <p class="subtitle" id="recall-sub"></p>
       </div>
-      <div class="card" id="card">
-        <div class="card-inner">
-          <div class="face front"><p class="card-label" id="card-label">Idea 1</p><p class="card-q" id="card-q"></p></div>
-          <div class="face back"><p class="card-label">Answer</p><p class="card-a" id="card-a"></p><p class="card-ctx" id="card-ctx"></p></div>
-        </div>
-      </div>
-      <form class="answer" id="answer-form" autocomplete="off">
-        <label class="sr-only" for="answer">The missing word</label>
-        <input id="answer" name="answer" placeholder="Missing word" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <button class="btn primary" type="submit">Check</button>
-      </form>
-      <p class="feedback" id="feedback" aria-live="polite"></p>
-      <div class="actions" id="recall-actions"></div>
+      <div id="recall-round"></div>
     </section>
 
     <!-- 5 · PROOF -->
     <section class="scene" data-scene="proof" aria-labelledby="proof-title" hidden>
-      <div class="head">
+      <div class="half">
+      <div class="burst" aria-hidden="true"><canvas id="sparks" width="440" height="260"></canvas>
+        <svg viewBox="0 0 24 24"><defs><linearGradient id="starfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#c9d6f2"/><stop offset="1" stop-color="#b59ce3"/></linearGradient></defs>
+          <path fill="url(#starfill)" stroke="url(#starfill)" stroke-width="1.2" stroke-linejoin="round" d="m12 2.6 2.8 6.1 6.6.7-4.9 4.5 1.4 6.5L12 17.1l-5.9 3.3 1.4-6.5-4.9-4.5 6.6-.7z"/></svg></div>
+      <div class="head center">
         <h1 class="title" id="proof-title" tabindex="-1">You started.</h1>
-        <p class="subtitle">That was the hardest part, and you just did it.</p>
+        <p class="subtitle">That was the hardest part — and you just did it.</p>
       </div>
       <div class="stats">
         <div><b id="s-focused">0:00</b><span>focused</span></div>
         <div><b id="s-ideas">3</b><span>ideas found</span></div>
         <div><b id="s-remembered">0/3</b><span>remembered</span></div>
       </div>
-      <div class="panel glass curve">
-        <p class="caps">Why they come back</p>
-        <p class="curve-text" id="curve-text"></p>
-        <svg id="curve" viewBox="0 0 320 150" role="img" aria-label="Forgetting curve"></svg>
-        <div class="legend"><span><i class="solid"></i><em id="l-reviews">3 short reviews</em></span><span><i class="dashed"></i><em id="l-without">No review: 21% left</em></span></div>
-        <p class="tiny">A simple model of the forgetting curve, not a measurement of you.</p>
       </div>
-      <ul class="proof-lines">
-        <li id="proof-parked" hidden><span>📥</span>You parked a distraction instead of following it.</li>
-        <li><span>🔒</span>Read, ranked and checked entirely in your browser. Nothing was uploaded.</li>
-      </ul>
+      <div class="half">
+      <div class="panel glass proof-panel">
+        <p class="pf-line"><span id="pf-icon"></span><span id="curve-text"></span></p>
+        <svg id="curve" viewBox="0 0 320 96" aria-hidden="true"></svg>
+        <p class="pf-small" id="curve-left"></p>
+        <button class="pf-test" id="proof-test" type="button" hidden></button>
+        <p class="pf-line" id="proof-parked" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5.8 11h3.7v1.5h5V11h3.7l2.8 4v3.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V15z"/><path d="M12 2.5v6M9.5 6.3 12 8.8l2.5-2.5"/></svg><span></span></p>
+        <p class="pf-line"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="5" y="10.5" width="14" height="10.5" rx="2.5"/><path d="M8.2 10.5V7.3a3.8 3.8 0 0 1 7.6 0v3.2"/></svg><span>Read, ranked and checked entirely on this device.</span></p>
+      </div>
       <div class="actions">
-        <button class="btn primary" id="save" type="button">Save my cards</button>
+        <button class="btn primary" id="save" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 9H7.3A1.8 1.8 0 0 0 5.5 10.8v7.9a1.8 1.8 0 0 0 1.8 1.8h9.4a1.8 1.8 0 0 0 1.8-1.8v-7.9A1.8 1.8 0 0 0 16.7 9h-1.2M12 3v11.5M8.7 11.2l3.3 3.3 3.3-3.3"/></svg><span>Save my cards</span></button>
         <button class="btn glass" id="talk-through" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h8A2.5 2.5 0 0 1 16 6.5v5a2.5 2.5 0 0 1-2.5 2.5H8l-3.5 3V14A2.5 2.5 0 0 1 3 11.5z"/><path d="M18 8.5h.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H18V20l-3-2.5h-3"/></svg><span>Talk it through · 1 min</span></button>
         <button class="btn link" id="coach-go" type="button">✦ Keep going with Study Coach</button>
-        <button class="btn link" type="button" data-open-notes>Now try it with my own notes</button>
+        <button class="btn link" id="own-next" type="button" data-open-notes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path class="f" d="M8 9.5h1.6l.8-1.3h3.2l.8 1.3H16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"/></svg><span>Now try it with my own notes</span></button>
         <button class="btn link quiet" id="again" type="button">Start again</button>
-        <p class="footer-links"><a href="#" data-feedback>Something wrong? Send feedback</a></p>
       </div>
-    </section>
-
-    <!-- REVIEW DONE -->
-    <section class="scene" data-scene="reviewed" aria-labelledby="reviewed-title" hidden>
-      <div class="big-check" aria-hidden="true">✓</div>
-      <div class="head center">
-        <h1 class="title" id="reviewed-title" tabindex="-1">All caught up.</h1>
-        <p class="subtitle" id="reviewed-sub"></p>
-      </div>
-      <div class="actions">
-        <button class="btn primary" id="reviewed-home" type="button">Done</button>
       </div>
     </section>
   </main>
@@ -234,11 +202,11 @@
 
   <!-- The rest of Session: five tabs, like the app -->
   <div id="tabs" hidden>
-    <div class="tab-view" id="view-home" data-tab="home"></div>
-    <div class="tab-view" id="view-focus" data-tab="focus" hidden></div>
-    <div class="tab-view" id="view-schedule" data-tab="schedule" hidden></div>
+    <div class="tab-view" id="view-home" data-cols data-tab="home"></div>
+    <div class="tab-view" id="view-focus" data-cols data-tab="focus" hidden></div>
+    <div class="tab-view" id="view-schedule" data-cols data-tab="schedule" hidden></div>
     <div class="tab-view" id="view-coach" data-tab="coach" hidden></div>
-    <div class="tab-view" id="view-progress" data-tab="progress" hidden></div>
+    <div class="tab-view" id="view-progress" data-cols data-tab="progress" hidden></div>
     <div class="scroll-edge" aria-hidden="true"></div>
     <nav class="tabbar" aria-label="Sections">
       <span class="tab-bubble" aria-hidden="true"><i></i></span>
@@ -260,151 +228,10 @@
     </nav>
   </div>
 
-  <!-- Add to Schedule -->
-  <div class="sheet-backdrop" id="item-sheet" hidden>
-    <form class="sheet glass" id="item-form" role="dialog" aria-modal="true" aria-labelledby="item-title" autocomplete="off">
-      <h2 id="item-title">Add to Schedule</h2>
-      <div class="segmented" role="radiogroup" aria-label="Kind">
-        <label><input type="radio" name="kind" value="task" checked><span>Task</span></label>
-        <label><input type="radio" name="kind" value="test"><span>Test or deadline</span></label>
-      </div>
-      <label class="field"><span>What is it?</span><input id="item-name" required maxlength="80" placeholder="Maths homework, page 42"></label>
-      <label class="field"><span>Subject</span><input id="item-subject" list="subjects" maxlength="40" placeholder="Maths"></label>
-      <datalist id="subjects"></datalist>
-      <label class="field"><span>When?</span><input id="item-date" type="date" required></label>
-      <div class="actions">
-        <button class="btn primary" type="submit">Add to Schedule</button>
-        <button class="btn link quiet" type="button" data-close-sheet>Cancel</button>
-      </div>
-    </form>
-  </div>
-
-  <!-- Small action menu -->
-  <div class="sheet-backdrop" id="menu-sheet" hidden>
-    <div class="sheet glass menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
-      <h2 id="menu-title"></h2>
-      <div class="menu-actions" id="menu-actions"></div>
-      <button class="btn link quiet" type="button" data-close-sheet>Cancel</button>
-    </div>
-  </div>
-
-  <!-- Paste notes for the Coach -->
-  <div class="sheet-backdrop" id="paste-sheet" hidden>
-    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="paste-title">
-      <h2 id="paste-title">Add notes</h2>
-      <p class="scan-tip"><span>📷</span><span>Tap the box, then <b>Scan Text</b> to read a paper page with your camera, or paste your notes.</span></p>
-      <label class="field"><span>Title</span><input id="paste-name" maxlength="60" placeholder="Photosynthesis, chapter 3"></label>
-      <label class="field"><span>Subject</span><input id="paste-subject" list="subject-list" maxlength="40" placeholder="Biology"></label>
-      <label class="sr-only" for="paste-input">Your notes</label>
-      <textarea id="paste-input" rows="8" placeholder="One idea per line works best."></textarea>
-      <p class="error" id="paste-error" role="alert"></p>
-      <div class="actions">
-        <button class="btn primary" id="paste-save" type="button">Save to my notes</button>
-        <button class="btn link quiet" type="button" data-close-sheet>Cancel</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 30-second reset -->
-  <div class="overlay" id="reset" hidden role="dialog" aria-modal="true" aria-labelledby="reset-title">
-    <div class="reset-orb" id="reset-orb" aria-hidden="true"></div>
-    <h2 class="title center" id="reset-title">Breathe in…</h2>
-    <p class="subtitle center">Follow the circle. There is nothing else to solve right now.</p>
-    <p class="reset-count" id="reset-count">30</p>
-    <button class="btn glass small" id="reset-close" type="button">I’m ready</button>
-  </div>
-
-  <!-- My week story -->
-  <div class="overlay story" id="story" hidden role="dialog" aria-modal="true" aria-label="My week in Session">
-    <div class="story-bars" id="story-bars"></div>
-    <button class="icon-btn story-close" id="story-close" type="button" aria-label="Close">✕</button>
-    <div class="story-page" id="story-page"></div>
-    <p class="story-hint">Tap to go on</p>
-  </div>
-
-  <datalist id="subject-list"></datalist>
-
-  <!-- Notes, search, a subject, the journal, settings -->
-  <div class="sheet-backdrop" id="list-sheet" hidden>
-    <div class="sheet list-sheet" role="dialog" aria-modal="true" aria-labelledby="ls-title">
-      <div class="ls-head"><h2 id="ls-title"></h2>
-        <span class="cover-btns"><button class="a11y-btn bar" type="button" data-a11y aria-label="Accessibility" title="Accessibility"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.4" r="2" class="f"/><path d="M4.6 8.3c2.4.8 4.9 1.2 7.4 1.2s5-.4 7.4-1.2M12 9.5v4.7M12 14.2l-3 6.4M12 14.2l3 6.4"/></svg></button>
-        <button class="icon-btn" id="ls-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span></div>
-      <div class="ls-body" id="ls-body"></div>
-    </div>
-  </div>
-
-  <!-- Timetable -->
-  <div class="sheet-backdrop" id="tt-sheet" hidden>
-    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="tt-title">
-      <h2 id="tt-title">Timetable</h2>
-      <div class="segmented" id="tt-days" role="tablist" aria-label="Day"></div>
-      <ul class="items" id="tt-list"></ul>
-      <form class="tt-form" id="tt-form" autocomplete="off">
-        <p class="caps">Add a class</p>
-        <div class="tt-grid">
-          <label class="field"><span>Starts</span><input id="tt-start" type="time" value="08:00" required></label>
-          <label class="field"><span>Ends</span><input id="tt-end" type="time" value="08:45" required></label>
-          <label class="field"><span>Subject</span><input id="tt-subject" list="subject-list" maxlength="40" required placeholder="Math"></label>
-          <label class="field"><span>Room</span><input id="tt-room" maxlength="16" placeholder="12"></label>
-        </div>
-        <button class="btn glass" type="submit">+ Add class</button>
-      </form>
-      <div class="actions">
-        <button class="btn link" id="tt-sample" type="button">Use the sample timetable</button>
-        <button class="btn link danger-text" id="tt-clear" type="button">Clear the timetable</button>
-        <button class="btn primary" type="button" data-close-sheet>Done</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Two-minute warm-up before a class -->
-  <div class="overlay warmup" id="warmup" hidden role="dialog" aria-modal="true" aria-labelledby="wu-title">
-    <div class="warmup-inner">
-      <button class="icon-btn wu-close" id="wu-close" type="button" aria-label="Close">✕</button>
-      <p class="caps">Warm-up · 2 min</p>
-      <h2 class="title" id="wu-title">Warm up</h2>
-      <p class="subtitle" id="wu-when"></p>
-      <section class="wu-section" id="wu-questions"></section>
-      <section class="wu-section" id="wu-ideas" hidden></section>
-      <button class="btn primary" id="wu-ready" type="button">✓ Ready for class</button>
-    </div>
-  </div>
-
   <input type="file" id="restore-file" accept=".json,application/json" hidden>
   <input type="file" id="coach-file" accept=".txt,.md,text/plain" hidden>
 
   <div class="toast" id="toast" role="status" hidden></div>
-
-  <!-- Own notes -->
-  <div class="sheet-backdrop" id="notes-sheet" hidden>
-    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="notes-title">
-      <h2 id="notes-title">Use my own notes</h2>
-      <p>Type or paste a page of notes, one idea per line. English works best, Hungarian works too.</p>
-      <p class="scan-tip"><span>📷</span><span>On iPhone or iPad, tap the box, then <b>Scan Text</b> to read a paper page with your camera. Apple’s Live Text reads it on your device.</span></p>
-      <label class="sr-only" for="notes-input">Your notes</label>
-      <textarea id="notes-input" rows="9" placeholder="The Industrial Revolution&#10;It began in Britain around 1760.&#10;Steam engines powered the first factories.&#10;Railways carried coal and goods across the country.&#10;Cities grew fast as people moved to find work."></textarea>
-      <p class="error" id="notes-error" role="alert"></p>
-      <div class="actions">
-        <button class="btn primary" id="notes-go" type="button">Find what matters</button>
-        <button class="btn link" id="notes-sample" type="button">Use the sample page instead</button>
-        <button class="btn link quiet" id="notes-cancel" type="button">Cancel</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- My cards -->
-  <div class="sheet-backdrop" id="cards-sheet" hidden>
-    <div class="sheet glass" role="dialog" aria-modal="true" aria-labelledby="cards-title">
-      <h2 id="cards-title">My cards</h2>
-      <p id="cards-summary"></p>
-      <ul class="card-list" id="card-list"></ul>
-      <div class="actions">
-        <button class="btn primary" id="practice-all" type="button">Practice all now</button>
-        <button class="btn link quiet" id="cards-close" type="button">Close</button>
-      </div>
-    </div>
-  </div>
 
   <!-- Get Session onto the Home Screen -->
   <div class="gate" id="install-gate" hidden role="dialog" aria-modal="true" aria-labelledby="gate-title">

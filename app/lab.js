@@ -115,7 +115,7 @@ export function openTeachBack(subject = D.allSubjects()[0]?.name || "") {
     const gaps = missing.length ? missing.map((m) => `• ${m}`).join("\n") : "No structural gaps detected.";
     const note = D.addToLibrary(`Teach Back: ${topic}`, [`TEACH BACK: ${topic}`, `Score: ${score}%`, "My explanation:", ...text.split("\n"), "Next improvements:", ...gaps.split("\n")], s.subject);
     D.library.update(note.id, { file: true });
-    D.store.set(ATTEMPTS, [...D.store.get(ATTEMPTS, []), { topic, score, day: D.today(), subject: s.subject }].slice(-20));
+    D.store.set(ATTEMPTS, [...D.store.get(ATTEMPTS, []), { topic, score, day: D.today(), subject: s.subject, missing }].slice(-20));
     if (s.card) D.cards.add({ id: D.uid(), question: `Teach ${topic} without notes.`, answer: text, context: text, topic, subject: s.subject, due: D.today(), interval: 0 });
     const task = s.task && missing.length;
     if (task) D.tasks.add({ id: D.uid(), title: `Strengthen teach-back: ${topic}`, subject: s.subject, due: D.dayString(1), time: "18:00", done: false, minutes: 15 });

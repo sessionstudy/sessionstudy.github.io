@@ -1,7 +1,7 @@
 // Everything Session remembers, kept in this browser only (localStorage).
 // Works without storage too (private window): it just forgets on reload.
-import { SAMPLE } from "./engine.js";
-import { COURSES, courseById, languageProgress as pathProgress, newWordCard, newWordsPerDay, streakFrom } from "./courses.js";
+import { SAMPLE, normalized } from "./engine.js";
+import { COURSES, courseById, languageProgress as pathProgress, newWordCard, newWordsPerDay, streakFrom, isSkipped } from "./courses.js";
 
 export const store = {
   get(key, fallback) {
@@ -74,25 +74,32 @@ export function addSubject(name) {
 export const subjectInfo = (name) => allSubjects().find((s) => s.name.toLowerCase() === String(name || "").toLowerCase()) || { name: name || "", emoji: "📘", color: "#8db6ff" };
 
 // guesses a page's subject from its words, like the app does after The First Two Minutes
-export function guessSubject(text) {
+export const guessSubject = (text) => wordsSay(text)[0];
+
+// the subject a text is about, and how many of its words say so
+function wordsSay(text, own = []) {
   const t = text.toLowerCase();
+  const found = new Set(t.split(/[^\p{L}]+/u));
   const keywords = [
-    ["Math", ["equation", "algebra", "function", "theorem", "integral", "derivative", "triangle", "angle", "matematika"]],
-    ["Physics", ["force", "energy", "velocity", "newton", "gravity", "inertia", "fizika"]],
-    ["History", ["war", "empire", "revolution", "king", "treaty", "century", "napoleon", "történelem"]],
-    ["Biology", ["cell", "mitosis", "dna", "organism", "photosynthesis", "biológia", "sejt"]],
-    ["Literature", ["poem", "novel", "author", "character", "irodalom"]],
-    ["Geography", ["climate", "river", "continent", "population", "földrajz"]],
-    ["Chemistry", ["atom", "molecule", "reaction", "acid", "element", "kémia"]],
-    ["Computer Science", ["algorithm", "code", "program", "variable", "array"]],
-    ["Languages", [" – the ", " - the ", "spanish", "french", "german", "words"]],
+    ["Math", ["equation", "algebra", "function", "theorem", "integral", "derivative", "triangle", "angle", "math", "maths", "matematika", "matek", "egyenlet", "háromszög"]],
+    ["Physics", ["force", "energy", "velocity", "newton", "gravity", "inertia", "physics", "fizika", "erő", "sebesség"]],
+    ["History", ["war", "empire", "revolution", "king", "treaty", "century", "napoleon", "history", "történelem", "töri", "háború"]],
+    ["Biology", ["cell", "mitosis", "dna", "organism", "photosynthesis", "biology", "biológia", "sejt"]],
+    ["Literature", ["poem", "novel", "author", "character", "literature", "irodalom", "vers", "regény"]],
+    ["Geography", ["climate", "river", "continent", "population", "geography", "földrajz"]],
+    ["Chemistry", ["atom", "molecule", "reaction", "acid", "element", "chemistry", "kémia"]],
+    ["Computer Science", ["algorithm", "code", "program", "variable", "array", "informatika"]],
+    ["Languages", ["spanish", "french", "german", "vocabulary", "languages"]],
   ];
   let best = ["", 0];
+  for (const name of own) if (!keywords.some((k) => k[0] === name)) keywords.push([name, [name.toLowerCase()]]);
   for (const [name, words] of keywords) {
-    const hits = words.filter((w) => t.includes(w)).length;
+    if (own.length && !own.includes(name)) continue;
+    // whole words: "making" isn't about a king
+    const hits = words.filter((w) => found.has(w) || found.has(`${w}s`)).length + (name === "Languages" && / [–-] the /.test(t) ? 1 : 0);
     if (hits > best[1]) best = [name, hits];
   }
-  return best[0];
+  return best;
 }
 
 // ---------- collections ----------
@@ -134,14 +141,22 @@ export function addToLibrary(title, lines, subject = "") {
   return library.add({ id: uid(), title: title || "My notes", subject: subject || guessSubject(text), text, created: today() });
 }
 
-export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = new Set(), subject = "") {
+// A due date moved earlier if it would miss the test: to the day before.
+// tonight: cards made today for a test tomorrow are ready again tonight.
+function dueBefore(due, testDate, tonight = false) {
+  if (!testDate) return due;
+  const last = dayString(-1, toDate(testDate));
+  return due > last && (tonight ? today() <= last : today() < last) ? last : due;
+}
+
+export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = new Set(), subject = "", testDate = null) {
   const items = cards.all();
   const seen = new Set(items.map((c) => c.question.toLowerCase()));
   let added = 0;
   for (const p of prompts) {
     if (seen.has(p.question.toLowerCase())) continue;
     const days = rememberedIds.has(p.id) && !missedIds.has(p.id) ? 2 : 1;
-    items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, subject, due: dayString(days), interval: days, ...(p.language ? { language: p.language } : {}) });
+    items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, subject, due: dueBefore(dayString(days), testDate, true), interval: days, ...(p.language ? { language: p.language } : {}), ...(testDate ? { testDate } : {}) });
     seen.add(p.question.toLowerCase());
     added += 1;
   }
@@ -153,24 +168,34 @@ export const dueCards = () => cards.all().filter((c) => c.due <= today());
 
 // Like the app's ReviewSchedule: right the first time doubles the gap, right
 // after a miss keeps it, missed twice starts again from one day.
+const nextGap = (card, outcome) => (outcome === "firstTry" ? Math.max(1, (card.interval || 0) * 2) : outcome === "afterMiss" ? Math.max(1, card.interval || 0) : 1);
+/** the day a card would be back after this answer; with a test coming, the last review lands the day before it */
+export const nextDue = (card, outcome) => dueBefore(dayString(nextGap(card, outcome)), card.testDate);
+
 export function recordReview(id, outcome) {
   const items = cards.all();
   const card = items.find((c) => c.id === id);
   if (!card) return null;
-  const gap = card.interval || 0;
-  const days = outcome === "firstTry" ? Math.max(1, gap * 2) : outcome === "afterMiss" ? Math.max(1, gap) : 1;
+  const due = nextDue(card, outcome);
+  card.interval = nextGap(card, outcome);
   card.reviewCount = (card.reviewCount || 0) + 1;
-  card.interval = days;
   card.lastReviewed = today();
-  card.due = dayString(days);
-  if (card.testDate) {
-    const before = dayString(-1, toDate(card.testDate));
-    if (today() >= card.testDate) delete card.testDate; // the test is over: back to the usual gaps
-    else if (card.due > before) card.due = before > today() ? before : dayString(1);
-  }
+  card.due = due;
+  if (card.testDate && today() >= card.testDate) delete card.testDate; // the test is over: back to the usual gaps
   delete card.isNew;
   cards.save(items);
   return card;
+}
+
+// Practice on a language path (LanguageProgress.record in the app): only a
+// skipped word or one that's back gets a new date when it was right, so
+// practising more doesn't push the others away. A word missed is back tomorrow.
+export function recordPractice(id, outcome) {
+  const card = cards.all().find((c) => c.id === id);
+  if (!card) return;
+  if (outcome !== "firstTry") recordReview(id, "missed");
+  else if (isSkipped(card) || card.due <= today()) recordReview(id, outcome);
+  cards.update(id, { lastReviewed: today(), heardAt: new Date().toISOString() });
 }
 
 // after a talk-through that didn't go well: back tomorrow, from a gap of one day
@@ -202,8 +227,20 @@ export function weekDays() {
   return Array.from({ length: 7 }, (_, i) => dayString(mondayOffset + i));
 }
 
+/** Where a note seems to belong: what its words clearly say, or the class that's on right now (or ended up to ten minutes ago). */
+export function suggestSubject(text) {
+  const now = nowMinutes(), day = isoWeekday(today());
+  const names = allSubjects().map((s) => s.name);
+  const known = (name) => names.find((n) => n.toLowerCase() === String(name || "").toLowerCase()) || "";
+  const current = timetable.all().find((c) => c.day === day && c.start <= now && now <= c.end + 10);
+  const [best, hits] = wordsSay(text, names);
+  return hits > 1 ? best : known(current?.subject) || best;
+}
+
 // newest notes for a subject (for class warm-ups)
-export const notesFor = (subject) => library.all().filter((n) => n.subject && n.subject.toLowerCase() === String(subject).toLowerCase()).pop() || null;
+// The Coach's own outlines and saved replies don't count: they aren't the student's page.
+export const notesFor = (subject) => library.all().filter((n) => n.subject && n.subject.toLowerCase() === String(subject).toLowerCase()
+  && !/^(Smart Outline|Study Coach Note)/.test(n.title || "")).pop() || null;
 
 // The next class: later today first, then the coming school days
 export function nextClass() {
@@ -444,7 +481,29 @@ export const setLearningLanguage = (id) => store.set("session.learningLanguage",
 export const placements = () => store.get("session.languagePlacement", {});
 export const placementFor = (id) => placements()[id] ?? null;
 export const setPlacement = (id, stage) => store.set("session.languagePlacement", { ...placements(), [id]: stage });
-export const progressFor = (course = learningLanguage()) => pathProgress(course, cards.all(), today(), newWordsPerDay(placementFor(course.id)));
+// the student's own words, from a photo or a document: [{language, term, meaning}]
+// They wait here until they're met, then they become cards like any other word.
+export const ownWords = {
+  all: () => store.get("session.languageOwnWords", []),
+  add(words, language) {
+    const all = ownWords.all();
+    const known = new Set(all.filter((w) => w.language === language).map((w) => normalized(w.term)));
+    for (const w of words) {
+      const term = w.term.trim(), meaning = w.meaning.trim(), key = normalized(term);
+      if (!term || !meaning || known.has(key)) continue;
+      known.add(key);
+      all.push({ language, term, meaning });
+    }
+    store.set("session.languageOwnWords", all);
+  },
+  // off the list, together with its card
+  remove(word, language) {
+    const key = normalized(word.term);
+    store.set("session.languageOwnWords", ownWords.all().filter((w) => w.language !== language || normalized(w.term) !== key));
+    cards.save(cards.all().filter((c) => c.language !== language || normalized(c.answer) !== key));
+  },
+};
+export const progressFor = (course = learningLanguage()) => pathProgress(course, cards.all(), today(), newWordsPerDay(placementFor(course.id)), ownWords.all());
 /** the level check stands in front of every language until it's done, cards or not */
 export const needsLevelCheck = (course = learningLanguage()) => placementFor(course.id) === null;
 

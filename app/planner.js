@@ -2,7 +2,7 @@
 // WeekPlanView: every task in one place, with filters, search, a week
 // that can be rebuilt when days slip, and an archive for finished work.
 import * as D from "./data.js";
-import { esc, plural, haptic, openPage, closeAllPages } from "./ui.js";
+import { esc, plural, haptic, openPage, closeAllPages, glassDialog, inColumn } from "./ui.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 
 const KINDS = { homework: "Homework", study: "Study task", revision: "Revision" };
@@ -118,26 +118,26 @@ export function openPlanner({ filter = "All", back = "Home" } = {}) {
     const emptyTitle = query ? "No matching tasks" : `No ${current.toLowerCase()} tasks`;
     const emptyDetail = current === "Overdue" ? "You are caught up. New tasks will stay visible here if a day slips." : "Create one small, concrete action that you can actually finish.";
     const [emptyLabel, emptyIcon] = query ? ["Clear search", ICON.x] : current !== "All" ? ["View all tasks", ICON.list] : ["Add a useful next step", ICON.plus];
-    body.innerHTML = `<div class="ap-wrap pl">
+    body.innerHTML = `<div class="ap-wrap pl" data-cols>
       <div class="pl-head"><div><p class="caps-mist"><span>Your study command center</span></p>
         <h2 class="big-title sm">Know what matters next</h2>
         <p class="muted">Edit, recover, complete, or start any task without losing track of yesterday.</p></div>
         <button class="pl-add" type="button" data-pl="add" aria-label="Add study task">${ICON.plus}</button></div>
       <label class="pl-search">${ICON.search}<input type="search" placeholder="Search tasks" value="${esc(query)}" data-pl-search aria-label="Search tasks"></label>
-      <div class="acard pl-sum"><div><b class="${late.length ? "n-orange" : "n-green"}">${late.length}</b><span>Overdue</span></div><i></i>
+      <div class="acard pl-sum" data-col="l"><div><b class="${late.length ? "n-orange" : "n-green"}">${late.length}</b><span>Overdue</span></div><i></i>
         <div><b class="n-lav">${tday.length}</b><span>Today</span></div><i></i>
         <div><b class="n-mist">${tday.reduce((s, t) => s + (t.minutes || 25), 0)}m</b><span>Planned</span></div></div>
-      ${planWeekRow()}
-      ${late.length ? `<div class="pl-card recover"><div class="pl-card-top">${ICON.cycle}<div><b>Your plan can bend</b>
+      ${inColumn("l", planWeekRow())}
+      ${late.length ? `<div class="pl-card recover" data-col="l"><div class="pl-card-top">${ICON.cycle}<div><b>Your plan can bend</b>
           <small>${late.length} task${late.length === 1 ? " was" : "s were"} missed. Rebuild the week instead of carrying the guilt.</small></div></div>
         <button type="button" data-pl="recover">${ICON.wand}<span>Rebuild my week</span></button></div>` : ""}
-      ${ready.length ? `<div class="pl-card archive"><div class="pl-card-top">${ICON.archive}<div><b>Completed work is ready to archive</b>
+      ${ready.length ? `<div class="pl-card archive" data-col="l"><div class="pl-card-top">${ICON.archive}<div><b>Completed work is ready to archive</b>
           <small>${ready.length} finished task${ready.length === 1 ? " has" : "s have"} been visible for two weeks. Archive them to keep today clear — you can restore everything later.</small></div></div>
         <button type="button" data-pl="archive-all">${ICON.box}<span>Review completed work</span></button></div>` : ""}
-      ${message ? `<p class="pl-msg">${ICON.seal}<span>${esc(message)}</span></p>` : ""}
-      <div class="pl-filters" role="tablist">${FILTERS.map((f) => `<button type="button" role="tab" aria-selected="${f === current}" class="${f === current ? "on" : ""}" data-pl-filter="${f}">${f}</button>`).join("")}</div>
-      ${list.length ? `<div class="pl-list">${list.map(row).join("")}</div>`
-        : `<div class="acard pl-empty">${current === "Done" ? ICON.done : ICON.checklist}<b>${esc(emptyTitle)}</b><p class="muted small">${esc(emptyDetail)}</p>
+      ${message ? `<p class="pl-msg" data-col="l">${ICON.seal}<span>${esc(message)}</span></p>` : ""}
+      <div class="pl-filters" data-col="r" role="tablist">${FILTERS.map((f) => `<button type="button" role="tab" aria-selected="${f === current}" class="${f === current ? "on" : ""}" data-pl-filter="${f}">${f}</button>`).join("")}</div>
+      ${list.length ? `<div class="pl-list" data-col="r">${list.map(row).join("")}</div>`
+        : `<div class="acard pl-empty" data-col="r">${current === "Done" ? ICON.done : ICON.checklist}<b>${esc(emptyTitle)}</b><p class="muted small">${esc(emptyDetail)}</p>
             <button class="btn link" type="button" data-pl="empty">${emptyIcon}<span>${esc(emptyLabel)}</span></button></div>`}
     </div>`;
   }
@@ -151,7 +151,7 @@ export function openPlanner({ filter = "All", back = "Home" } = {}) {
   }
 
   page.body.addEventListener("input", (e) => { if (e.target.matches("[data-pl-search]")) { query = e.target.value; rerender(true); } });
-  page.body.addEventListener("click", (e) => {
+  page.body.addEventListener("click", async (e) => {
     const t = e.target.closest("button");
     if (!t) { page.body.querySelectorAll(".pl-menu").forEach((m) => (m.hidden = true)); return; }
     const d = t.dataset;
@@ -184,7 +184,7 @@ export function openPlanner({ filter = "All", back = "Home" } = {}) {
       case "add": openTaskComposer({ onSave: () => rerender() }); break;
       case "recover": {
         const n = overdue().length;
-        if (!confirm(`Rebuild your upcoming plan?\n\nSession will spread unfinished work across the next available days using your daily goal. You can still edit every task afterwards.\n\nReplan ${plural(n, "overdue task")}?`)) return;
+        if (await glassDialog({ title: "Rebuild your upcoming plan?", message: "SESSION will spread unfinished work across the next available days using your daily goal. You can still edit every task afterwards.", buttons: [`Replan ${plural(n, "overdue task")}`] }) < 0) return;
         message = rebuildWeek();
         current = "All";
         haptic(20);
@@ -193,7 +193,7 @@ export function openPlanner({ filter = "All", back = "Home" } = {}) {
       }
       case "archive-all": {
         const ready = archiveReady();
-        if (!confirm(`Archive completed work?\n\nNothing is deleted. You can restore archived work any time from the Archive filter.\n\nArchive ${plural(ready.length, "completed task")}?`)) return;
+        if (await glassDialog({ title: "Archive completed work?", message: "Nothing is deleted. You can restore archived work any time from the Archive filter.", buttons: [`Archive ${plural(ready.length, "completed task")}`, "Keep visible"] }) !== 0) return;
         ready.forEach((x) => D.tasks.update(x.id, { archivedAt: D.today() }));
         message = "Completed work was archived. You can restore it any time from Archive.";
         current = "Archive";
@@ -254,7 +254,7 @@ export function openTaskComposer({ task = null, subject = "", day = null, onSave
   };
   const page = openPage({
     title: task ? "Edit Study Task" : "New Study Task",
-    back: "Cancel",
+    back: "Cancel", sheet: true, large: true, a11y: false,
     action: {
       label: task ? "Save" : "Add",
       run(api) {
