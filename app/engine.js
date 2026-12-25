@@ -7,6 +7,8 @@
 
 export const IDEA_COUNT = 3;
 const BLANK = "_____";
+/** "This is _____ inertia" asks for nothing: the name is what counts. */
+const NEVER_BLANKED = new Set(["called", "named", "known", "used", "made", "given", "defined", "based", "said"]);
 
 // ---------- Sample page (same as the app) ----------
 
@@ -402,7 +404,7 @@ function cloze(idea, language, df, usedAnswers) {
   const minLength = language === "hu" ? 5 : 3;
 
   const candidates = contentLemmas(sentence, language)
-    .filter((w) => w.isNounOrAdjective && !usedAnswers.has(w.lemma) && !isExcluded(w) && w.surface.length >= minLength)
+    .filter((w) => w.isNounOrAdjective && !usedAnswers.has(w.lemma) && !isExcluded(w) && w.surface.length >= minLength && !NEVER_BLANKED.has(w.surface.toLowerCase()))
     .sort((a, b) => {
       const left = df.get(a.lemma) || 0;
       const right = df.get(b.lemma) || 0;

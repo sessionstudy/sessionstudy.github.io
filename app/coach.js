@@ -5,6 +5,8 @@ import * as E from "./engine.js";
 import * as D from "./data.js";
 import * as K from "./coachkit.js";
 import { makePdf, shareFile } from "./pdf.js";
+import { readFiles, uploadMessage, addingFiles, combining } from "./files.js";
+import { pickFiles } from "./pagetext.js";
 import { $, esc, plural, haptic, calm, openPage, popMenu, glassAlert, glassDialog, swipeToDelete, listener, canListen, cardColumns, inColumn } from "./ui.js";
 import { a11yButton } from "./a11y.js";
 import { openBuddy, guessTermLanguage } from "./buddy.js";
@@ -17,6 +19,7 @@ const ICON = {
   compose: svg('<path d="M12 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"/><path d="M10 14l.6-2.8L18.4 3.4a1.5 1.5 0 0 1 2.2 2.2L12.8 13.4 10 14Z"/>'),
   history: svg('<path d="M4.5 12a7.8 7.8 0 1 1 2.3 5.5M4.5 12l-2-2.3M4.5 12l2.4-2.1M12 7.8V12l2.8 1.8"/>'),
   dots: svg('<circle class="f" cx="5.5" cy="12" r="1.9"/><circle class="f" cx="12" cy="12" r="1.9"/><circle class="f" cx="18.5" cy="12" r="1.9"/>'),
+  updown: svg('<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>'),
   dotsCircle: svg('<circle cx="12" cy="12" r="9"/><circle class="f" cx="8" cy="12" r="1.2"/><circle class="f" cx="12" cy="12" r="1.2"/><circle class="f" cx="16" cy="12" r="1.2"/>'),
   docPlus: svg('<path d="M14 3H9a2.5 2.5 0 0 0-2.5 2.5V11M14 3l5 5M14 3v5h5v10.5a2.5 2.5 0 0 1-2.5 2.5H13"/><circle cx="7" cy="17" r="4"/><path d="M7 15.3v3.4M5.3 17h3.4"/>'),
   doc: svg('<path class="f" d="M7.5 3H14v5.5h5V18.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5v-13A2.5 2.5 0 0 1 7.5 3Z"/><path class="f" d="M15.3 3.3 18.7 7h-3.4V3.3Z"/><path class="cut" d="M8.5 12.5h7M8.5 16h7"/>'),
@@ -41,24 +44,41 @@ const ICON = {
   stop: svg('<rect class="f" x="6.5" y="6.5" width="11" height="11" rx="2"/>'),
   mic: svg('<rect class="f" x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>'),
   up: svg('<path d="M12 19V5m-6 6 6-6 6 6"/>'),
+  close: svg('<path d="m7 7 10 10M17 7 7 17"/>'),
   x: svg('<circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="m8.5 8.5 7 7M15.5 8.5l-7 7"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  folder: svg('<path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h3.2c.6 0 1.2.2 1.6.7l1 1.1c.4.4.9.7 1.5.7H18A2.5 2.5 0 0 1 20.5 9.5V17a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7ZM3.5 10.5h17"/>'),
+  photos: svg('<path d="M6.5 5.5A2.5 2.5 0 0 1 9 3.5h9A2.5 2.5 0 0 1 20.5 6v7a2.5 2.5 0 0 1-2 2.45"/><rect x="3" y="8" width="14.5" height="12.5" rx="2.5"/><path d="m3.5 17.5 4-3.8 3.3 3 2.2-2 4 3.6"/><circle class="f" cx="13" cy="11.7" r="1.2"/>'),
+  note: svg('<rect x="4.5" y="4" width="15" height="16" rx="2.5"/><path d="M8 9h8M8 12.5h8M8 16h4.5"/>'),
+  photo: svg('<rect class="f" x="3" y="5" width="18" height="14" rx="3"/><path class="cut" d="m5 17 4.3-4.5 3.2 3 2.3-2 4.2 3.5"/>'),
+  slides: svg('<rect class="f" x="3" y="4" width="13" height="10" rx="2.2"/><path d="M19 8.5a2 2 0 0 1 2 2V18a2.2 2.2 0 0 1-2.2 2.2H9.5a2 2 0 0 1-2-2"/>'),
+  table: svg('<rect class="f" x="3" y="4.5" width="18" height="15" rx="2.8"/><path class="cut" d="M3 9.5h18M3 14.5h18M9.5 9.5v10"/>'),
+  files: svg('<rect class="f" x="4" y="9" width="16" height="11.5" rx="2.6"/><path d="M6 6.2h12M8 3.3h8"/>'),
+  minus: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'),
   arrow: svg('<path d="M5 12h14m-5-5 5 5-5 5"/>'),
   cpu: svg('<rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/>'),
   pdf: svg('<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 13h7M8.5 16.5h7"/><rect class="f" x="8.5" y="6.5" width="4" height="3.5" rx=".6"/>'),
   refresh: svg('<path d="M19 12a7 7 0 1 1-2-4.9M17.5 3v4.3h-4.3"/>'),
   bubbles: svg('<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9A2.5 2.5 0 0 1 17 6.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3A2.5 2.5 0 0 1 3 11.5v-5Z"/><path d="M20 9.5c.6.4 1 1.2 1 2v4.5a2.3 2.3 0 0 1-1.5 2.2V21l-3-2.7H12"/>'),
 };
+// what kind of file it is, seen at a glance
+function fileIcon(doc) {
+  if (doc.parts) return ICON.files;
+  if (["pptx", "pptm", "ppsx", "odp"].includes(doc.type)) return ICON.slides;
+  if (["xlsx", "xlsm", "ods", "csv", "tsv"].includes(doc.type)) return ICON.table;
+  return doc.type === "jpg" ? ICON.photo : ICON.doc;
+}
 const TOOL_ICON = { outline: ICON.outline, summary: ICON.text, quiz: ICON.quiz, flashcards: ICON.stack, keyTerms: ICON.book, practiceExam: ICON.checklist, examPlan: ICON.calClock, explain: ICON.bulb, weakSpots: ICON.wave, prioritize: ICON.scope };
 const MORE = ["summary", "keyTerms", "practiceExam", "flashcards", "examPlan", "weakSpots", "prioritize"];
 
 const GREETING = "Hi! I’m your Study Coach. Pick your notes, then ask me anything about them. I can make an outline, explain the key ideas, or quiz you one question at a time.";
 const LABEL = "Built-in coach · on this device";
 
-let hooks = { show() {}, toast() {}, refresh() {}, planWeek() {}, addPhoto() {}, openFile() {} };
+let hooks = { show() {}, toast() {}, refresh() {}, planWeek() {} };
 export const setCoachHooks = (h) => { hooks = { ...hooks, ...h }; };
 
-const fresh = () => ({ id: null, messages: [{ id: "hello", me: false, text: GREETING }], notes: null, quiz: null, lastSource: null, asked: new Set(), thinking: false, step: 0, newest: null, saved: null });
-const c = { ...fresh(), subject: "", pending: null, talksAfter: false, labels: new Set(), draft: "", timer: null, listening: false };
+const fresh = () => ({ id: null, messages: [{ id: "hello", me: false, text: GREETING }], files: [], notes: null, reading: null, quiz: null, lastSource: null, asked: new Set(), thinking: false, step: 0, newest: null, saved: null });
+const c = { ...fresh(), subject: "", pending: null, talksAfter: false, uploads: 0, labels: new Set(), draft: "", timer: null, listening: false };
 const started = () => c.messages.some((m) => m.me);
 const subject = () => c.subject || D.allSubjects()[0].name;
 
@@ -98,7 +118,8 @@ function cancelReply() { clearTimeout(c.timer); c.timer = null; c.thinking = fal
 function newConversation() {
   cancelReply();
   persist();
-  Object.assign(c, fresh(), { draft: "", pending: null, talksAfter: false });
+  // files that are still being read belong to the old conversation
+  Object.assign(c, fresh(), { draft: "", pending: null, talksAfter: false, uploads: c.uploads + 1 });
 }
 // every time the Coach opens, it opens on a new conversation; the last one is kept in History
 export function freshCoach() { if (started() || c.quiz) newConversation(); }
@@ -125,14 +146,22 @@ function contextLine() {
   return `${known ? `Knows your ${known}. ` : ""}Nothing leaves this device.`;
 }
 
+const SPIN = '<span class="cs-spin" aria-hidden="true"></span>';
+function notesTitle() {
+  if (c.reading) return c.reading.total === 1 ? "Reading it on this device…" : `Reading ${c.reading.n} of ${c.reading.total} on this device…`;
+  if (c.files.length > 1) return `${c.files.length} files, read together`;
+  return c.notes ? c.notes.title : "Choose notes, photos or files";
+}
+const fileChips = () => `<div class="cs-files" role="list">${c.files.map((f) => `<span class="cs-file" role="listitem">${fileIcon(f)}<span>${esc(f.title)}</span><button type="button" data-coach-remove="${f.id}" aria-label="Remove ${esc(f.title)}">${ICON.close}</button></span>`).join("")}</div>`;
 function notesCard() {
   const n = c.notes;
   return `<div class="cs-notes ${n ? "on" : ""}">
-    <button class="cs-nbtn" type="button" data-coach="notes" aria-label="${n ? `Your notes: ${esc(n.title)}` : "Choose your notes"}">
-      <span class="cs-nico">${n ? ICON.doc : ICON.docPlus}</span>
-      <span class="cs-ntext"><small>Your notes</small><b>${n ? esc(n.title) : "Choose notes, a photo or a file"}</b></span>
+    <button class="cs-nbtn" type="button" data-coach="notes" ${c.reading ? "disabled" : ""} aria-label="${n ? `Your notes: ${esc(notesTitle())}` : "Choose your notes"}">
+      <span class="cs-nico">${c.reading ? SPIN : n ? fileIcon(n) : ICON.docPlus}</span>
+      <span class="cs-ntext"><small>Your notes</small><b>${esc(notesTitle())}</b></span>
       <em>${n ? "Change" : "Choose"}</em></button>
-    ${n ? `<div class="cs-nrow"><label class="cs-subject"><span class="sr-only">Subject</span><select data-coach-subject>${D.allSubjects().map((s) => `<option ${s.name === subject() ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+    ${c.files.length > 1 ? fileChips() : ""}
+    ${n ? `<div class="cs-nrow"><label class="cs-subject"><span class="sr-only">Subject</span><select data-coach-subject>${D.allSubjects().map((s) => `<option ${s.name === subject() ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>${ICON.updown}</label>
       ${n.stored ? "" : '<button class="cs-keep" type="button" data-coach="keep">Save to Notes</button>'}
       <button class="cs-drop" type="button" data-coach="drop" aria-label="Stop using these notes">${ICON.x}</button></div>` : ""}</div>`;
 }
@@ -187,7 +216,9 @@ function actionBar() {
   if (!started()) return "";
   const chip = (attr, icon, label, on = "") => `<button class="cchip ${on}" type="button" ${attr}>${icon}<span>${label}</span></button>`;
   return `<div class="coach-chips" role="group" aria-label="Study tools">
-    ${chip('data-coach="notes"', c.notes ? ICON.doc : ICON.docPlus, c.notes ? esc(c.notes.title) : "Choose notes", c.notes ? "on" : "")}
+    ${c.reading ? `<span class="cchip on" role="status">${SPIN}<span>${c.reading.total === 1 ? "Reading…" : `Reading ${c.reading.n} of ${c.reading.total}…`}</span></span>`
+      : c.files.length > 1 ? chip('data-coach="files" aria-haspopup="menu"', ICON.files, `${c.files.length} files`, "on")
+      : chip('data-coach="notes"', c.notes ? fileIcon(c.notes) : ICON.docPlus, c.notes ? esc(c.notes.title) : "Choose notes", c.notes ? "on" : "")}
     ${c.quiz ? chip('data-coach="skip"', ICON.skip, "Skip") + chip('data-coach="stop-quiz"', ICON.stop, "Stop quiz")
       : chip('data-coach-tool="quiz"', ICON.quiz, "Quiz me") + chip('data-coach-tool="explain"', ICON.bulb, "Explain") + chip('data-coach-tool="outline"', ICON.outline, "Outline") + chip('data-coach="tools"', ICON.dots, "More")}</div>`;
 }
@@ -211,6 +242,7 @@ export function renderCoach({ scroll = false } = {}) {
     ${on ? `<div class="cv" id="chat" aria-live="polite">${c.messages.map(bubble).join("")}${c.thinking ? thinking() : ""}${followUps()}</div>` : start()}
     <div class="cv-foot">${actionBar()}
       <form class="ask2" id="ask-form" autocomplete="off">
+        <button class="round-btn glassy ask-add" type="button" data-coach="add" ${c.thinking || c.reading ? "disabled" : ""} aria-haspopup="menu" aria-label="Add files, photos or notes">${ICON.plus}</button>
         <label class="sr-only" for="ask-input">Ask your Study Coach</label>
         <textarea id="ask-input" rows="1" maxlength="1200" enterkeyhint="send" placeholder="${c.quiz ? "Your answer…" : on ? "Ask about your notes…" : "Or ask anything…"}">${esc(c.draft)}</textarea>
         <button class="round-btn glassy ask-mic ${c.listening ? "live" : ""}" type="button" data-coach="mic" ${c.thinking ? "disabled" : ""} aria-label="${c.listening ? "Stop listening" : "Say it instead of typing"}">${c.listening ? ICON.stop : ICON.mic}</button>
@@ -246,7 +278,8 @@ function send(text, tool = null) {
   const prompt = text.trim();
   if (!prompt || c.thinking) return;
   if (c.quiz && !tool) { answerQuiz(prompt); return; }
-  if (tool === "quiz" || (!tool && (K.inferTool(prompt) === "quiz" || (c.lastSource && K.isAgain(prompt))))) { startQuiz(prompt); return; }
+  if (tool === "quiz" || (!tool && (K.resolvedTool([...c.messages, { me: true, text: prompt }]) === "quiz" || (c.lastSource && K.isAgain(prompt))))) { startQuiz(prompt); return; }
+  if (!tool && K.wantsWeekPlan(prompt)) { c.draft = ""; add(true, prompt); add(false, K.WEEK_PLAN_OPENS); done(); hooks.planWeek(); return; }
   c.draft = "";
   c.quiz = tool ? null : c.quiz;
   add(true, prompt);
@@ -301,11 +334,15 @@ function stopQuiz() {
 }
 
 // ---------- the notes it works with ----------
-function useNotes(doc) {
-  c.notes = doc;
-  if (doc.subject) c.subject = doc.subject;
-  haptic();
+// everything it works from is set here, so the list and the combined text never differ
+function openNotes(files) {
+  c.files = files;
+  c.notes = combining(files);
+  if (c.notes?.subject) c.subject = c.notes.subject;
+  if (files.length) haptic();
 }
+const removeFile = (id) => { openNotes(c.files.filter((f) => f.id !== id)); renderCoach(); };
+const forgetPending = () => { c.pending = null; c.talksAfter = false; };
 function runPending() {
   const tool = c.pending;
   c.pending = null;
@@ -316,23 +353,53 @@ async function chooseNotes(tool = null) {
   c.pending = tool;
   const docs = K.documents();
   const { title, transcript } = E.SAMPLE;
-  const options = docs.slice(0, 6).map((d) => ({ label: d.title, run: () => { useNotes(d); runPending(); } }));
-  options.push({ label: "Choose a photo", run: () => hooks.addPhoto() }, { label: "Open a file", run: () => hooks.openFile() });
-  if (!docs.some((d) => d.title.startsWith(title))) options.push({ label: `Sample notes: ${title}`, run: () => { useNotes({ id: "sample", subject: "Physics", title, text: transcript.join("\n"), stored: false }); runPending(); } });
+  const options = docs.slice(0, 6).map((d) => ({ label: d.title, run: () => { openNotes([d]); runPending(); } }));
+  options.push({ label: "Choose photos", run: () => pickFiles("image/*", (files) => upload(files, false)) }, { label: "Open files", run: () => pickFiles("", (files) => upload(files, false)) });
+  if (!docs.some((d) => d.title.startsWith(title))) options.push({ label: `Sample notes: ${title}`, run: () => { openNotes([{ id: "sample", subject: "Physics", title, text: transcript.join("\n"), stored: false }]); runPending(); } });
   const i = await glassDialog({ title: "Which notes?", buttons: options.map((o) => o.label) });
-  if (i >= 0) options[i].run();
-  else { c.pending = null; c.talksAfter = false; }
+  if (i >= 0) options[i].run(); else forgetPending();
 }
-// a photo's words or a file that was just opened
-export function coachUses({ id = "file", title, text, subject: of = "", stored = false }) {
-  useNotes({ id, title, text, subject: of, stored });
-  hooks.show();
-  runPending();
+// Reads the files one after the other, then opens all of them together. One
+// that can't be read doesn't hold up the others.
+async function upload(picked, adding) {
+  if (!picked.length || c.reading) { forgetPending(); return; }
+  // "Which notes?" changes what's open, but files picked one after the other stay together
+  const open = adding ? c.files : c.files.filter((f) => !f.stored);
+  const round = ++c.uploads;
+  const { docs, problems, shortened } = await readFiles(picked, { onStep(n, total) { if (round === c.uploads) { c.reading = { n, total }; renderCoach(); } } });
+  if (round !== c.uploads) return;
+  c.reading = null;
+  if (docs.length) {
+    openNotes(addingFiles(docs, open));
+    // what the words of the files say, so cards and exams land in the right subject
+    if (!c.notes.subject) c.subject = D.guessSubject(docs.map((d) => `${d.title}\n${d.text.slice(0, 6000)}`).join("\n")) || c.subject;
+    haptic(20);
+    runPending();
+  } else { forgetPending(); renderCoach(); }
+  const message = uploadMessage(problems, shortened);
+  if (message) say(message);
 }
+// the + next to the field: files, photos and notes, all of them together
+function addMenu(anchor) {
+  const notes = K.documents().filter((d) => !c.files.some((f) => f.id === d.id)).slice(0, 12);
+  forgetPending();
+  popMenu(anchor, [
+    { label: "Files", icon: ICON.folder, on: () => pickFiles("", (files) => upload(files, true)) },
+    { label: "Photos", icon: ICON.photos, on: () => pickFiles("image/*", (files) => upload(files, true)) },
+    ...(notes.length ? [{ label: "Your notes", icon: ICON.note, on: () => popMenu(anchor, notes.map((d) => ({ label: d.title, icon: ICON.doc, on: () => { openNotes(addingFiles([d], c.files)); renderCoach(); } })), { width: 280, align: "left" }) }] : []),
+  ], { width: 220, align: "left" });
+}
+// the open files, to take out one by one
+const filesMenu = (anchor) => popMenu(anchor, [
+  { head: "Tap one to take it out" },
+  ...c.files.map((f) => ({ label: f.title, icon: ICON.minus, on: () => removeFile(f.id) })),
+  { line: true },
+  { label: "Choose other notes", icon: ICON.docPlus, on: () => { forgetPending(); chooseNotes(); } },
+], { width: 280, align: "left" });
 export function openNoteInCoach(id, tool = null) {
   const doc = K.documents().find((d) => d.id === id);
   newConversation();
-  if (doc) useNotes(doc);
+  if (doc) openNotes([doc]);
   hooks.show();
   if (doc && tool) runTool(tool);
 }
@@ -344,14 +411,18 @@ function runTool(tool) {
 }
 
 function keepNotes() {
-  const n = c.notes;
-  if (!n || n.stored) return;
-  const note = D.addToLibrary(n.title, n.text.split(/\r?\n/), subject());
-  D.library.update(note.id, { file: true, subject: subject() });
-  c.notes = { ...n, id: note.id, subject: subject(), stored: true };
+  if (!c.notes || c.notes.stored) return;
+  const to = subject();
+  // each file becomes a note of its own
+  openNotes(c.files.map((f) => {
+    if (f.stored) return f;
+    const note = D.addToLibrary(f.title, f.text.split(/\r?\n/), to);
+    D.library.update(note.id, { file: true, subject: to });
+    return { ...f, id: note.id, subject: to, stored: true };
+  }));
   haptic(20);
   renderCoach();
-  say(`Saved to ${subject()} and added to Coach knowledge.`);
+  say(`Saved to ${to} and added to Coach knowledge.`);
 }
 const say = (message) => glassAlert({ title: "Study Coach", message });
 
@@ -546,7 +617,9 @@ const TAPS = {
     { label: "Refresh my study library", icon: ICON.refresh, on: () => { haptic(); renderCoach(); } },
   ]),
   notes() { haptic(); c.talksAfter = false; chooseNotes(); },
-  drop() { c.notes = null; renderCoach(); },
+  add: addMenu,
+  files: filesMenu,
+  drop() { openNotes([]); renderCoach(); },
   keep: keepNotes,
   tools: (t) => toolMenu(t, started()),
   talk: talkItThrough,
@@ -554,7 +627,7 @@ const TAPS = {
     haptic();
     if (t.dataset.kind === "test") hooks.planWeek();
     else if (t.dataset.kind === "cards") talkAboutCards();
-    else { const latest = K.documents()[0]; if (latest) { useNotes(latest); runTool("explain"); } }
+    else { const latest = K.documents()[0]; if (latest) { openNotes([latest]); runTool("explain"); } }
   },
   skip() { answerQuiz("skip"); },
   "stop-quiz": stopQuiz,
@@ -578,6 +651,7 @@ view().addEventListener("click", (e) => {
   // after "hello" a tool runs with whatever it knows, without asking for notes first
   if (d.coachTool) { haptic(); if (d.straight !== undefined) send(K.TOOLS[d.coachTool].prompt, d.coachTool); else runTool(d.coachTool); return; }
   if (d.coachSay) { haptic(); send(d.coachSay); return; }
+  if (d.coachRemove) { haptic(); removeFile(d.coachRemove); return; }
   if (d.coach) TAPS[d.coach]?.(t);
 });
 view().addEventListener("submit", (e) => {

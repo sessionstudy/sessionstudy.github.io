@@ -3,6 +3,7 @@
 // pairs. PDFs, Word documents, text and table files are read right here, in
 // the browser. Nothing is uploaded.
 import { normalized } from "./engine.js";
+import { MAX_BYTES, decoded, unpacked, officeText, wordLines, sheetRows } from "./office.js";
 
 // ---------- the pairs in a page ----------
 const MARK = /^\s*(?:[•·▪◦*☐☑✓]|[-–—](?=\s)|\(?\d{1,3}[.)])\s*/u;
@@ -109,7 +110,6 @@ export function wordsIn(lines, course) {
 }
 
 // ---------- documents ----------
-const MAX_BYTES = 30_000_000;
 const PAGE_LIMIT = 12;
 
 /** The lines of a file, or null when it can't be read as text. */
@@ -119,16 +119,11 @@ export async function documentLines(file, { pages = PAGE_LIMIT } = {}) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (type === "pdf" || latin(bytes.subarray(0, 5)) === "%PDF-") return pdfLines(bytes, pages);
   if (type === "docx") return wordLines(bytes);
+  if (type === "xlsx") return (await sheetRows(bytes)).map((cells) => cells.join("\t"));
+  if (type === "pptx" || type === "odt" || type === "html") return (await officeText(bytes, type))?.split("\n") ?? null;
   if (type === "rtf") return rtfLines(latin(bytes));
   const lines = decoded(bytes).split(/\r\n|\r|\n/);
   return type === "csv" ? lines.map(csvColumns) : lines;
-}
-
-function decoded(bytes) {
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { /* not UTF-8 */ }
-  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) ? "utf-16le" : (bytes[0] === 0xfe && bytes[1] === 0xff) ? "utf-16be" : null;
-  // an old Windows file with Hungarian letters isn't UTF-8
-  return new TextDecoder(utf16 || "windows-1250").decode(bytes);
 }
 
 // `"el perro","the dog"` or `el perro;the dog` → columns with a tab between
@@ -164,68 +159,6 @@ function rtfLines(rtf) {
 }
 function decoderFor(name) {
   try { return new TextDecoder(name || "windows-1252"); } catch { return new TextDecoder("windows-1252"); }
-}
-
-async function unpacked(bytes, format) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
-  const reader = stream.getReader();
-  const parts = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > MAX_BYTES) break;
-      parts.push(value);
-    }
-  } catch { /* some PDFs end their streams carelessly: what came out is fine */ }
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  parts.reduce((at, p) => { out.set(p, at); return at + p.length; }, 0);
-  return out;
-}
-
-// ---------- Word (.docx): a zip with the page as XML inside ----------
-async function wordLines(bytes) {
-  const xml = await zipEntry(bytes, "word/document.xml");
-  return xml ? wordXmlLines(new TextDecoder().decode(xml)) : null;
-}
-export function wordXmlLines(xml) {
-  const lines = [];
-  let cells = [], text = "", inCell = false;
-  const plain = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-  for (const m of xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<(w:tab|w:br|w:tc|\/w:tc|\/w:tr|\/w:p)(?:\s[^>]*)?\/?>/g)) {
-    if (m[2] === undefined) { text += plain(m[1]); continue; }
-    if (m[2] === "w:tab") text += inCell ? " " : "\t";
-    else if (m[2] === "w:tc") { inCell = true; text = ""; }
-    else if (m[2] === "/w:tc") { cells.push(text.trim()); text = ""; inCell = false; }
-    else if (m[2] === "/w:tr") { lines.push(cells.join("\t")); cells = []; }
-    else if (inCell) text += " ";
-    else { lines.push(text); text = ""; }
-  }
-  if (text) lines.push(text);
-  return lines.filter((l) => l.trim());
-}
-// one file out of the zip, found through the list at the zip's end
-async function zipEntry(bytes, name) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  try {
-    let end = bytes.length - 22;
-    while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
-    if (end < 0) return null;
-    let at = view.getUint32(end + 16, true);
-    for (let left = view.getUint16(end + 10, true); left > 0 && view.getUint32(at, true) === 0x02014b50; left--) {
-      const packed = view.getUint32(at + 20, true), nameLength = view.getUint16(at + 28, true);
-      if (new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength)) === name) {
-        const header = view.getUint32(at + 42, true);
-        const start = header + 30 + view.getUint16(header + 26, true) + view.getUint16(header + 28, true);
-        const content = bytes.subarray(start, start + packed);
-        return view.getUint16(at + 10, true) === 0 ? content : unpacked(content, "deflate-raw");
-      }
-      at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
-    }
-  } catch { /* not a zip */ }
-  return null;
 }
 
 // ---------- PDF: the text it was written with ----------

@@ -9,8 +9,8 @@ import { SELECTABLE, symbolSvg, subjectStyle, setSubjectStyle, suggestIcon, isBu
 import { openReview, openCardComposer } from "./review.js";
 import { openTaskComposer, openPlanner, toggleTask, focusOn, taskKind } from "./planner.js";
 import { noteLine, openNoteEditor, openNotesPage, saveNoteFile } from "./notes.js";
-import { documentLines } from "./wordlist.js";
-import { openPageText, pickFile } from "./pagetext.js";
+import { readFiles, uploadMessage } from "./files.js";
+import { pickFiles } from "./pagetext.js";
 import { openCards } from "./pages.js";
 
 const ICON = {
@@ -116,26 +116,15 @@ export function handleSubjectTap(t) {
   return false;
 }
 
-// "Upload" on the web: a note for this subject (type, paste or Scan Text)
-// Upload: a file from the device becomes a material with its text
+// Upload: files from the device become materials with their text
 function addMaterial(name, done = () => document.querySelectorAll(".app-page").forEach((p) => p.dispatchEvent(new Event("page-refresh")))) {
-  const keep = (title, lines) => {
-    const text = lines.map((l) => l.trim()).filter(Boolean).join("\n");
-    if (!text) return false;
-    D.library.add({ id: D.uid(), title, subject: name, text, created: D.today(), file: true });
-    haptic(20);
-    done();
-    glassAlert({ title: `${name} workspace`, message: `Added 1 file to ${name}.` });
-    return true;
-  };
-  pickFile(".pdf,.docx,.txt,.md,.csv,.tsv,.rtf,image/*", async (file) => {
-    if (file.type.startsWith("image/")) {
-      openPageText({ photo: file, titles: ["Text from a photo", "Scan a page"], what: "page", placeholder: "The text from the page", button: `Add to ${name}`, check: () => "", onText: (lines) => keep(file.name, lines) });
-      return;
-    }
-    let lines = [];
-    try { lines = (await documentLines(file)) || []; } catch { /* not a file it knows */ }
-    if (!keep(file.name, lines)) glassAlert({ title: `${name} workspace`, message: "Upload failed: there’s no text in that file." });
+  pickFiles("", async (files) => {
+    if (!files.length) return;
+    const { docs, problems, shortened } = await readFiles(files, { button: `Add to ${name}` });
+    for (const d of docs) D.library.add({ id: D.uid(), title: d.title, subject: name, text: d.text, created: D.today(), file: true });
+    if (docs.length) { haptic(20); done(); }
+    const message = [docs.length ? `Added ${docs.length} file${docs.length === 1 ? "" : "s"} to ${name}.` : "", uploadMessage(problems, shortened)].filter(Boolean).join("\n\n");
+    if (message) glassAlert({ title: `${name} workspace`, message });
   });
 }
 

@@ -432,42 +432,6 @@ export function openClassWarmUp({ subject, when, date, room = "" }) {
 }
 
 // ======================================================================
-// Notes for the Coach from a page or a photo: Scan Text reads it here
-// ======================================================================
-export function openAddNotes(onSaved) {
-  const st = { title: "", subject: "", text: "" };
-  const page = openPage({
-    title: "Add Notes", back: "Cancel", sheet: true, large: true, a11y: false,
-    action: {
-      label: "Save",
-      run(api) {
-        const lines = linesOf(st.text.slice(0, 40000));
-        if (!lines.length) return;
-        const topic = E.topic(lines);
-        const title = st.title.trim() || (topic !== "your notes" ? topic : "My notes");
-        const note = D.addToLibrary(title, lines, st.subject || D.guessSubject(st.text) || "");
-        haptic(15);
-        api.close();
-        onSaved?.(note);
-      },
-    },
-    render(body) {
-      body.innerHTML = `<form class="ap-wrap form" onsubmit="return false"><p class="fg-h">Notes</p>
-        <div class="fg"><textarea class="fg-input" data-k="text" rows="9" placeholder="One idea per line works best" aria-label="Your notes"></textarea>
-          <p class="fg-note">Tap the box, then Scan Text to read a page with your camera. Pasting works too.</p></div>
-        <p class="fg-h">Details</p>
-        <div class="fg"><input class="fg-input" data-k="title" placeholder="Title (optional)" aria-label="Title" autocomplete="off">
-          <label class="fg-row"><span>Subject</span>${subjectSelect('data-k="subject"', "", "Choose for me")}</label></div></form>`;
-    },
-  });
-  page.setActionEnabled(false);
-  const on = (e) => { if (e.target.dataset.k) { st[e.target.dataset.k] = e.target.value; page.setActionEnabled(Boolean(st.text.trim())); } };
-  page.body.addEventListener("input", on);
-  page.body.addEventListener("change", on);
-  return page;
-}
-
-// ======================================================================
 // My Timetable (TimetableView and TimetableEntryComposer)
 // ======================================================================
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];

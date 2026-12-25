@@ -23,20 +23,23 @@ export async function choosePage({ title, fileLabel, accept, onPhoto, onFile, mo
   if (choice === 2) pickFile(accept, (file) => (file.type.startsWith("image/") ? onPhoto(file) : onFile(file)));
 }
 
-/** The system's file picker. */
-export function pickFile(accept, onPick) {
+/** The system's file picker, for one file. */
+export const pickFile = (accept, onPick) => pickFiles(accept, ([file]) => { if (file) onPick(file); }, false);
+/** For any number of them; an empty list when it's closed without choosing. */
+export function pickFiles(accept, onPick, multiple = true) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = accept;
+  input.multiple = multiple;
   input.hidden = true;
-  input.addEventListener("change", () => { const [file] = input.files; input.remove(); if (file) onPick(file); });
-  input.addEventListener("cancel", () => input.remove());
+  input.addEventListener("change", () => { const files = [...input.files]; input.remove(); onPick(files); });
+  input.addEventListener("cancel", () => { input.remove(); onPick([]); });
   document.body.append(input);
   input.click();
 }
 
-/** `check` gives what's wrong with the text, or nothing; then `onText` gets it. */
-export function openPageText({ photo, titles, what, placeholder, button, check, onText }) {
+/** `check` gives what's wrong with the text, or nothing; then `onText` gets it. `onClosed` runs however it closes. */
+export function openPageText({ photo, titles, what, placeholder, button, check, onText, onClosed }) {
   const url = photo ? URL.createObjectURL(photo) : "";
   const page = openPage({
     title: titles[photo ? 0 : 1], back: "Cancel", sheet: true, className: "rounded",
@@ -53,7 +56,7 @@ export function openPageText({ photo, titles, what, placeholder, button, check, 
         <button class="btn primary wide" type="button" data-pt="use" disabled>${esc(button)}</button></div>`;
     },
   });
-  page.onClose = () => { if (url) URL.revokeObjectURL(url); };
+  page.onClose = () => { if (url) URL.revokeObjectURL(url); onClosed?.(); };
   const [box, use, problem] = [".ow-box", "[data-pt=use]", ".ow-problem"].map((s) => page.body.querySelector(s));
   box.addEventListener("input", () => { use.disabled = !box.value.trim(); showProblem(problem, ""); });
   page.body.addEventListener("click", async (e) => {

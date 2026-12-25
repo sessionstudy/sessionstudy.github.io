@@ -428,12 +428,13 @@ export const listenProblemText = (kind, other = "type") => ({
 
 // ---------- a pop-up menu and an alert in iOS's glass ----------
 // Menu { } in the app: opens over the button it belongs to, closes with a tap
-// anywhere else. items: { label, icon, on, danger, checked }
+// anywhere else. items: { label, icon, on, danger, checked }, { head } for a
+// line of small text over a section, { line: true } between two sections
 export function popMenu(anchor, items, { width = 252, align = "right" } = {}) {
   document.querySelector(".pop-wrap")?.remove();
   const wrap = document.createElement("div");
   wrap.className = "pop-wrap";
-  wrap.innerHTML = `<div class="pop-menu" role="menu">${items.map((it, i) => `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}" ${it.checked === undefined ? "" : `aria-checked="${it.checked}"`} class="${it.danger ? "danger" : ""}" data-pop="${i}">${it.icon || ""}<span>${esc(it.label)}</span></button>`).join("")}</div>`;
+  wrap.innerHTML = `<div class="pop-menu" role="menu">${items.map((it, i) => it.line ? '<hr class="pop-line">' : it.head ? `<p class="pop-head">${esc(it.head)}</p>` : `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}" ${it.checked === undefined ? "" : `aria-checked="${it.checked}"`} class="${it.danger ? "danger" : ""}" data-pop="${i}">${it.icon || ""}<span>${esc(it.label)}</span></button>`).join("")}</div>`;
   document.body.append(wrap);
   const box = wrap.firstElementChild;
   const r = anchor.getBoundingClientRect();

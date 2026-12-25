@@ -1,10 +1,12 @@
 // What the Study Coach says, without any screen: the app's offline coach
-// (StudyCoachOfflineResponder, CoachNotes, CoachQuiz and CoachSmallTalk),
+// (StudyCoachOfflineResponder, CoachReplies, CoachNotes, CoachQuiz and CoachSmallTalk),
 // so the web gives the same answers to the same questions.
 import * as E from "./engine.js";
 import * as D from "./data.js";
-import { topicsFrom } from "./autopilot.js";
-import { generateAnswer } from "./answers.js";
+import { topicsFrom, withoutBullet } from "./autopilot.js";
+import { LEANS, flat as flatOf, has as hasWords, words as coachWords } from "./coachtext.js";
+import { answer as brainAnswer, honest, exampleFrom, hasOwnContent, goesOn, kindOf } from "./brain.js";
+import { mathsAnswer } from "./maths.js";
 
 const BLANK = "_____";
 const s1 = (n, one = "", many = "s") => (n === 1 ? one : many);
@@ -26,24 +28,29 @@ export const TOOLS = {
 // lowercase, no accents, no punctuation
 const folded = (t) => String(t).toLowerCase().normalize("NFD").replace(/\p{Mn}/gu, "");
 const wordsOf = (t) => folded(t).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
-const flat = (t) => ` ${wordsOf(t).join(" ")} `;
 
+const QUESTION = "how what why when who where which is are does did miert hogyan mi mikor ki hol".split(" ");
+/** What a message asks to be made. Only whole words count, and a question about an exam isn't a wish for one. */
 export function inferTool(text) {
-  const t = flat(text);
-  const has = (list) => list.some((p) => t.includes(flat(p)));
-  if (has(["practice exam", "practice examination", "mock exam", "mock paper", "mock test", "practice test", "sample exam", "create an exam", "make an exam",
-    "build an exam", "generate an exam", "generate a practice test", "write me a test", "create a test", "make a test", "question paper", "practice worksheet",
-    "exam from my", "exam from the"])) return "practiceExam";
-  if (has(["exam", "test", "question paper", "worksheet"]) && has(["build", "create", "generate", "make", "prepare", "write"])) return "practiceExam";
-  if (has(["exam plan", "plan for my exam", "revision plan", "revision schedule", "study schedule for"])) return "examPlan";
-  if (has(["outline", "vazlat"])) return "outline";
-  if (has(["summarize", "summarise", "summary", "key ideas", "essential ideas"])) return "summary";
-  if (has(["flashcard", "flashcards", "memory card", "memory cards"])) return "flashcards";
-  if (has(["key term", "key terms", "vocabulary", "definition", "definitions"])) return "keyTerms";
-  if (has(["quiz", "quizzes", "test me", "ask me", "recall question", "recall questions", "kerdezz", "kikerdez", "kikerdeznel", "kikerdezel"])) return "quiz";
-  if (has(["explain", "teach me", "simplify"])) return "explain";
-  if (has(["weak spot", "weak spots", "weakest", "mistake", "mistakes", "struggling"])) return "weakSpots";
-  if (has(["what next", "what should i study next", "what should i do next", "prioritize", "most useful"])) return "prioritize";
+  const flat = flatOf(text);
+  const has = (list) => hasWords(list, flat);
+  const isQuestion = QUESTION.some((w) => flat.startsWith(` ${w} `));
+  if (has(["practice exam", "practice examination", "practice test", "practice paper", "practice worksheet", "mock exam", "mock paper",
+    "mock test", "sample exam", "sample test", "question paper", "exam from my", "exam from the", "test from my", "test from the",
+    "probavizsga", "probavizsgat", "proba dolgozat", "probadolgozat", "probadolgozatot", "gyakorlo feladatsor", "feladatsor", "feladatsort"])) return "practiceExam";
+  const planned = ["exam", "exams", "test", "tests", "revision", "revise", "study", "studying", "learning"];
+  if (has(["plan", "schedule", "prepare for", "preparing for"]) && has(planned) && !has(["what is", "what are"])) return "examPlan";
+  if (has(["tanulasi terv", "tanulasi tervet", "keszits tervet", "csinalj tervet", "keszulesi terv", "keszulesi tervet"])) return "examPlan";
+  if (!isQuestion && has(["exam", "test", "worksheet", "dolgozatot", "vizsgat", "tesztet"])
+    && has(["build", "create", "generate", "make", "prepare", "write", "give me", "csinalj", "keszits", "irj", "adj"])) return "practiceExam";
+  if (has(["outline", "outlines", "vazlat", "vazlatot", "vazlata"])) return "outline";
+  if (has(["summarize", "summarise", "summary", "sum up", "key ideas", "essential ideas", "osszefoglalo", "osszefoglalot", "osszefoglalas", "osszefoglalast", "foglald ossze", "osszefoglalnad", "osszegezd"])) return "summary";
+  if (has(["flashcard", "flashcards", "flash card", "flash cards", "memory card", "memory cards", "tanulokartya", "tanulokartyak", "tanulokartyakat", "szokartyak", "szokartyakat", "kartyakat"])) return "flashcards";
+  if (has(["key term", "key terms", "key word", "key words", "keywords", "vocabulary", "definitions", "kulcsszavak", "kulcsszavakat", "kulcsfogalmak", "kulcsfogalmakat", "fogalmak", "fogalmakat"])) return "keyTerms";
+  if (has(["quiz", "quizzes", "test me", "ask me", "recall question", "recall questions", "kviz", "kvizt", "kvizzel", "kerdezz", "kikerdez", "kikerdeznel", "kikerdezel", "tesztelj"])) return "quiz";
+  if (has(["explain", "teach me", "simplify", "magyarazd", "magyarazz", "elmagyarazod", "elmagyaraznad"])) return "explain";
+  if (has(["weak spot", "weak spots", "weak point", "weak points", "weakest", "my mistake", "my mistakes", "am i struggling", "gyenge pontjaim", "gyenge pontom", "gyengesegeim", "hibaim", "miben vagyok gyenge"])) return "weakSpots";
+  if (has(["what next", "what should i study", "what should i do", "what do i do next", "where should i start", "where do i start", "prioritize", "prioritise", "mit tanuljak", "mivel kezdjem", "mi legyen a kovetkezo"])) return "prioritize";
   return null;
 }
 
@@ -157,32 +164,51 @@ export function suggestions(attachment) {
 }
 
 // ---------- what a message means after the ones before it ----------
-const STARTERS = ["and ", "also ", "another", "but ", "can you", "continue", "do the same", "could you", "give me", "harder", "how ", "make it", "more ", "simpler", "so ", "that", "then ", "these", "this", "what about", "why"];
-const isFollowUp = (text) => { const t = text.toLowerCase().trim(); return STARTERS.some((s) => t === s.trim() || t.startsWith(s)); };
 const HEADS = [["PRACTICE EXAM", "practiceExam"], ["SMART OUTLINE", "outline"], ["ESSENTIAL SUMMARY", "summary"], ["ACTIVE-RECALL QUIZ", "quiz"], ["FLASHCARDS", "flashcards"], ["KEY TERMS", "keyTerms"]];
 
-function resolvedTool(messages, tool) {
-  if (tool) return tool;
-  const latest = messages.filter((m) => m.me).pop()?.text || "";
-  const inferred = inferTool(latest);
-  if (inferred || !isFollowUp(latest)) return inferred;
+/** "Yes please" to what the Coach offered at the end of its answer */
+const AGREEING = ["yes", "yeah", "yep", "sure", "please", "do it", "let s go", "igen", "persze", "kerlek", "johet", "mehet"];
+const OKAY = ["ok", "okay", "oke"];
+function acceptedOffer(text, messages) {
+  const offer = messages.filter((m) => !m.me).pop()?.text.slice(-160);
+  // "ok" says yes to a question, but only "I see" to an answer
+  const isYes = hasWords(AGREEING, flatOf(text));
+  if (text.length >= 40 || !(isYes || hasWords(OKAY, flatOf(text))) || hasOwnContent(text, [...AGREEING, ...OKAY]) || !offer) return null;
+  if (offer.includes("revision plan for it?")) return "examPlan";
+  if (offer.includes("Want me to explain it simply")) return "explain";
+  return isYes && offer.includes("Quiz me**") ? "quiz" : null;
+}
+
+/** "Harder", "another one", "shorter please": the same thing again, changed */
+const CHANGING = ["harder", "easier", "simpler", "shorter", "longer", "another", "again", "new", "different", "one more", "more questions", "more cards", "more terms",
+  "redo", "continue", "the same", "nehezebb", "nehezebbet", "konnyebb", "konnyebbet", "egyszerubb", "rovidebb", "rovidebbet", "hosszabb", "masik",
+  "masikat", "megint", "ujra", "meg egyet", "meg egy"];
+function previousTool(text, messages) {
+  const flat = flatOf(text);
+  if (!hasWords(CHANGING, flat) || hasWords(["example", "examples", "pelda", "peldat"], flat) || hasOwnContent(text, [...CHANGING, "cards", "terms", "card"])) return null;
   for (const m of messages.slice(0, -1).reverse()) {
     if (m.me) continue;
-    const text = m.text.trim().replace(/#/g, "").trim();
-    const head = HEADS.find(([h]) => text.startsWith(h));
+    const own = m.text.trim().replace(/#/g, "").trim();
+    const head = HEADS.find(([h]) => own.startsWith(h));
     if (head) return head[1];
   }
   return null;
 }
+
+export function resolvedTool(messages, tool = null) {
+  if (tool) return tool;
+  const latest = messages.filter((m) => m.me).pop()?.text || "";
+  return inferTool(latest) || acceptedOffer(latest, messages) || previousTool(latest, messages);
+}
 function effectivePrompt(messages) {
   const mine = messages.filter((m) => m.me).map((m) => m.text.trim()).filter(Boolean);
   const latest = mine[mine.length - 1] || "";
-  if (mine.length < 2 || !isFollowUp(latest)) return latest;
+  if (mine.length < 2 || !goesOn(latest)) return latest;
   return `Previous topic: ${mine[mine.length - 2].slice(-1200)}\nCurrent follow-up: ${latest.slice(0, 800)}`;
 }
 
 // ---------- the notes as main ideas with their details ----------
-const linesOf = (doc) => doc.text.slice(0, 15000).split(/\r?\n/);
+const linesOf = (doc) => doc.text.slice(0, 15000).split(/\r?\n/).map(withoutBullet);
 const hasGap = (p) => Boolean(p && p.question.includes(BLANK));
 const sameLines = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const bolded = (word, sentence) => {
@@ -212,48 +238,6 @@ function structureOf(lines) {
     });
   }
   return { units, mains, keyWords, details, loose };
-}
-
-const ORDINALS = new Set(["first", "second", "third", "fourth", "fifth", "last", "1st", "2nd", "3rd"]);
-const ASKING = new Set(["explain", "tell", "describe", "define", "mean", "meaning", "happen", "work", "note", "notes", "say", "know", "understand", "please", "simple", "simply"]);
-const plainWords = (t) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
-
-// the sentence in the notes that answers the question best, and what belongs with it
-function answerFromNotes(question, docs) {
-  const asked = E.contentLemmas(question, E.dominantLanguage(question)).filter((w) => !ASKING.has(w.lemma) && !ASKING.has(w.surface.toLowerCase()));
-  const lemmas = new Set(asked.map((w) => w.lemma));
-  if (!lemmas.size) return null;
-  const askedWords = [...plainWords(question)].filter((w) => ORDINALS.has(w) || /^\d+$/.test(w));
-  const lower = question.toLowerCase();
-  const wantsDefinition = ["what is", "what are", "what's", "what does", "define", "meaning of", "mi az", "mit jelent"].some((p) => lower.includes(p));
-  let best = null;
-  for (const doc of docs.slice(0, 6)) {
-    const lines = linesOf(doc);
-    const units = E.sentenceUnits(lines);
-    const frequency = new Map();
-    for (const u of units) for (const l of u.lemmas) frequency.set(l, (frequency.get(l) || 0) + 1);
-    units.forEach((u, index) => {
-      const matched = [...lemmas].filter((l) => u.lemmas.has(l));
-      if (!matched.length) return;
-      let score = matched.reduce((sum, l) => sum + Math.log(1 + units.length / (frequency.get(l) || 1)), 0);
-      const inUnit = plainWords(u.text);
-      score += askedWords.filter((w) => inUnit.has(w)).length * 1.5;
-      if (wantsDefinition && [" is ", " are ", " means ", " equals ", ":"].some((p) => ` ${u.text.toLowerCase()} `.includes(p))) score *= 1.3;
-      if (!best || score > best.score) best = { doc, lines, units, index, score, matched: new Set(matched) };
-    });
-  }
-  if (!best) return null;
-  const sentence = best.units[best.index].text;
-  const top = asked.find((w) => best.matched.has(w.lemma))?.surface.toLowerCase() || "this";
-  const ordinal = askedWords.find((w) => plainWords(sentence).has(w));
-  const key = ordinal ? `${ordinal} ${top}` : top;
-  const st = structureOf(best.lines);
-  const owner = st.mains.includes(best.index) ? best.index : Object.keys(st.details).map(Number).find((k) => st.details[k].includes(best.index));
-  const related = owner === undefined ? [] : [...(owner !== best.index ? [owner] : []), ...(st.details[owner] || []).filter((i) => i !== best.index)];
-  const relatedText = related.slice(0, 2).map((i) => st.units[i]?.text).filter(Boolean);
-  return `Here’s what your notes say about **${key}**:\n\n“${bolded(key, sentence)}”`
-    + (relatedText.length ? `\n\nIt goes together with:\n${relatedText.map((t) => `• ${t}`).join("\n")}` : "")
-    + `\n\nFrom *${best.doc.title}*. Want to check you’ve got it? Tap **Quiz me**.`;
 }
 
 // ---------- the tools' answers ----------
@@ -309,8 +293,9 @@ function topicExam(doc) {
   return `PRACTICE EXAM — ${doc.title}\n\nTime: 25 minutes · Total: ${short.length * 2 + extended.length * 6} points\nComplete this without notes.\n\nSECTION A — SHORT ANSWER\n${short.map((t, i) => `${i + 1}. ${t.recallQuestion} [2 points]`).join("\n\n")}\n\nSECTION B — EXTENDED RESPONSE\n${extended.map((t, i) => `${short.length + i + 1}. Explain this idea and connect it to two others from the source: ${t.keyPoint} [6 points]`).join("\n")}\n\nSTOP HERE BEFORE CHECKING\n\nMARKING GUIDE\n${[...short, ...extended].map((t, i) => `${i + 1}. Core evidence: ${t.keyPoint}`).join("\n\n")}`;
 }
 
-function examPlan() {
-  const exam = upcomingTests()[0];
+function examPlan(subject = "") {
+  const exam = upcomingTests().find((t) => !subject || t.subject === subject);
+  if (!exam && subject) return noTest(` in ${subject}`);
   if (!exam) return `I can build an exam plan as soon as you add an exam date in Calendar. Until then, begin with: ${priority()}`;
   const days = Math.max(0, D.daysBetween(D.today(), exam.date));
   const related = openTasks().filter((t) => exam.subject && t.subject === exam.subject).slice(0, 4);
@@ -319,11 +304,11 @@ function examPlan() {
   return `EXAM PLAN — ${exam.title}\n\nTime remaining: ${days === 0 ? "today" : `${days} day${s1(days)}`}\n\n${tasks}\n\nFinal check: review due cards, then test yourself without reopening the material.`;
 }
 
+const isLate = (t) => `${t.due}T${t.time || "18:00"}` < `${D.today()}T${D.minutesToClock(D.nowMinutes())}`;
 function priority() {
   const task = openTasks()[0];
   if (task) {
-    const late = `${task.due}T${task.time || "18:00"}` < `${D.today()}T${D.minutesToClock(D.nowMinutes())}`;
-    return `YOUR NEXT MOVE\n\n${task.title} — ${task.minutes || 25} minutes\n\nWhy: ${late ? "It is overdue." : "It is the strongest combination of urgency and priority."} Start only the first useful part; you do not need to finish everything in one session.`;
+    return `YOUR NEXT MOVE\n\n${task.title} — ${task.minutes || 25} minutes\n\nWhy: ${isLate(task) ? "It is overdue." : "It is the strongest combination of urgency and priority."} Start only the first useful part; you do not need to finish everything in one session.`;
   }
   const n = dueCount();
   if (n) return `YOUR NEXT MOVE\n\nReview ${n} due recall card${s1(n)}.\n\nWhy: spaced retrieval now will protect ideas that are becoming harder to recall.`;
@@ -351,24 +336,7 @@ function explanation(doc) {
   return `SIMPLE EXPLANATION — ${doc.title}\n\nTopic: ${d.topic}. If you only remember three things, make it these:\n\n${body}\n\nCheck yourself: ${gap ? `Fill the gap: ${gap.question}` : "What is the central idea, in one sentence?"}`;
 }
 
-const COMMON = new Set(("the and for are was were but not you your yours with from this that these those there their they them then than what which who whom whose why how when where "
-  + "does did can could would should will has have had its his her our all any some about into out one also just very more most much many get got make tell give please explain mean means know like want need here").split(" "));
-const meaningful = (t) => new Set(t.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length >= 3 && !COMMON.has(w)));
-const relevance = (prompt, text) => { const b = meaningful(text); return [...meaningful(prompt)].filter((w) => b.has(w)).length; };
-const aboutDocument = (prompt, doc) => relevance(prompt, `${doc.title} ${doc.text.slice(0, 6000)}`);
-
-function groundedAnswer(prompt, doc) {
-  const ranked = topicsFrom(doc.text, doc.title, 6).map((t) => ({ t, r: relevance(prompt, `${t.title} ${t.keyPoint}`) })).sort((a, b) => b.r - a.r).map((x) => x.t);
-  const [central, ...rest] = ranked;
-  if (!central) return MISSING;
-  const supporting = rest.slice(0, 2).map((t) => `- **${t.title}:** ${t.keyPoint}`).join("\n");
-  return `**Based on ${doc.title}**\n\n${central.keyPoint}${supporting ? `\n\n**Key connections**\n${supporting}` : ""}\n\n**Check your understanding:** ${central.recallQuestion}`;
-}
-
-const POINTERS = new Set("this these that it its note notes page text material file here main important summary jegyzet jegyzetek ez ezt errol lap lapon".split(" "));
-// the web has no Apple Intelligence: say where open questions are answered
-const generalAnswer = (prompt) => `${generateAnswer(prompt)}\n\nI couldn’t find this in your notes. For open questions on any topic, use SESSION on an iPhone with Apple Intelligence and I’ll answer them in full, still on that device.`;
-const MISSING = "Choose a material from your SESSION library or attach a new text file first. I will use only that material for this study tool.";
+const MISSING = "Choose a material from your SESSION library, or add your own files or photos first. I will use only that material for this study tool.";
 
 // several notes on the same subject are read together
 function combined(docs) {
@@ -379,34 +347,188 @@ function combined(docs) {
   return { id: null, subject: first.subject, title: `${first.subject || "Selected"} library · ${same.length} files`, text: same.map((d) => `SOURCE: ${d.title}\n${d.text}`).join("\n\n").slice(0, 18000), stored: true };
 }
 
-function offlineReply(prompt, attachment, tool) {
-  const selected = tool || inferTool(prompt);
-  const docs = relevantDocuments(prompt, attachment);
-  const primary = attachment || combined(docs);
+// ---------- questions, in the order the Coach looks (CoachReplies in the app) ----------
+const openFiles = (attachment) => (attachment ? (attachment.parts?.length ? attachment.parts : [attachment]) : []);
+const asSource = (isOpen) => (d) => ({ id: d.id, name: d.title, subject: d.subject || "", text: d.text, isOpen });
+/** Everything an answer can come from: the open files first, then the library. */
+function sourcesWith(attachment) {
+  const open = openFiles(attachment), ids = new Set(open.map((d) => d.id));
+  return [...open.map(asSource(true)), ...documents().filter((d) => !ids.has(d.id)).map(asSource(false))];
+}
+
+function questionReply(question, isExplaining, earlier, attachment) {
+  const flat = flatOf(question);
+  const open = openFiles(attachment);
+  const sources = sourcesWith(attachment);
+  if (isExplaining && wantsWholePage(question, earlier)) return attachment ? explanation(attachment) : MISSING;
+  const exact = mathsAnswer(question) ?? plans(question);
+  if (exact) return exact;
+  if (hasWords(OVERVIEW, flat) && !hasOwnContent(question, WHOLE)) return overview(open);
+  // "no", "ok", "got it", "nice": nothing is asked
+  if (DECLINING.has(flat.trim())) return "No problem. Ask me the next thing whenever you like.";
+  const isNod = flat.length < 40 && !question.includes("?") && kindOf(flat) === "general" && hasWords(ACKNOWLEDGING, flat) && !hasOwnContent(question, ACKNOWLEDGING.flatMap((w) => w.split(" ")));
+  if (isNod) return open.length ? "Good. Want to make sure it sticks? Tap **Quiz me**." : "Good. Ask me the next thing whenever you like.";
+  const answer = brainAnswer(question, earlier, sources);
+  if (answer) return answer;
+  if (hasWords(PLANNING, flat) && !hasOwnContent(question, PLANNING_WORDS)) return priority();
+  if (!hasOwnContent(question)) {
+    const whole = fromWholePage(kindOf(flat), open, sources, earlier);
+    if (whole) return whole;
+  }
+  return honest(question, earlier, sources, OPEN_QUESTIONS);
+}
+// the web has no Apple Intelligence: say where open questions are answered
+const OPEN_QUESTIONS = "For open questions on any topic, use SESSION on a device with Apple Intelligence and I’ll answer them in full, still on that device.";
+const ACKNOWLEDGING = ["ok", "okay", "oke", "got it", "get it", "i see", "cool", "great", "nice", "perfect", "awesome", "makes sense", "lol", "haha", "hehe", "ertem", "vilagos", "szuper", "rendben", "jo", "yes", "yeah", "yep", "sure", "igen", "persze"];
+const DECLINING = new Set(["no", "nope", "no thanks", "no thank you", "not now", "nem", "nem kosz", "nem koszi", "most nem"]);
+
+// the student's own calendar
+const TESTS = "test tests exam exams dolgozat dolgozatom dolgozatok doga dogam vizsga vizsgam vizsgak temazaro".split(" ");
+const HOMEWORK = "homework task tasks deadline deadlines due todo assignment assignments hazi hazim lecke leckem feladat feladatom feladataim hatarido hataridok".split(" ");
+const CARDS = "cards card reviews kartya kartyak kartyam".split(" ");
+const LESSONS = "lesson lessons class classes timetable ora oram oraim orarend orarendem".split(" ");
+// "what is a deadline?" isn't about the student's own one
+const OWN = "my i we our next upcoming today tomorrow tonight due week mikor kovetkezo holnap ma heten nekem van lesz dolgozatom dogam vizsgam hazim leckem feladatom feladataim oram oraim orarendem kartyam".split(" ");
+const DAYS = "monday tuesday wednesday thursday friday saturday sunday".split(" ");
+const OTHER_PLAN_WORDS = "coming soon back open left waiting first school date dates subject".split(" ");
+
+const plain = (name) => coachWords(name).map((w) => w.plain);
+const subjectIn = (flat) => D.allSubjects().map((s) => s.name).find((name) => hasWords([plain(name).join(" ")], flat)) || "";
+const noTest = (about) => `There’s no test${about} in your Calendar. Add its date there, and I’ll count down to it and plan your revision.`;
+
+/** "tomorrow", "on Friday" (0 is Sunday) */
+function dayIn(flat) {
+  const today = D.toDate(D.today()).getDay();
+  const asked = DAYS.findIndex((d) => hasWords([d], flat));
+  if (asked >= 0) return { weekday: (asked + 1) % 7, name: `on ${DAYS[asked][0].toUpperCase()}${DAYS[asked].slice(1)}` };
+  if (hasWords(["tomorrow", "holnap"], flat)) return { weekday: (today + 1) % 7, name: "tomorrow" };
+  return hasWords(["today", "tonight", "ma"], flat) ? { weekday: today, name: "today" } : null;
+}
+
+function plans(question) {
+  const flat = flatOf(question);
+  const has = (list) => hasWords(list, flat);
+  // "how do I study for a test?" wants advice, not the date
+  if (!has(OWN) || has(["how do", "how can", "how should", "how to", "hogyan", "hogy"])) return null;
+  const subject = subjectIn(flat);
+  // "do I have physics on Monday?" is about lessons too
+  const day = dayIn(flat);
+  if (!has([...TESTS, ...HOMEWORK, ...CARDS, ...LESSONS]) && !(subject && day)) return null;
+  if (hasOwnContent(question, [...TESTS, ...HOMEWORK, ...CARDS, ...LESSONS, ...OWN, ...DAYS, ...OTHER_PLAN_WORDS, ...plain(subject)])) return null;
+  const about = subject ? ` in ${subject}` : "";
+  const isAsked = (x) => !subject || x.subject === subject;
+  const label = (x) => (x.subject && !subject ? ` (${x.subject})` : "");
+
+  if (has(TESTS)) {
+    const [next, ...later] = upcomingTests().filter(isAsked);
+    if (!next) return noTest(about);
+    return `Your next test${about} is **${next.title}**${label(next)}, ${whenIs(next.date)}.`
+      + (later.length ? `\n\nAfter that:\n${later.slice(0, 3).map((t) => `- **${t.title}**${label(t)}, ${whenIs(t.date)}`).join("\n")}` : "") + "\n\nWant a revision plan for it?";
+  }
+  if (has(CARDS)) {
+    const n = D.dueCards().filter(isAsked).length;
+    return n ? `**${n} card${s1(n, " is", "s are")}** back today${about}. They’re waiting in Review.` : `No cards${about} are back today. Each one returns when you’re about to forget it.`;
+  }
+  if (has(HOMEWORK)) {
+    const all = openTasks().filter(isAsked);
+    const open = all.filter((t) => !day || (t.due >= D.today() && t.due < D.dayString(7) && D.toDate(t.due).getDay() === day.weekday));
+    if (!open.length) return day && all.length ? `Nothing${about} is due ${day.name}. You have ${all.length} open task${s1(all.length)} for other days.` : `Nothing is waiting${about}: you have no open tasks.`;
+    return `You have ${open.length} open task${s1(open.length)}${about}${day ? ` for ${day.name.replace("on ", "")}` : ""}:\n\n${open.slice(0, 5).map((t) => `- **${t.title}**${label(t)}, ${isLate(t) ? "overdue" : `due ${whenIs(t.due)}`}, ${t.minutes || 25} min`).join("\n")}\n\nStart with **${open[0].title}**.`;
+  }
+  const all = D.timetable.all();
+  if (!all.length) return "Your timetable is empty. Add your lessons in Calendar, and I’ll know what’s next.";
+  const { weekday, name } = day || { weekday: D.toDate(D.today()).getDay(), name: "today" };
+  const lessons = all.filter((c) => isAsked(c) && Number(c.day) === weekday).sort((a, b) => a.start - b.start);
+  if (!lessons.length) return `You have no lessons${about} ${name}.`;
+  return `Your lessons${about} ${name}:\n\n${lessons.map((c) => `- ${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)} **${c.subject || "Lesson"}**${c.room ? `, ${c.room}` : ""}`).join("\n")}`;
+}
+
+// what to do next
+const PLANNING = ["task", "tasks", "deadline", "deadlines", "today", "plan", "my exam", "what next", "study next", "ma", "terv"];
+const PLANNING_WORDS = [...[...PLANNING, ...TESTS, ...HOMEWORK].flatMap((w) => w.split(" ")), "next", "should", "day", "week"];
+/** "plan my week": SESSION has a page for that, so it opens instead of an answer */
+const WEEK_PLANS = ["plan my week", "plan the week", "plan this week", "plan next week", "plan out my week", "week plan", "weekly plan", "organise my week", "organize my week", "schedule my week",
+  "heti terv", "heti tervet", "heti tervem", "tervezd meg a hetem", "tervezd meg a hetemet", "tervezzuk meg a hetem", "tervezzuk meg a hetemet"];
+export function wantsWeekPlan(text) {
+  const flat = flatOf(text);
+  return hasWords(WEEK_PLANS, flat) && !hasWords(["what is", "what are"], flat) && !hasOwnContent(text, [...WEEK_PLANS.flatMap((w) => w.split(" ")), "open"]);
+}
+export const WEEK_PLAN_OPENS = "Here’s **Plan my week**. It takes your tests, homework and cards and spreads them over the next seven days. Choose how long a day can be, untick what you don’t want, and add the rest to Today’s Plan.";
+
+// the open notes as a whole
+const OVERVIEW = ["this about", "these about", "it about", "they about", "notes about", "page about", "file about", "files about", "text about", "document about", "slides about",
+  "main idea", "main ideas", "main point", "main points", "most important", "important here", "big picture", "in here", "gist",
+  "mirol szol", "mirol szolnak", "a lenyeg", "a lenyege", "legfontosabb", "fo gondolat", "mi van benne"];
+const WHOLE = ["everything", "all", "whole", "note", "notes", "page", "pages", "file", "files", "text", "document", "material", "slides",
+  "mindent", "jegyzet", "jegyzetet", "jegyzetem", "jegyzetemet", "jegyzeteket", "egeszet", "oldalt"];
+
+/** "Explain these notes", or "explain this" with nothing said before */
+function wantsWholePage(question, earlier) {
+  if (hasOwnContent(question, [...WHOLE, "explain", "simply"])) return false;
+  return coachWords(question).some((w) => WHOLE.includes(w.plain)) || !earlier.some((t) => t.me && hasOwnContent(t.text));
+}
+
+const ideasOf = (doc, count) => E.distill(linesOf(doc), count);
+/** "What is this about?" */
+function overview(open) {
+  const [first] = open;
+  if (!first) return "You have no notes open. Open some with **+**, and I’ll tell you what they’re about and what matters most in them.";
+  const end = "Ask me about any of it, or tap **Quiz me**.";
+  if (open.length > 1) {
+    return `You have ${open.length} files open. The most important idea in each:\n\n${open.map((f) => `- **${f.title}:** ${ideasOf(f, 1).ideas[0]?.sentence || "too short to say"}`).join("\n")}\n\n${end}`;
+  }
+  const found = ideasOf(first, 3);
+  if (!found.ideas.length) return `*${first.title}* is too short for me to find its main ideas. Add a page of notes or a longer text, then ask again.`;
+  const hasTopic = found.topic !== "your notes" && flatOf(found.topic) !== flatOf(first.title);
+  return `${hasTopic ? `*${first.title}* is about **${found.topic}**. What matters most in it:` : `What matters most in **${first.title}**:`}\n\n${numbered(found.ideas.map((i) => i.sentence))}\n\n${end}`;
+}
+
+/** "Give me an example", "simpler", "tell me more" about nothing but the notes */
+function fromWholePage(kind, open, sources, earlier) {
+  const said = earlier.filter((t) => !t.me).map((t) => t.text).join("\n").replaceAll("**", "");
+  const example = kind === "example" ? exampleFrom(sources, said) : null;
+  if (example) return `Here’s an example from *${example.name}*:\n\n“${example.example}”\n\nIt shows this idea: “${example.idea}”`;
+  for (const file of open) {
+    if (kind === "example") {
+      const { ideas } = ideasOf(file, 3);
+      const examples = E.strongestNeighbours(linesOf(file), ideas);
+      const shown = ideas.filter((i) => examples[i.id]);
+      // one that wasn't shown yet comes first
+      const idea = shown.find((i) => !said.includes(examples[i.id])) || shown[0];
+      if (idea) return `Here’s an example from *${file.title}*:\n\n“${examples[idea.id]}”\n\nIt shows this idea: “${idea.sentence}”`;
+    } else if (kind === "simpler") {
+      const [idea] = ideasOf(file, 1).ideas;
+      if (idea) return `The shortest version of *${file.title}*:\n\n“${idea.sentence}”\n\nIf you remember one thing from it, make it this.`;
+    } else if (kind === "more") {
+      const left = ideasOf(file, 12).ideas.map((i) => i.sentence).filter((t) => !said.includes(t)).slice(0, 3);
+      if (left.length) return `There’s more in *${file.title}*:\n\n${left.map((t) => `• ${t}`).join("\n")}\n\nAsk me about any of it, or tap **Quiz me**.`;
+    } else return null;
+  }
+  return kind === "more" && open.length ? "That’s everything that matters in the open notes. Want to check you’ve got it? Tap **Quiz me**." : null;
+}
+
+function offlineReply(prompt, attachment, tool, messages) {
+  const question = messages.filter((m) => m.me).pop()?.text ?? prompt;
+  let selected = tool || inferTool(question);
+  // "make it simpler" after an outline or a summary: the three ideas that matter
+  if (["outline", "summary", "keyTerms"].includes(selected) && question !== TOOLS[selected].prompt && !inferTool(question) && kindOf(flatOf(question)) === "simpler") {
+    if (attachment) return explanation(attachment);
+    selected = "summary";
+  }
   const MAKERS = { outline, summary, flashcards, keyTerms, practiceExam };
   if (MAKERS[selected]) {
+    const primary = attachment || combined(relevantDocuments(prompt, attachment));
     if (!primary) return MISSING;
     const text = MAKERS[selected](primary);
     const hide = ["do not show the answer", "don't show the answer", "hide the answer", "without answer", "questions only", "not show answers", "answers later"].some((p) => prompt.toLowerCase().includes(p));
     const at = text.indexOf("\n\nMARKING GUIDE");
     return hide && at > 0 ? `${text.slice(0, at)}\n\nAnswers are hidden for now. Ask me to reveal and mark them when you finish.` : text;
   }
-  if (selected === "examPlan") return examPlan();
+  if (selected === "examPlan") return examPlan(subjectIn(flatOf(question)));
   if (selected === "weakSpots") return weakSpots();
   if (selected === "prioritize") return priority();
-  if (selected === "explain") {
-    if (prompt.trim() !== TOOLS.explain.prompt) {
-      const answer = answerFromNotes(prompt, attachment ? [attachment] : docs);
-      if (answer) return answer;
-    }
-    if (primary && (attachment || aboutDocument(prompt, primary) > 0)) return explanation(primary);
-    return generalAnswer(prompt);
-  }
-  if (["task", "deadline", "today", "plan", "my exam", "what next", "study next"].some((p) => flat(prompt).includes(flat(p)))) return priority();
-  const answer = answerFromNotes(prompt, [...(attachment ? [attachment] : []), ...documents()]);
-  if (answer) return answer;
-  if (primary && (aboutDocument(prompt, primary) > 0 || (attachment && wordsOf(prompt).some((w) => POINTERS.has(w))))) return groundedAnswer(prompt, primary);
-  return generalAnswer(prompt);
+  const last = messages[messages.length - 1];
+  return questionReply(question, selected === "explain", last?.me && last.text === question ? messages.slice(0, -1) : messages, attachment);
 }
 
 // ---------- what it makes on the way ----------
@@ -442,7 +564,7 @@ export function coachReply(messages, { attachment = null, tool = null, subject =
     const n = saveFlashcards(sources[0], to);
     made.push(n ? `Saved ${n} new adaptive card${s1(n)} to ${to}.` : `Those cards are already in ${to}.`);
   }
-  const answer = offlineReply(effective, attachment, resolved);
+  const answer = offlineReply(effective, attachment, resolved, messages);
   if (resolved === "practiceExam" && answer.startsWith("PRACTICE EXAM") && sources[0]) {
     const to = subjectFor(sources[0], subject);
     D.store.set("session.exams", [{ id: D.uid(), subject: to, title: `Practice Test — ${sources[0].title}`, source: sources[0].title, content: answer, created: new Date().toISOString() }, ...D.store.get("session.exams", [])].slice(0, 60));
@@ -460,12 +582,19 @@ export function coachReply(messages, { attachment = null, tool = null, subject =
 const SKIPS = new Set(["skip", "pass", "next", "idk", "i dont know", "i don t know", "dont know", "no idea", "nem tudom"]);
 export const isAgain = (text) => ["again", "another round", "one more", "more questions", "new round", "meg egyszer", "ujra"].some((p) => E.normalized(text).includes(p));
 
+/** "This is called _____." only makes sense after the sentence before it. */
+function inContext(question, sentence, answer, sentences) {
+  const before = sentences[sentences.indexOf(sentence) - 1];
+  if (!before || !LEANS.has(coachWords(sentence)[0]?.plain) || flatOf(before).includes(flatOf(answer))) return question;
+  return `${before} ${question}`;
+}
 export function makeQuiz(doc, asked = new Set(), count = 5) {
   const lines = linesOf(doc);
+  const sentences = E.sentenceUnits(lines).map((u) => u.text);
   const gaps = (size) => {
     const d = E.distill(lines, size);
     return d.ideas.map((idea, i) => [idea, d.prompts[i]]).filter(([, p]) => hasGap(p))
-      .map(([idea, p]) => ({ prompt: p.question, answer: p.answer, sentence: idea.sentence, isGap: true, language: p.language }));
+      .map(([idea, p]) => ({ prompt: inContext(p.question, idea.sentence, p.answer, sentences), answer: p.answer, sentence: idea.sentence, isGap: true, language: p.language }));
   };
   const core = gaps(3);
   const all = [...core, ...gaps(asked.size ? count * 3 : count + 1).filter((q) => !core.some((c) => c.sentence === q.sentence))];

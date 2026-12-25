@@ -13,8 +13,8 @@ import { openTeachBack, openExamRescue } from "./lab.js";
 import { subjectStyle, subjectSymbol, eventType } from "./look.js";
 import { openPlanner, openWeekPlan, openTaskComposer, planWeekRow, setPlannerHooks, toggleTask } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openMaterials } from "./subjects.js";
-import { openSearch, openJournal, openTimetable, openEventForm, openDebrief, openFocusSetup, openClassWarmUp, openAddNotes, setPageHooks, isMono, stamp } from "./pages.js";
-import { renderCoach, freshCoach, talkItThrough, setCoachHooks, openNoteInCoach, coachUses } from "./coach.js";
+import { openSearch, openJournal, openTimetable, openEventForm, openDebrief, openFocusSetup, openClassWarmUp, setPageHooks, isMono, stamp } from "./pages.js";
+import { renderCoach, freshCoach, talkItThrough, setCoachHooks, openNoteInCoach } from "./coach.js";
 import { openWeekRecap, weekRecap, recapLine, miniBars, pendingWeekStory, markWeekStorySeen } from "./recap.js";
 import { autopilotCardHtml, handleAutopilotTap } from "./autopilot.js";
 import { esc, speech, startExperience, startIntro, standalone, setCoachOpener } from "./app.js";
@@ -1432,20 +1432,8 @@ setCoachHooks({
   toast,
   refresh: () => render(),
   planWeek,
-  // reading a photo needs the iPhone; Scan Text on its keyboard does the same here
-  addPhoto: () => openAddNotes((note) => coachUses({ ...note, stored: true })),
-  openFile: () => $("#coach-file").click(),
 });
 setCoachOpener((id) => openNoteInCoach(id, "explain"));
-$("#coach-file").addEventListener("change", async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  const text = (await file.text()).slice(0, 40000).trim();
-  if (!text) { toast("That file has no text to read."); return; }
-  const title = file.name.replace(/\.[a-z]+$/i, "").replace(/[-_]+/g, " ");
-  coachUses({ title, text, subject: D.guessSubject(text) || "" });
-});
 
 // whatever opened over the tabs, the tab shows the new numbers when it closes
 onPagesClosed(() => render());

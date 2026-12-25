@@ -69,17 +69,60 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
 
   let hidden = null;    // strokes being moved: drawn on top meanwhile
   let writing = null;   // the stroke being written: { look, pen, dry, done }
-  function drawBase() {
-    place(g);
-    const area = { x: view.x / view.z, y: view.y / view.z, w: W / view.z, h: H / view.z };
+  const shown = () => ({ x: view.x / view.z, y: view.y / view.z, w: W / view.z, h: H / view.z });
+  const seenIn = (area) => strokes.filter((stroke) => {
+    if (hidden?.has(stroke)) return false;
+    const s = I.shapeOf(stroke);
+    return s.x1 >= area.x && s.x0 <= area.x + area.w && s.y1 >= area.y && s.y0 <= area.y + area.h;
+  });
+  function drawPage(area, seen) {
     I.drawPaperOn(g, paper, area);
     if (picture) g.drawImage(picture.canvas, picture.x, picture.y, picture.w, picture.h);
-    for (const stroke of strokes) {
-      if (hidden?.has(stroke)) continue;
-      const s = I.shapeOf(stroke);
-      if (s.x1 >= area.x && s.x0 <= area.x + area.w && s.y1 >= area.y && s.y0 <= area.y + area.h) I.drawStroke(g, stroke, paper, s.path);
-    }
+    for (const stroke of seen) I.drawStroke(g, stroke, paper);
+  }
+  function drawBase() {
+    place(g);
+    shot = null;
+    clearTimeout(sharp);
+    const area = shown();
+    drawPage(area, seenIn(area));
     if (writing) for (const path of writing.dry) I.drawStroke(g, writing.look, paper, path);
+  }
+
+  // While a full page moves, what's on it moves along as a picture, and only
+  // what comes into view is drawn. When it rests, all of it is drawn sharp.
+  const FULL = 80;
+  const spare = document.createElement("canvas");
+  let shot = null, sharp = 0;      // the picture's place on the page: { x, y, w, h, z }
+  function drawMoving() {
+    const area = shown();
+    const wide = shot && Math.min(area.x + area.w, shot.x + shot.w) - Math.max(area.x, shot.x);
+    const high = shot && Math.min(area.y + area.h, shot.y + shot.h) - Math.max(area.y, shot.y);
+    const covered = shot && wide > 0 && high > 0 ? (wide * high) / (area.w * area.h) : 0;
+    if (covered < 0.4 || view.z > shot.z * 2) {
+      const seen = seenIn(area);
+      place(g);
+      drawPage(area, seen);
+      if (seen.length < FULL) { shot = null; return; }
+      if (spare.width !== base.width || spare.height !== base.height) { spare.width = base.width; spare.height = base.height; }
+      spare.getContext("2d", { alpha: false }).drawImage(base, 0, 0);
+      shot = { ...area, z: view.z };
+    } else {
+      place(g);
+      if (covered < 0.999) {
+        const edge = 1 / view.z;   // the two parts overlap a little, so there's no line between them
+        g.save();
+        g.beginPath();
+        g.rect(area.x, area.y, area.w, area.h);
+        g.rect(shot.x + edge, shot.y + edge, shot.w - 2 * edge, shot.h - 2 * edge);
+        g.clip("evenodd");
+        drawPage(area, seenIn(area).filter((stroke) => { const s = I.shapeOf(stroke); return s.x0 < shot.x + edge || s.y0 < shot.y + edge || s.x1 > shot.x + shot.w - edge || s.y1 > shot.y + shot.h - edge; }));
+        g.restore();
+      }
+      g.drawImage(spare, shot.x, shot.y, shot.w, shot.h);
+    }
+    clearTimeout(sharp);
+    sharp = setTimeout(() => paint(true), 140);
   }
   // only the part that was drawn on is wiped, so a frame costs the same on a full page
   let wet = null;
@@ -95,16 +138,21 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     wet = { x, y, w: Math.ceil((b.x1 - b.x0) * k) + 5, h: Math.ceil((b.y1 - b.y0) * k) + 5 };
   };
 
-  let frame = 0, baseDue = false;
+  let frame = 0, baseDue = false, moving = false;
   const paint = (all = false) => {
     baseDue ||= all;
+    request();
+  };
+  const paintMoving = () => { moving = true; request(); };
+  const request = () => {
     // frames pause in a background tab: a timer keeps it going there
     frame ||= document.hidden ? setTimeout(flush, 16) : requestAnimationFrame(flush);
   };
   function flush() {
     frame = 0;
     if (baseDue) drawBase();
-    baseDue = false;
+    else if (moving) drawMoving();
+    baseDue = moving = false;
     drawLive();
   }
 
@@ -130,6 +178,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     future.length = 0;
     if (nextImage !== image) { image = nextImage; if (!image) picture = null; }
     strokes = next;
+    shot = null;
     size = pageSize();
     refresh();
   }
@@ -369,6 +418,16 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const PALM = 70;                // wider than a fingertip: the side of a hand
 
   const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
+  // past its edge, or its smallest and biggest size, the page only gives a little, then springs back
+  const give = (v, end, share = 0.35) => (v < 0 ? v * share : v > end ? end + (v - end) * share : v);
+  const zoomGive = (z, low = 0.3, high = 0.15) => (z < 1 ? 1 - (1 - z) * low : z > MAX_ZOOM ? MAX_ZOOM + (z - MAX_ZOOM) * high : z);
+  const inRange = (v, end) => Math.min(end, Math.max(0, v));
+  let middle = { x: 0, y: 0 };    // what stays in its place while the page is zoomed
+  const startPinch = () => {
+    const [a, b] = [...fingers.values()];
+    speed = null;
+    pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, on: false };
+  };
   const spot = (e) => ({ x: e.clientX - corner.x, y: e.clientY - corner.y });
 
   function down(e) {
@@ -376,17 +435,16 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     e.preventDefault();
     corner = stage.getBoundingClientRect();
     tip.hidden = true;
-    stopGlide();
     try { stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
     if (e.pointerType === "touch") {
       // a hand resting on the page while the pen writes
       if (writer?.type === "pen" || e.timeStamp - penAt < 500) return;
       if (penAt > 0 && Math.max(e.width, e.height) > PALM) return;
+      stopGlide();
       fingers.set(e.pointerId, spot(e));
       if (fingers.size === 2) {
         if (writer) { finish(true); writer = null; }
-        const [a, b] = [...fingers.values()];
-        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, on: false };
+        startPinch();
         return;
       }
       if (fingers.size > 2) return;
@@ -399,6 +457,12 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       fingers.clear(); pinch = null;
       if (writer) finish(true);
     } else if (writer) return;
+    // writing on a page that's still springing back: it's there at once
+    stopGlide();
+    if (view.z < 1 || view.z > MAX_ZOOM) view.z = view.z < 1 ? 1 : MAX_ZOOM;
+    const was = `${view.x} ${view.y}`;
+    settle();
+    if (was !== `${view.x} ${view.y}`) paint(true);
     writer = { id: e.pointerId, type: e.pointerType, at: spot(e) };
     // the glass over the page rests while there's writing: blurring what's under it every frame takes from the pen's
     clearTimeout(rest);
@@ -414,16 +478,18 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     fingers.set(e.pointerId, now);
     if (pinch && fingers.size >= 2) {
       const [a, b] = [...fingers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       if (!pinch.on) {
         // a resting hand trembles: the page only moves once the fingers really do
-        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        if (Math.abs(d - pinch.d) < SLOP && Math.hypot(mid.x - pinch.x, mid.y - pinch.y) < SLOP) return;
-        pinch = { d, z: view.z, at: toPage(mid.x, mid.y), on: true };
+        if (Math.abs(d - pinch.d) < SLOP && Math.hypot(middle.x - pinch.x, middle.y - pinch.y) < SLOP) return;
+        // caught while it springs back: it goes on from where it is
+        const end = limits();
+        pinch = { d, z: zoomGive(view.z, 1 / 0.3, 1 / 0.15), on: true, at: { x: (give(view.x, end.x, 1 / 0.35) + middle.x) / view.z, y: (give(view.y, end.y, 1 / 0.35) + middle.y) / view.z } };
       }
-      view.z = Math.min(MAX_ZOOM, Math.max(1, (pinch.z * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d));
-      view.x = pinch.at.x * view.z - (a.x + b.x) / 2; view.y = pinch.at.y * view.z - (a.y + b.y) / 2;
+      view.z = zoomGive((pinch.z * d) / pinch.d);
       const max = limits();
-      view.x = Math.min(max.x, Math.max(0, view.x)); view.y = Math.min(max.y, Math.max(0, view.y));
+      view.x = give(pinch.at.x * view.z - middle.x, max.x); view.y = give(pinch.at.y * view.z - middle.y, max.y);
     } else if (speed) {
       if (speed.from) {
         if (Math.hypot(now.x - speed.from.x, now.y - speed.from.y) < SLOP) return;
@@ -433,12 +499,12 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       }
       const max = limits();
       const pull = (v, d, end) => { const next = v + d; return next < 0 || next > end ? v + d * 0.35 : next; };
-      view.x = Math.min(max.x, Math.max(0, view.x + was.x - now.x));
+      view.x = max.x ? pull(view.x, was.x - now.x, max.x) : 0;
       view.y = pull(view.y, was.y - now.y, max.y);
       const dt = Math.max(1, e.timeStamp - speed.t);
       speed = { x: 0.6 * speed.x + (0.4 * (was.x - now.x)) / dt, y: 0.6 * speed.y + (0.4 * (was.y - now.y)) / dt, t: e.timeStamp };
     }
-    paint(true);
+    paintMoving();
   }
   function up(e, cancelled = false) {
     if (writer?.id === e.pointerId) {
@@ -453,7 +519,16 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       finish(cancelled && !(type === "pen" && writing && !swipe));
     }
     if (!fingers.delete(e.pointerId)) return;
-    if (pinch) { if (!fingers.size) pinch = null; speed = null; return; }
+    if (pinch) {
+      if (fingers.size >= 2) { startPinch(); return; }     // one of three went: the other two go on from here
+      pinch = null;
+      const [left] = [...fingers.values()];
+      // the finger that stays can move the page on
+      if (left && view.z >= 1 && view.z <= MAX_ZOOM) { speed = { x: 0, y: 0, t: e.timeStamp, from: left }; return; }
+      speed = null;
+      roll({ x: 0, y: 0 });
+      return;
+    }
     if (speed) { const go = e.timeStamp - speed.t < 60 ? speed : { x: 0, y: 0 }; speed = null; roll(go); }
   }
   // the page keeps rolling after a flick, and springs back from past its edge
@@ -462,13 +537,22 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     const next = (now) => {
       const dt = Math.min(40, now - last);
       last = now;
-      const max = limits(), slow = 0.998 ** dt;
-      const over = view.y < 0 ? view.y : view.y > max.y ? view.y - max.y : 0;
-      if (over) { y *= 0.8; view.y -= over * Math.min(1, dt / 90); if (Math.abs(over) < 0.5) view.y = Math.min(max.y, Math.max(0, view.y)); }
-      view.x = Math.min(max.x, Math.max(0, view.x + x * dt)); view.y += y * dt;
+      const back = Math.min(1, dt / 90), slow = 0.998 ** dt;
+      const z = Math.min(MAX_ZOOM, Math.max(1, view.z));
+      if (view.z !== z) {
+        const at = toPage(middle.x, middle.y);
+        view.z = Math.abs(view.z - z) < 0.002 ? z : view.z + (z - view.z) * back;
+        view.x = at.x * view.z - middle.x; view.y = at.y * view.z - middle.y;
+      }
+      const max = limits();
+      const spring = (v, end) => { const to = inRange(v, end); return Math.abs(v - to) < 0.5 ? to : v + (to - v) * back; };
+      if (view.x !== inRange(view.x, max.x)) { x *= 0.8; view.x = spring(view.x, max.x); }
+      if (view.y !== inRange(view.y, max.y)) { y *= 0.8; view.y = spring(view.y, max.y); }
+      view.x += max.x ? x * dt : 0; view.y += y * dt;
       x *= slow; y *= slow;
-      drawBase(); drawLive();
-      glide = Math.abs(x) + Math.abs(y) > 0.02 || view.y < 0 || view.y > max.y ? requestAnimationFrame(next) : 0;
+      drawMoving(); drawLive();
+      const resting = view.z === z && view.x === inRange(view.x, max.x) && view.y === inRange(view.y, max.y);
+      glide = Math.abs(x) + Math.abs(y) > 0.02 || !resting ? requestAnimationFrame(next) : 0;
     };
     glide = requestAnimationFrame(next);
   }
@@ -493,7 +577,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       view.x = at.x * view.z - s.x; view.y = at.y * view.z - s.y;
     } else { view.x += e.deltaX; view.y += e.deltaY; }
     view.x = Math.min(max().x, Math.max(0, view.x)); view.y = Math.min(max().y, Math.max(0, view.y));
-    paint(true);
+    paintMoving();
   }
   stage.addEventListener("pointerdown", down);
   stage.addEventListener("pointermove", moved);
@@ -636,7 +720,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   document.addEventListener("keydown", keys);
   document.addEventListener("visibilitychange", pause);
   cleanup = () => {
-    sizes.disconnect(); stopGlide(); clearTimeout(rest);
+    sizes.disconnect(); stopGlide(); clearTimeout(rest); clearTimeout(sharp);
     document.removeEventListener("keydown", keys);
     document.removeEventListener("visibilitychange", pause);
   };

@@ -71,9 +71,15 @@ function topicTitle(point, keyWord, index) {
   return title || `Key topic ${index + 1}`;
 }
 
+/** A bullet or a heading's sign isn't part of the sentence. */
+export const withoutBullet = (line) => {
+  const bare = line.trim().replace(/^(?:#+|[-•*–·▪◦‣→✓])\s+/, "");
+  return bare === line.trim() ? line : bare.slice(0, 1).toUpperCase() + bare.slice(1);
+};
+
 export function topicsFrom(text, sourceTitle, limit = 6) {
   const count = Math.min(Math.max(limit, 3), 8);
-  const lines = String(text).slice(0, 15000).split(/\r?\n/);
+  const lines = String(text).slice(0, 15000).split(/\r?\n/).map(withoutBullet);
   const d = E.distill(lines, count);
   const topics = d.ideas.map((idea, i) => {
     const prompt = d.prompts[i];
