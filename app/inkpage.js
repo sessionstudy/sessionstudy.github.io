@@ -20,6 +20,8 @@ const capital = (word) => word[0].toUpperCase() + word.slice(1);
 const BOTTOM = 130;       // the last line can scroll up from under the tools
 const MAX_ZOOM = 5;
 let clip = null;          // strokes that were cut or copied
+let rounded = true;       // the browser gives the pen's place in whole points only (until it proves otherwise)
+let feels = false;        // this pen says how hard it's pressed
 
 export function openInkPage({ title = "", ink, onPause, onDone }) {
   const kit = I.loadKit();
@@ -47,7 +49,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     },
   });
   const $ = (selector) => page.body.querySelector(selector);
-  const stage = $(".ink-stage"), base = $(".ink-base"), live = $(".ink-live"), tip = $(".ink-tip");
+  const stage = $(".ink-stage"), base = $(".ink-base"), live = $(".ink-live"), tip = $(".ink-tip"), dock = $(".ink-dock");
   const g = base.getContext("2d", { alpha: false });
   const l = live.getContext("2d", { desynchronized: true });
 
@@ -66,6 +68,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const place = (context) => context.setTransform(ratio * view.z, 0, 0, ratio * view.z, -view.x * ratio, -view.y * ratio);
 
   let hidden = null;    // strokes being moved: drawn on top meanwhile
+  let writing = null;   // the stroke being written: { look, pen, dry, done }
   function drawBase() {
     place(g);
     const area = { x: view.x / view.z, y: view.y / view.z, w: W / view.z, h: H / view.z };
@@ -76,8 +79,21 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       const s = I.shapeOf(stroke);
       if (s.x1 >= area.x && s.x0 <= area.x + area.w && s.y1 >= area.y && s.y0 <= area.y + area.h) I.drawStroke(g, stroke, paper, s.path);
     }
+    if (writing) for (const path of writing.dry) I.drawStroke(g, writing.look, paper, path);
   }
-  const clearLive = () => { l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, live.width, live.height); place(l); };
+  // only the part that was drawn on is wiped, so a frame costs the same on a full page
+  let wet = null;
+  const clearLive = () => {
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    if (wet) l.clearRect(wet.x, wet.y, wet.w, wet.h);
+    wet = null;
+    place(l);
+  };
+  const wetAll = () => { wet = { x: 0, y: 0, w: live.width, h: live.height }; };
+  const wetBox = (b) => {
+    const k = ratio * view.z, x = Math.floor(b.x0 * k - view.x * ratio) - 2, y = Math.floor(b.y0 * k - view.y * ratio) - 2;
+    wet = { x, y, w: Math.ceil((b.x1 - b.x0) * k) + 5, h: Math.ceil((b.y1 - b.y0) * k) + 5 };
+  };
 
   let frame = 0, baseDue = false;
   const paint = (all = false) => {
@@ -134,7 +150,6 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const showImage = () => I.pictureInk(image, paper).then((ready) => { picture = image ? ready : null; size = pageSize(); paint(true); }).catch(() => {});
 
   // ---------- writing ----------
-  let stroke = null;      // being written
   let ghosts = [];        // where the pen is about to be, drawn early
   let eraser = null;      // { at, before }
   let loop = null;        // the lasso's line
@@ -144,20 +159,43 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const inkOf = (tool) => ({ k: tool, c: kit[tool].color, w: kit[tool].width, o: kit[tool].opacity });
   // how wide the stroke is here: pressure, and a pencil on its side shades
   function force(e, tool) {
-    if (tool === "highlighter") return 1;
-    if (e.pointerType !== "pen" || !e.pressure) return 1;
+    if (tool === "highlighter" || e.pointerType !== "pen") return 1;
+    // a pen says nothing (0) as it touches down and lifts, or it can't tell at all
+    if (!e.pressure || e.type === "pointerup") return null;
+    feels = true;
     const press = tool === "pencil" ? 0.55 + e.pressure * 0.9 : 0.5 + e.pressure;
     const lean = tool === "pencil" && e.altitudeAngle !== undefined ? Math.max(0, 0.85 - e.altitudeAngle) * 6 : 0;
     return Math.min(4, press + lean);
   }
-  const pointOf = (e, tool) => { const at = toPage(e.clientX - corner.x, e.clientY - corner.y); return { ...at, f: force(e, tool) }; };
+  const pointOf = (e, tool) => {
+    if (e.pointerType === "pen" && (e.clientX % 1 || e.clientY % 1)) rounded = false;
+    return { ...toPage(e.clientX - corner.x, e.clientY - corner.y), f: force(e, tool) };
+  };
+  // full ink can go on the page piece by piece as it settles; see-through ink is drawn in one go
+  const inPieces = (look) => look.k === "pen" && look.o >= 1;
+  const PIECE = 24;
+  function dryUp() {
+    const { look, pen, dry, done } = writing;
+    // the last point stays wet: the next one still bends the line there
+    const to = pen.line.length - 2;
+    if (!inPieces(look) || to - done < PIECE) return;
+    const { path } = I.pieceOf(look, pen.line, done, to);
+    place(g);
+    I.drawStroke(g, look, paper, path);
+    dry.push(path);
+    writing.done = to;
+  }
   let corner = { x: 0, y: 0 };
 
   function begin(e) {
     corner = stage.getBoundingClientRect();
     if (panel) openPanel(null);
     const at = pointOf(e, kit.tool);
-    if (I.writes(kit.tool)) stroke = { ...inkOf(kit.tool), points: [at] };
+    if (I.writes(kit.tool)) {
+      const pen = I.follow({ zoom: view.z, rounded: e.pointerType !== "pen" || rounded });
+      writing = { look: inkOf(kit.tool), pen, dry: [], done: 0 };
+      pen.add(at.f === null && feels ? { ...at, f: 0.6 } : at);
+    }
     else if (kit.tool === "eraser") { eraser = { at, before: strokes, image }; rub(at, at); }
     else if (selection && inside(at)) drag = { from: at, moved: false };
     else { selection = null; loop = [at]; }
@@ -167,13 +205,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     const events = e.getCoalescedEvents?.() || [];
     for (const step_ of events.length ? events : [e]) {
       const at = pointOf(step_, kit.tool);
-      if (stroke) {
-        const last = stroke.points.at(-1);
-        // the hand's tremble is evened out a little; the pen still leads
-        const ease = e.pointerType === "pen" ? 0.65 : 0.5;
-        const next = { x: last.x + (at.x - last.x) * ease, y: last.y + (at.y - last.y) * ease, f: last.f + (at.f - last.f) * 0.35 };
-        if (Math.hypot(next.x - last.x, next.y - last.y) > 0.35 / view.z) stroke.points.push(next);
-        stroke.tip = at;
+      if (writing) {
+        writing.pen.add(at);
       } else if (eraser) { rub(eraser.at, at); eraser.at = at; }
       else if (loop) loop.push(at);
       else if (drag) {
@@ -181,21 +214,26 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
         if (!drag.moved && Math.hypot(selection.dx, selection.dy) * view.z > 5) { drag.moved = true; hidden = selection.strokes; paint(true); }
       }
     }
-    ghosts = stroke ? (e.getPredictedEvents?.() || []).slice(0, 3).map((x) => pointOf(x, kit.tool)) : [];
+    if (writing) {
+      dryUp();
+      const soon = (e.getPredictedEvents?.() || []).filter((x) => x.timeStamp - e.timeStamp < 18);
+      ghosts = soon.length ? soon.map((x) => pointOf(x, kit.tool)) : e.pointerType === "pen" && e.type === "pointermove" ? writing.pen.ahead() : [];
+    }
     paint();
   }
   function finish(cancelled = false) {
-    if (stroke) {
-      const { tip: end, ...done } = stroke;
-      stroke = null; ghosts = [];
+    if (writing) {
+      const { look, pen, dry, done } = writing;
+      const points = [...pen.line, ...pen.tail()];
+      writing = null; ghosts = [];
       if (!cancelled) {
-        if (end) done.points.push(end);
-        if (done.k === "highlighter") done.points = I.straighten(done.points, done.w);
-        done.points = I.simplify(done.points);
-        change([...strokes, done]);
+        const kept = look.k === "highlighter" ? I.straighten(points, look.w) : points;
+        const stroke = { ...look, points: I.simplify(kept, 0.1 / view.z) };
+        change([...strokes, stroke]);
         place(g);
-        I.drawStroke(g, done, paper);
-      }
+        // the very line that was there under the pen, so nothing jumps when it lifts
+        I.drawStroke(g, look, paper, I.pieceOf(look, kept, done).path);
+      } else if (dry.length) paint(true);
     } else if (eraser) {
       const { before, image: was } = eraser;
       eraser = null;
@@ -302,12 +340,17 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   function drawLive() {
     clearLive();
     // on light paper the highlighter darkens what it covers while it's being drawn too
-    live.style.mixBlendMode = stroke?.k === "highlighter" && !I.isDark(paper) ? "multiply" : "";
-    if (stroke) {
-      const points = [...stroke.points, ...(stroke.tip ? [stroke.tip] : []), ...ghosts];
-      const now = { ...stroke, points };
-      I.drawStroke(l, now, paper, I.shapeOf(now).path);
+    const blend = writing?.look.k === "highlighter" && !I.isDark(paper) ? "multiply" : "";
+    if (live.style.mixBlendMode !== blend) live.style.mixBlendMode = blend;
+    if (writing) {
+      const { look, pen, done } = writing;
+      const from = Math.max(0, done - 1), f = pen.line.at(-1)?.f ?? 1;
+      const points = [...pen.line.slice(from), ...pen.tail(), ...ghosts.map((p) => ({ ...p, f: p.f ?? f }))];
+      const piece = I.pieceOf(look, points, done - from);
+      I.drawStroke(l, look, paper, piece.path);
+      wetBox(piece);
     }
+    if (loop || selection) wetAll();
     const dash = () => { l.strokeStyle = I.isDark(paper) ? "rgba(255,255,255,.75)" : "rgba(0,0,0,.55)"; l.lineWidth = 1.5 / view.z; l.setLineDash([6 / view.z, 5 / view.z]); l.stroke(); l.setLineDash([]); };
     if (loop) { l.beginPath(); loop.forEach((p, i) => (i ? l.lineTo(p.x, p.y) : l.moveTo(p.x, p.y))); dash(); }
     if (selection) {
@@ -321,7 +364,9 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   let writer = null;              // the pointer that's writing
   let penAt = -1e9;               // when a pen was last on the page
   const fingers = new Map();
-  let pinch = null, glide = 0, speed = null;
+  let pinch = null, glide = 0, speed = null, rest = 0;
+  const SLOP = 9;                 // how far a finger goes before the page moves with it
+  const PALM = 70;                // wider than a fingertip: the side of a hand
 
   const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
   const spot = (e) => ({ x: e.clientX - corner.x, y: e.clientY - corner.y });
@@ -335,16 +380,17 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     try { stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
     if (e.pointerType === "touch") {
       // a hand resting on the page while the pen writes
-      if (writer?.type === "pen" || e.timeStamp - penAt < 300) return;
+      if (writer?.type === "pen" || e.timeStamp - penAt < 500) return;
+      if (penAt > 0 && Math.max(e.width, e.height) > PALM) return;
       fingers.set(e.pointerId, spot(e));
       if (fingers.size === 2) {
         if (writer) { finish(true); writer = null; }
         const [a, b] = [...fingers.values()];
-        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: view.z, at: toPage((a.x + b.x) / 2, (a.y + b.y) / 2) };
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, on: false };
         return;
       }
       if (fingers.size > 2) return;
-      if (!fingerDraws) { speed = { x: 0, y: 0, t: e.timeStamp }; return; }
+      if (!fingerDraws) { speed = { x: 0, y: 0, t: e.timeStamp, from: spot(e) }; return; }
     }
     if (e.pointerType === "pen") {
       penAt = e.timeStamp;
@@ -353,7 +399,10 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       fingers.clear(); pinch = null;
       if (writer) finish(true);
     } else if (writer) return;
-    writer = { id: e.pointerId, type: e.pointerType };
+    writer = { id: e.pointerId, type: e.pointerType, at: spot(e) };
+    // the glass over the page rests while there's writing: blurring what's under it every frame takes from the pen's
+    clearTimeout(rest);
+    dock.classList.add("still");
     begin(e);
   }
   function moved(e) {
@@ -365,11 +414,23 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     fingers.set(e.pointerId, now);
     if (pinch && fingers.size >= 2) {
       const [a, b] = [...fingers.values()];
+      if (!pinch.on) {
+        // a resting hand trembles: the page only moves once the fingers really do
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (Math.abs(d - pinch.d) < SLOP && Math.hypot(mid.x - pinch.x, mid.y - pinch.y) < SLOP) return;
+        pinch = { d, z: view.z, at: toPage(mid.x, mid.y), on: true };
+      }
       view.z = Math.min(MAX_ZOOM, Math.max(1, (pinch.z * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.d));
       view.x = pinch.at.x * view.z - (a.x + b.x) / 2; view.y = pinch.at.y * view.z - (a.y + b.y) / 2;
       const max = limits();
       view.x = Math.min(max.x, Math.max(0, view.x)); view.y = Math.min(max.y, Math.max(0, view.y));
     } else if (speed) {
+      if (speed.from) {
+        if (Math.hypot(now.x - speed.from.x, now.y - speed.from.y) < SLOP) return;
+        speed.from = null;
+        speed.t = e.timeStamp;
+        return;
+      }
       const max = limits();
       const pull = (v, d, end) => { const next = v + d; return next < 0 || next > end ? v + d * 0.35 : next; };
       view.x = Math.min(max.x, Math.max(0, view.x + was.x - now.x));
@@ -381,10 +442,15 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   }
   function up(e, cancelled = false) {
     if (writer?.id === e.pointerId) {
-      if (e.pointerType === "pen") penAt = e.timeStamp;
+      const { type, at } = writer;
+      if (type === "pen") penAt = e.timeStamp;
       writer = null;
+      clearTimeout(rest);
+      rest = setTimeout(() => dock.classList.remove("still"), 1500);
       if (!cancelled) move(e);
-      finish(cancelled);
+      // iPadOS takes the pen away for its own swipe from a corner; anything else that was written stays
+      const swipe = at.y > H - 40 && (at.x < 40 || at.x > W - 40);
+      finish(cancelled && !(type === "pen" && writing && !swipe));
     }
     if (!fingers.delete(e.pointerId)) return;
     if (pinch) { if (!fingers.size) pinch = null; speed = null; return; }
@@ -570,7 +636,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   document.addEventListener("keydown", keys);
   document.addEventListener("visibilitychange", pause);
   cleanup = () => {
-    sizes.disconnect(); stopGlide();
+    sizes.disconnect(); stopGlide(); clearTimeout(rest);
     document.removeEventListener("keydown", keys);
     document.removeEventListener("visibilitychange", pause);
   };

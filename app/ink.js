@@ -69,8 +69,10 @@ export const lastPaper = () => ({ ...defaultPaper(), ...D.store.get("session.not
 export const savePaper = (paper) => D.store.set("session.notePaper", paper);
 
 // ---------- kept with the note ----------
-// { paper, strokes: [{ k, c, w, o, p }], image }: p is the stroke's points,
+// { paper, q, strokes: [{ k, c, w, o, p }], image }: p is the stroke's points,
 // packed into a short text so a full page takes little of the browser's room.
+// q is how finely a point is cut up; pages from before have none (4).
+const CUTS = 16;
 const keyOf = (id) => `session.ink.${id}`;
 const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -82,13 +84,13 @@ export function pack(points) {
   };
   let before = [0, 0, 0];
   for (const { x, y, f } of points) {
-    const now = [Math.round(x * 4), Math.round(y * 4), Math.round(f * 16)];
+    const now = [Math.round(x * CUTS), Math.round(y * CUTS), Math.round(f * 16)];
     now.forEach((v, i) => put(v - before[i]));
     before = now;
   }
   return out;
 }
-export function unpack(text) {
+export function unpack(text, cuts = 4) {
   const values = [];
   let n = 0, shift = 0;
   for (const char of text) {
@@ -98,7 +100,7 @@ export function unpack(text) {
   }
   const points = [];
   let [x, y, f] = [0, 0, 0];
-  for (let i = 0; i + 2 < values.length; i += 3) { x += values[i]; y += values[i + 1]; f += values[i + 2]; points.push({ x: x / 4, y: y / 4, f: f / 16 }); }
+  for (let i = 0; i + 2 < values.length; i += 3) { x += values[i]; y += values[i + 1]; f += values[i + 2]; points.push({ x: x / cuts, y: y / cuts, f: f / 16 }); }
   return points;
 }
 
@@ -106,7 +108,7 @@ export function unpack(text) {
 export function loadInk(note) {
   if (!note) return null;
   const saved = D.store.get(keyOf(note.id), null);
-  if (saved) return { paper: { ...defaultPaper(), ...saved.paper }, image: saved.image || null, strokes: (saved.strokes || []).map(({ p, ...stroke }) => ({ ...stroke, points: unpack(p) })) };
+  if (saved) return { paper: { ...defaultPaper(), ...saved.paper }, image: saved.image || null, strokes: (saved.strokes || []).map(({ p, ...stroke }) => ({ ...stroke, points: unpack(p, saved.q) })) };
   return note.drawing ? { paper: defaultPaper(), image: { src: note.drawing }, strokes: [] } : null;
 }
 /** False when the browser has no room left for it. */
@@ -114,7 +116,7 @@ export function saveInk(id, ink) {
   try {
     if (!hasWriting(ink)) { localStorage.removeItem(keyOf(id)); return true; }
     const strokes = ink.strokes.map(({ k, c, w, o, points }) => ({ k, c, w, o, p: pack(points) }));
-    localStorage.setItem(keyOf(id), JSON.stringify({ paper: ink.paper, strokes, ...(ink.image ? { image: ink.image } : {}) }));
+    localStorage.setItem(keyOf(id), JSON.stringify({ paper: ink.paper, q: CUTS, strokes, ...(ink.image ? { image: ink.image } : {}) }));
     return true;
   } catch { return false; }
 }
@@ -122,26 +124,172 @@ export const removeInk = (id) => D.store.remove(keyOf(id));
 export const hasWriting = (ink) => !!ink && (ink.strokes.length > 0 || !!ink.image);
 export const isHandwritten = (note) => !!(note?.ink || note?.drawing);
 
-// ---------- the shape of a stroke ----------
-/** Fewer points for the same line: what's closer to it than `slack` goes. */
-export function simplify(points, slack = 0.25) {
-  if (points.length < 3) return points;
-  const keep = new Uint8Array(points.length);
-  keep[0] = keep[points.length - 1] = 1;
-  const spans = [[0, points.length - 1]];
-  while (spans.length) {
-    const [from, to] = spans.pop();
-    const a = points[from], b = points[to];
-    const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
-    let far = slack, at = -1;
-    for (let i = from + 1; i < to; i++) {
-      const p = points[i];
-      const off = length ? Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / length : Math.hypot(p.x - a.x, p.y - a.y);
-      // a change in pressure counts too
-      const d = Math.max(off, Math.abs(p.f - (a.f + (b.f - a.f) * ((i - from) / (to - from)))) * 1.5);
-      if (d > far) { far = d; at = i; }
+// ---------- following the pen ----------
+// How far a point is evened out, in screen points: the least, the most, and how
+// much the two may differ for the most to be used (a corner or a small loop
+// keeps to the least). Safari before iPadOS 26.2 rounds the pen's place to
+// whole points, which takes more evening out.
+const FINE = [0.6, 2, 0.2], ROUNDED = [1.8, 4.5, 0.55];
+
+/**
+ * The line of a pen on the page. Every point is evened out with what came just
+ * before AND just after it, so the line never trails behind the pen and corners
+ * stay where they were drawn. Only its last few points still settle; the line
+ * always ends right at the tip.
+ */
+export function follow({ zoom = 1, rounded = false } = {}) {
+  const [least, most, close] = (rounded ? ROUNDED : FINE).map((v) => v / zoom);
+  const raw = [];        // { x, y, f, s }: s is how far along the line
+  const line = [];       // evened out for good
+  const recent = [];     // the pen's last places, also where it stood still
+  let next = 0, felt = false;
+
+  // The first and the last place, freed of the rounding: where the line by them
+  // points to, if that's no further than rounding can take a point.
+  let first = null, tip = null;
+  const freed = (i, way) => {
+    const p = raw[i];
+    if (!rounded) return p;
+    let n = 0, s = 0, ss = 0, x = 0, y = 0, sx = 0, sy = 0;
+    for (let j = i; raw[j] && Math.abs(raw[j].s - p.s) <= least * 3; j += way) {
+      const q = raw[j], d = q.s - p.s;
+      n++; s += d; ss += d * d; x += q.x; y += q.y; sx += d * q.x; sy += d * q.y;
     }
-    if (at > 0) { keep[at] = 1; spans.push([from, at], [at, to]); }
+    const det = n * ss - s * s;
+    if (n < 4 || det < 1e-6) return p;
+    const at = { ...p, x: (ss * x - s * sx) / det, y: (ss * y - s * sy) / det };
+    return Math.max(Math.abs(at.x - p.x), Math.abs(at.y - p.y)) * zoom <= 0.6 ? at : p;
+  };
+  // past an end the line goes on as its own mirror image, turned around that end
+  const get = (j) => {
+    const n = raw.length - 1;
+    if (j > 0 && j < n) return raw[j];
+    const end = j > 0 ? tip : first;
+    if (j === 0 || j === n) return end;
+    const m = raw[j < 0 ? -j : 2 * n - j];
+    return m && { x: 2 * end.x - m.x, y: 2 * end.y - m.y, f: m.f, s: 2 * end.s - m.s };
+  };
+  const mean = (i, spread) => {
+    const p = get(i), far = spread * 3;
+    let all = 0, x = 0, y = 0, whole = 0, f = 0;
+    for (const way of [-1, 1]) {
+      for (let j = way < 0 ? i : i + 1; ; j += way) {
+        const q = get(j);
+        if (!q || Math.abs(q.s - p.s) > far) break;
+        // a slow pen leaves many points in one place: each counts by its length of line
+        const length = (get(j + 1) || q).s - (get(j - 1) || q).s;
+        const u = (q.s - p.s) / spread, bell = length * Math.exp((-u * u) / 2);
+        const w = bell * (3 - u * u);      // this shape doesn't flatten curves
+        all += w; x += w * q.x; y += w * q.y;
+        whole += bell; f += bell * q.f;
+      }
+    }
+    return all > 1e-9 ? { x: x / all, y: y / all, f: f / whole } : p;
+  };
+  const at = (i) => {
+    if (raw.length < 3) return get(i);
+    const a = mean(i, least), b = mean(i, most);
+    const t = Math.max(0, Math.min(1, 2 - (2 * Math.hypot(a.x - b.x, a.y - b.y)) / close));
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, f: b.f };
+  };
+  const put = (list, p) => { const last = list.at(-1); if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 0.5 / zoom) list.push(p); };
+
+  return {
+    line,
+    /** `f` is null when the pen didn't say how hard it presses (as it touches down and lifts). */
+    add({ x, y, f }) {
+      recent.push({ x, y });
+      if (recent.length > 9) recent.shift();
+      if (f !== null && !felt) { felt = true; for (const p of [...raw, first, tip]) if (p) p.f = f; }
+      const last = raw.at(-1);
+      const press = f ?? last?.f ?? 1;
+      const gone = last ? Math.hypot(x - last.x, y - last.y) : 0;
+      // a pen that stands still can press harder, but lifting it takes no ink away
+      if (last && gone < 0.02 / zoom) { last.f = tip.f = Math.max(last.f, press); return; }
+      raw.push({ x, y, f: press, s: last ? last.s + gone : 0 });
+      tip = freed(raw.length - 1, -1);
+      if (!line.length) first = freed(0, 1);
+      for (const end = raw.at(-1).s - most * 3; next < raw.length - 1 && raw[next].s < end; next++) put(line, at(next));
+    },
+    /** What still settles, up to the pen's tip. */
+    tail() {
+      const list = line.length ? [line.at(-1)] : [];
+      for (let i = next; i < raw.length; i++) put(list, at(i));
+      if (line.length) list.shift();
+      const last = list.at(-1) || line.at(-1);
+      if (last && (last.x !== tip.x || last.y !== tip.y)) list.push({ x: tip.x, y: tip.y, f: tip.f });
+      // a tap leaves a full dot, however light it was
+      const dot = 1 - (tip.s * zoom) / 3;
+      return dot > 0 ? list.map((p) => ({ ...p, f: Math.max(p.f, dot) })) : list;
+    },
+    /** Where the pen is about to be, for browsers that don't say: it goes on turning as it did. */
+    ahead(steps = 2) {
+      const [c, , , , b, , , , a] = recent;
+      if (!a) return [];
+      const v = [(a.x - b.x) / 4, (a.y - b.y) / 4], u = [(b.x - c.x) / 4, (b.y - c.y) / 4];
+      // a slow pen isn't ahead of its line, and rounding hides which way it goes
+      if (Math.hypot(...v) * zoom < (rounded ? 0.4 : 0.05)) return [];
+      const turn = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) / 4;
+      // a sharp turn is a corner: there's no telling where it goes from there
+      if (Math.abs(turn) > 0.25) return [];
+      const out = [];
+      let { x, y } = a, way = turn * 2.5;
+      for (let i = 0; i < steps; i++) {
+        x += v[0] * Math.cos(way) - v[1] * Math.sin(way); y += v[0] * Math.sin(way) + v[1] * Math.cos(way);
+        way += turn;
+        out.push({ x, y, f: raw.at(-1).f });
+      }
+      return out;
+    },
+  };
+}
+
+// ---------- the shape of a stroke ----------
+/** The way the curve goes at a point, by the parts of the line around it (a long part pulls less than a short one). */
+function headings(points) {
+  const n = points.length, out = new Array(n);
+  const d = [];
+  for (let i = 1; i < n; i++) d.push(Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) || 1e-6);
+  const way = (i, key) => (points[i + 1][key] - points[i][key]) / d[i];
+  for (let i = 1; i < n - 1; i++) {
+    const a = d[i] / (d[i - 1] + d[i]);
+    out[i] = [way(i - 1, "x") * a + way(i, "x") * (1 - a), way(i - 1, "y") * a + way(i, "y") * (1 - a)];
+  }
+  if (n < 3) { out[0] = out[n - 1] = n > 1 ? [way(0, "x"), way(0, "y")] : [1, 0]; return { d, m: out }; }
+  out[0] = [1.5 * way(0, "x") - out[1][0] / 2, 1.5 * way(0, "y") - out[1][1] / 2];
+  out[n - 1] = [1.5 * way(n - 2, "x") - out[n - 2][0] / 2, 1.5 * way(n - 2, "y") - out[n - 2][1] / 2];
+  return { d, m: out };
+}
+const between = (p, q, m, k, length, t) => {
+  const t2 = t * t, t3 = t2 * t;
+  const a = 2 * t3 - 3 * t2 + 1, b = (t3 - 2 * t2 + t) * length, c = 3 * t2 - 2 * t3, d = (t3 - t2) * length;
+  return { x: a * p.x + b * m[0] + c * q.x + d * k[0], y: a * p.y + b * m[1] + c * q.y + d * k[1], f: p.f + (q.f - p.f) * t };
+};
+
+/** Fewer points for the same line: the curve through them stays within `slack` of all the others. */
+export function simplify(points, slack = 0.1) {
+  const n = points.length;
+  if (n < 3) return points;
+  const far = [0];
+  for (let i = 1; i < n; i++) far.push(far[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n - 1] = 1;
+  for (let round = 0, more = true; more && round < 40; round++) {
+    more = false;
+    const at = [];
+    for (let i = 0; i < n; i++) if (keep[i]) at.push(i);
+    const { d, m } = headings(at.map((i) => points[i]));
+    for (let k = 0; k < at.length - 1; k++) {
+      const [from, to] = [at[k], at[k + 1]], length = far[to] - far[from] || 1;
+      let worst = slack, which = -1;
+      for (let i = from + 1; i < to; i++) {
+        const h = between(points[from], points[to], m[k], m[k + 1], d[k], (far[i] - far[from]) / length), p = points[i];
+        // a change in pressure counts too
+        const off = Math.max(Math.hypot(p.x - h.x, p.y - h.y), Math.abs(p.f - h.f) * 1.2);
+        if (off > worst) { worst = off; which = i; }
+      }
+      if (which > 0) { keep[which] = 1; more = true; }
+    }
   }
   return points.filter((_, i) => keep[i]);
 }
@@ -156,22 +304,18 @@ export function straighten(points, width) {
   return points.map((p) => ({ ...p, y: Math.abs(slope) < 0.06 ? middle : a.y + slope * (p.x - a.x) }));
 }
 
-/** The curve through the points (Catmull–Rom), a point every `step` or so. */
-export function curveOf(points, step = 2) {
-  if (points.length < 3) return points;
-  const out = [points[0]];
-  for (let i = 0; i < points.length - 1; i++) {
-    const p1 = points[i], p2 = points[i + 1], p0 = points[i - 1] || p1, p3 = points[i + 2] || p2;
-    const length = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    const parts = Math.max(1, Math.min(60, Math.ceil(length / step)));
-    // the neighbours' pull is limited to this part's length, so uneven points don't make loops
-    const pull = (a, b) => { const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; const k = Math.min(1, (length * 2) / d) * 0.5; return [(b.x - a.x) * k, (b.y - a.y) * k]; };
-    const [m1x, m1y] = pull(p0, p2), [m2x, m2y] = pull(p1, p3);
-    for (let n = 1; n <= parts; n++) {
-      const t = n / parts, t2 = t * t, t3 = t2 * t;
-      const a = 2 * t3 - 3 * t2 + 1, b = t3 - 2 * t2 + t, c = 3 * t2 - 2 * t3, d = t3 - t2;
-      out.push({ x: a * p1.x + b * m1x + c * p2.x + d * m2x, y: a * p1.y + b * m1y + c * p2.y + d * m2y, f: p1.f + (p2.f - p1.f) * t });
-    }
+/** The curve through the points from `from` to `to`: a point every `step` or so, more where it bends. */
+export function curveOf(points, step = 2, from = 0, to = points.length - 1) {
+  if (points.length < 3) return points.slice(from, to + 1);
+  const { d, m } = headings(points);
+  const out = [points[from]];
+  for (let i = from; i < to; i++) {
+    const p = points[i], q = points[i + 1], length = d[i];
+    const cx = (q.x - p.x) / length, cy = (q.y - p.y) / length;
+    const bend = (Math.hypot(m[i][0] - cx, m[i][1] - cy) + Math.hypot(m[i + 1][0] - cx, m[i + 1][1] - cy)) * length;
+    const parts = Math.max(1, Math.min(60, Math.ceil(Math.max(length / step, Math.sqrt(bend / 0.3)))));
+    for (let k = 1; k < parts; k++) out.push(between(p, q, m[i], m[i + 1], length, k / parts));
+    out.push(q);
   }
   return out;
 }
@@ -212,16 +356,25 @@ function outline(stroke, curve) {
   return path;
 }
 
+/** A piece of a stroke that's still being written: what to fill, and the box it's in. */
+export function pieceOf(stroke, points, from = 0, to = points.length - 1) {
+  const curve = curveOf(points, 2, from, to);
+  return { path: outline(stroke, curve), ...boxAround(stroke, curve) };
+}
+function boxAround(stroke, curve) {
+  let [x0, y0, x1, y1, most] = [Infinity, Infinity, -Infinity, -Infinity, 1];
+  for (const p of curve) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); most = Math.max(most, p.f); }
+  const r = (stroke.w / 2) * (stroke.k === "highlighter" ? 1 : most);
+  return { x0: x0 - r, y0: y0 - r, x1: x1 + r, y1: y1 + r };
+}
+
 const shapes = new WeakMap();
 /** The stroke's curve, outline and box, worked out once. */
 export function shapeOf(stroke) {
   let shape = shapes.get(stroke);
   if (!shape) {
     const curve = curveOf(stroke.points);
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const p of curve) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
-    const r = stroke.w * (stroke.k === "highlighter" ? 0.5 : 1);
-    shape = { curve, path: outline(stroke, curve), x0: x0 - r, y0: y0 - r, x1: x1 + r, y1: y1 + r };
+    shape = { curve, path: outline(stroke, curve), ...boxAround(stroke, curve) };
     shapes.set(stroke, shape);
   }
   return shape;
