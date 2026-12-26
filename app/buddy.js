@@ -5,7 +5,7 @@
 // (OfflineBuddy), so it runs in the browser and nothing leaves it.
 import * as E from "./engine.js";
 import { a11yButton } from "./a11y.js";
-import { esc, calm, haptic, openPage, sayQueued, stopVoice, listener, canListen, listenProblemText } from "./ui.js";
+import { esc, calm, haptic, openPage, STARS, sayQueued, stopVoice, listener, canListen, listenProblemText, breakLines } from "./ui.js";
 
 // ---------- the offline engine ----------
 const SEPARATORS = [" – ", " — ", " - ", " = ", " → ", " -> ", ": ", "\t"];
@@ -218,6 +218,8 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
   const NO_SPEECH = "session.speechUnavailable";
   const speechWorks = () => canListen() && !(sessionStorage.getItem(NO_SPEECH) === "1");
   const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" class="f"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
+  const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="m7.6 12.4 3 3 5.8-6.2"/></svg>';
+  const AGAIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="M10 7.4 7.4 10l2.6 2.6M7.8 10h5.4a3.2 3.2 0 0 1 0 6.4h-1.8"/></svg>';
   const STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2.5"/></svg>';
 
   function statusText() {
@@ -248,19 +250,20 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     const thinking = s.phase === "thinking" || s.phase === "preparing";
     body.innerHTML = `<div class="bd">
       <header class="bd-head"><div><p class="caps-mist">Talk it through</p><h2>Your study buddy</h2>
-        <p class="bd-engine"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Runs in your browser · nothing leaves it</p></div>
+        <p class="bd-engine"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1"/><path d="M8.2 1.8v2.7M12 1.8v2.7M15.8 1.8v2.7M8.2 19.5v2.7M12 19.5v2.7M15.8 19.5v2.7M1.8 8.2h2.7M1.8 12h2.7M1.8 15.8h2.7M19.5 8.2h2.7M19.5 12h2.7M19.5 15.8h2.7"/></svg>Runs in your browser · nothing leaves it</p></div>
         <span class="cover-btns">${a11yButton("glass")}<button class="pill-btn" type="button" data-bd="close">${s.phase === "finished" ? "Done" : "Close"}</button></span></header>
       <div class="bd-orb ${s.listening ? "listening" : ""} ${s.speaking ? "talking" : ""}" aria-hidden="true"><i></i></div>
       <div class="bd-dots" role="img" aria-label="Question ${Math.min(s.index + 1, s.questions.length)} of ${s.questions.length}">${dots()}</div>
       <div class="bd-chat" aria-live="polite">
         ${s.turns.map(bubble).join("")}
         ${thinking ? `<div class="bd-think"><span>${s.phase === "preparing" ? "Reading your page…" : "Thinking about your answer…"}</span></div>` : ""}
-        ${s.phase === "finished" ? `<div class="acard bd-sum">
-          ${understood().length ? `<p class="caps-green">You explained</p>${understood().map((q) => `<p class="bd-li ok"><b>✓</b>${esc(q.idea)}</p>`).join("")}` : ""}
-          ${toReview().length ? `<p class="caps-orange">Worth another look · back tomorrow</p>${toReview().map((q) => `<p class="bd-li miss"><b>↺</b>${esc(q.idea)}</p>`).join("")}` : ""}</div>` : ""}
+        ${s.phase === "finished" && s.results.size ? `<div class="acard bd-sum">
+          ${understood().length ? `<p class="caps-green">You explained</p>${understood().map((q) => `<p class="bd-li ok">${TICK}<span>${esc(q.idea)}</span></p>`).join("")}` : ""}
+          ${toReview().length ? `<p class="caps-orange">Worth another look · back tomorrow</p>${toReview().map((q) => `<p class="bd-li miss">${AGAIN}<span>${esc(q.idea)}</span></p>`).join("")}` : ""}</div>` : ""}
       </div>
       <div class="bd-bottom">${bottom()}</div></div>`;
     const chat = body.querySelector(".bd-chat");
+    breakLines(chat.querySelectorAll(".bd-turn p"), { hug: true });
     chat.scrollTop = chat.scrollHeight;
     const input = body.querySelector("#bd-input");
     if (input) {
@@ -314,6 +317,9 @@ export function openBuddy({ ideas, pageLines = [], language = null, onFinish }) 
     className: "buddy-cover rounded",
     render(b) { body = b; draw(); },
   });
+  // the deep calm of focus behind the conversation, with a few stars
+  page.page.querySelector(".light-field")?.remove();
+  page.page.insertAdjacentHTML("afterbegin", `<div class="night-field" aria-hidden="true">${STARS}</div>`);
   page.onClose = () => onFinish?.(toReview().map((q) => q.id));
   page.body.addEventListener("click", (e) => {
     const b = e.target.closest("[data-bd]");

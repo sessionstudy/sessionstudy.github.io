@@ -37,10 +37,9 @@ export const SAMPLE = {
     "Friction slows down anything that slides.",
     "Remember: F = ma, action = reaction",
   ],
-  get transcript() {
-    return [`${this.title} ${this.reminder}`, ...this.lines];
-  },
 };
+// one array, so the page can be told apart from your own notes
+SAMPLE.transcript = [`${SAMPLE.title} ${SAMPLE.reminder}`, ...SAMPLE.lines];
 
 // ---------- Word lists (from the app) ----------
 
@@ -504,7 +503,7 @@ export function distill(lines, count = IDEA_COUNT) {
     topic: pageTopic,
     ideas,
     prompts,
-    firstStep: `Read these ${ideas.length} highlighted ideas about ${lowercasedFirstWord(pageTopic)}, once, out loud if you can.`,
+    firstStep: `Read these ${ideas.length} highlighted ideas about ${lowercasedFirstWord(pageTopic)} — once, out loud if you can.`,
     smallerStep: ideas.length ? `Read just the first highlighted idea. One sentence, that’s all.` : "",
   };
 }

@@ -361,12 +361,3 @@ export function planLine(plan) {
   parts.push(plan.count > 6 ? "about 3 minutes" : "about 2 minutes");
   return parts.join(" · ");
 }
-
-// ---------- days in a row with a language session ----------
-export function streakFrom(days, today, dayBefore) {
-  const set = new Set(days);
-  let day = set.has(today) ? today : dayBefore(today);
-  let count = 0;
-  while (set.has(day)) { count += 1; day = dayBefore(day); }
-  return count;
-}

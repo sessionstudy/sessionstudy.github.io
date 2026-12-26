@@ -4,7 +4,7 @@
 // The First Two Minutes. Plus "Read to me".
 import * as E from "./engine.js";
 import * as D from "./data.js";
-import { esc, haptic, highlight, isPad, openPage, closeAllPages, popMenu, glassAlert, glassDialog, sayWord, stopVoice, voiceLanguage, SPEAKER } from "./ui.js";
+import { esc, haptic, highlight, isPad, openPage, closeAllPages, popMenu, glassAlert, glassDialog, sayWord, stopVoice, voiceLanguage, SPEAKER, SF } from "./ui.js";
 import { findTest, testBadge } from "./testdate.js";
 import { makePdf, shareFile } from "./pdf.js";
 import { choosePage, openPageText, showProblem } from "./pagetext.js";
@@ -25,19 +25,20 @@ const MARKS = [UNCHECKED, CHECKED, BULLET];
 const plain = (line) => line.replace(/^(☐|☑|•)\s*/, "");
 
 const ICON = {
-  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3.5" y="10" width="17" height="10.5" rx="2.6"/><path d="M6 7h12M8 3.8h8"/></svg>',
+  all: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="4.5" y="7.4" width="15" height="14.6" rx="3"/><path style="stroke-width:1.5" d="M6.8 5.1h10.4M8.2 2.6h7.6"/></svg>',
   pinFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M9 3h6l-1 6 3.5 3.5V14H13v6.5l-1 1.5-1-1.5V14H6.5v-1.5L10 9z"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17"/><path class="f" d="M7 12.5h2v2H7zM11 12.5h2v2h-2zM15 12.5h2v2h-2zM7 16h2v2H7zM11 16h2v2h-2z"/></svg>',
+  find: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.6"/><path d="m15.4 15.4 5.1 5.1"/></svg>',
+  calendar: SF.calendar,
   // SF Symbols' square.and.pencil, the app's New note
   compose: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 4.5H6.8a2.3 2.3 0 0 0-2.3 2.3v10.4a2.3 2.3 0 0 0 2.3 2.3h10.4a2.3 2.3 0 0 0 2.3-2.3v-4.7"/><path d="M17.7 3.7a1.9 1.9 0 0 1 2.7 2.7l-7.9 7.9-3.5.8.8-3.5z"/></svg>',
-  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" fill-rule="evenodd" d="M5.7 3.6h12.6a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H5.7a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3zM5.6 8.4a.7.7 0 0 0-.7.7v8.3a.8.8 0 0 0 .8.8h12.6a.8.8 0 0 0 .8-.8V9.1a.7.7 0 0 0-.7-.7zM7.9 10.9h8.3a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5zm0 3.6h5.4a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5z"/></svg>',
   words: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path class="cut" d="M9 11.5h6v4.5H9zM10.2 11.5V10a1.8 1.8 0 0 1 3.6 0v1.5"/></svg>',
   atom: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(120 12 12)"/></svg>',
   more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="6" cy="12" r="1.8"/><circle class="f" cx="12" cy="12" r="1.8"/><circle class="f" cx="18" cy="12" r="1.8"/></svg>',
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="6.5" y="5" width="4" height="14" rx="1.2"/><rect class="f" x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
   again: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 6v12L4 12zM20 6v12l-8-6z"/></svg>',
@@ -56,7 +57,7 @@ const ICON = {
   done: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="m8 12.3 2.7 2.7L16 9.6"/></svg>',
   checklist: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="5.5" cy="7" r="3.2"/><path class="cut" d="m4.2 7.1 1 1 1.7-2"/><circle cx="5.5" cy="17" r="2.6"/><path d="M12 7h9M12 17h9"/></svg>',
   bullets: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h12M9 12h12M9 17.5h12"/><g class="f"><circle cx="4.3" cy="6.5" r="1.3"/><circle cx="4.3" cy="12" r="1.3"/><circle cx="4.3" cy="17.5" r="1.3"/></g></svg>',
-  sparkles: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M10 4.5 11.9 10l5.6 2-5.6 2L10 19.5 8.1 14l-5.6-2 5.6-2zM18.5 2.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM18.8 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg>',
+  sparkles: SF.sparkles,
   bulb: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 5.5a5.3 5.3 0 0 0-3.2 9.5c.5.4.8 1 .8 1.6v.4h4.8v-.4c0-.6.3-1.2.8-1.6A5.3 5.3 0 0 0 12 5.5zM9.8 18.2h4.4v1.3a1.5 1.5 0 0 1-1.5 1.5h-1.4a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M12 1.5v1.5M3.5 5.2l1.3.9M20.5 5.2l-1.3.9M2 11.5h1.7M22 11.5h-1.7"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15 9.5a3.5 3.5 0 0 1 0 5M17.5 7a7 7 0 0 1 0 10M20 4.5a10.5 10.5 0 0 1 0 15"/></svg>',
@@ -209,10 +210,23 @@ function tickBox(area) {
   return true;
 }
 
+// "9 hours ago", "yesterday", "last week": the words of the app's .relative(presentation: .named)
+const AGO = typeof Intl !== "undefined" && Intl.RelativeTimeFormat ? new Intl.RelativeTimeFormat("en", { numeric: "auto" }) : null;
 function relative(note) {
   const day = note.updated || note.created || D.today();
-  const d = D.daysBetween(day, D.today());
-  return d <= 0 ? "Today" : d === 1 ? "Yesterday" : d < 7 ? `${d} days ago` : D.niceDate(day);
+  if (!AGO) return D.niceDate(day);
+  const days = D.daysBetween(day, D.today());
+  if (note.updatedAt && days <= 1) {
+    const seconds = Math.max(0, (Date.now() - Date.parse(note.updatedAt)) / 1000);
+    if (seconds < 1) return "now";
+    if (seconds < 60) return AGO.format(-Math.floor(seconds), "second");
+    if (seconds < 3600) return AGO.format(-Math.floor(seconds / 60), "minute");
+    if (seconds < 86400) return AGO.format(-Math.floor(seconds / 3600), "hour");
+  }
+  if (days < 7) return AGO.format(-Math.max(0, days), "day");
+  if (days < 30) return AGO.format(-Math.floor(days / 7), "week");
+  if (days < 365) return AGO.format(-Math.floor(days / 30.4), "month");
+  return AGO.format(-Math.floor(days / 365), "year");
 }
 
 // ======================================================================
@@ -256,14 +270,14 @@ export function openNotesPage(notebook = null) {
 
   // the notes in the chosen notebook that match the search, grouped like Notes
   function listHtml() {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const notes = allNotes().sort((a, b) => stamp(b).localeCompare(stamp(a)))
       .filter((n) => !notebook || n.subject === notebook)
-      .filter((n) => !q || `${n.title} ${n.text}`.toLowerCase().includes(q));
+      .filter((n) => !q || D.matches(`${n.title} ${n.text}`, q));
     if (!notes.length) return q ? `<p class="muted center nt-none">No notes with “${esc(query)}”.</p>` : "";
     return GROUPS.map((g) => {
       const members = notes.filter((n) => groupOf(n) === g);
-      return members.length ? `<p class="nt-group ${g === "Pinned" ? "pinned" : ""}">${g === "Pinned" ? ICON.pinFill : ICON.calendar}<span>${g}</span></p>${members.map(rowHtml).join("")}` : "";
+      return members.length ? `<section class="nt-sec"><p class="nt-group ${g === "Pinned" ? "pinned" : ""}">${g === "Pinned" ? ICON.pinFill : ICON.calendar}<span>${g}</span></p>${members.map(rowHtml).join("")}</section>` : "";
     }).join("");
   }
 
@@ -282,9 +296,10 @@ export function openNotesPage(notebook = null) {
     action: { label: "New note", icon: ICON.compose, run: newNote },
     render(body) {
       body.innerHTML = `<div class="ap-wrap nt-page" data-cols>
+        <h2 class="nt-title" data-col="l" tabindex="-1">Notes</h2>
+        <label class="ios-search nt-search" data-col="r">${ICON.find}<input type="search" placeholder="Search your notes" value="${esc(query)}" aria-label="Search your notes" autocomplete="off" enterkeyhint="search"></label>
         <p class="muted lead" data-col="l">${isPad() ? "Type, dictate, snap a page or write by hand." : "Type, dictate or snap a page."} While you write, SESSION shows what matters, and one tap turns a note into your first two minutes.</p>
         <button class="btn primary wide" data-col="l" type="button" data-nt="new">${ICON.compose}<span>New note</span></button>
-        <input class="text-in nt-search" data-col="r" type="search" placeholder="Search your notes" value="${esc(query)}" aria-label="Search your notes" enterkeyhint="search">
         <div class="nt-shelf-host" data-col="l">${shelfHtml()}</div>
         <div class="nt-list" data-col="r">${listHtml()}</div>
       </div>
@@ -296,17 +311,23 @@ export function openNotesPage(notebook = null) {
         </div>
         <button class="nt-help" type="button" data-nt-help aria-label="Try an example note" aria-expanded="false" aria-haspopup="menu"><span aria-hidden="true">?</span></button>
       </div>`;
-      body.querySelector(".nt-search").addEventListener("input", (e) => {
-        query = e.target.value;
-        body.querySelector(".nt-list").innerHTML = listHtml();
-      });
+      body.querySelector(".nt-search input").addEventListener("input", (e) => find(e.target.value));
     },
   });
+  function find(text) {
+    query = text;
+    page.body.querySelector(".nt-list").innerHTML = listHtml();
+  }
   const redraw = () => {
     page.body.querySelector(".nt-shelf-host").innerHTML = shelfHtml();
     page.body.querySelector(".nt-list").innerHTML = listHtml();
   };
   page.page.addEventListener("page-refresh", () => page.rerender());
+  // the header a list is at turns to glass with the bar above it
+  page.body.addEventListener("scroll", () => {
+    const pin = page.body.querySelector(".nt-search")?.getBoundingClientRect().bottom;
+    for (const head of page.body.querySelectorAll(".nt-group")) head.classList.toggle("stuck", page.body.scrollTop > 34 && head.getBoundingClientRect().top <= pin + 12);
+  }, { passive: true });
 
   // a long press (or a right click) on a note opens Pin, Read to me and
   // Delete, like the app's context menu

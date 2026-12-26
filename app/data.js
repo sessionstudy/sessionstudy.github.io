@@ -1,7 +1,7 @@
 // Everything Session remembers, kept in this browser only (localStorage).
 // Works without storage too (private window): it just forgets on reload.
 import { SAMPLE, normalized } from "./engine.js";
-import { COURSES, courseById, languageProgress as pathProgress, newWordCard, newWordsPerDay, streakFrom, isSkipped } from "./courses.js";
+import { COURSES, courseById, languageProgress as pathProgress, newWordCard, newWordsPerDay, isSkipped } from "./courses.js";
 
 export const store = {
   get(key, fallback) {
@@ -51,9 +51,9 @@ export function relativeDay(day) {
 
 // ---------- subjects (the app's built-in ones) ----------
 export const SUBJECTS = [
-  { name: "Math", emoji: "📐", color: "#0a84ff" },
-  { name: "Physics", emoji: "⚛️", color: "#bf5af2" },
-  { name: "History", emoji: "📜", color: "#ff9f0a" },
+  { name: "Math", emoji: "📐", color: "#0091ff" },
+  { name: "Physics", emoji: "⚛️", color: "#db34f2" },
+  { name: "History", emoji: "📜", color: "#ff9230" },
   { name: "Biology", emoji: "🌿", color: "#30d158" },
   { name: "Literature", emoji: "📕", color: "#ff375f" },
   { name: "Geography", emoji: "🌍", color: "#1fc29e" },
@@ -119,7 +119,8 @@ const list = (key) => ({
 
 export const cards = list("session.cards");         // {id, question, answer, context, topic, subject, due, interval, language?, reviewCount?, lastReviewed?}
 export const log = list("session.log");             // {id, day, seconds, kind, task, subject, explain, nextStep, mood, parked}
-export const library = list("session.library");     // {id, title, subject, text, created}
+const saved = list("session.library");                // {id, title, subject, text, created, createdAt}
+export const library = { ...saved, add: (item) => saved.add({ createdAt: new Date().toISOString(), ...item }) };
 export const tasks = list("session.tasks");         // {id, title, subject, due, done, minutes}
 export const tests = list("session.tests");         // {id, title, subject, date, time, room, details, result}
 export const timetable = list("session.timetable"); // {id, day 1–5, start, end (minutes), subject, room}
@@ -127,23 +128,29 @@ export const wins = list("session.wins");           // {id, text, day}
 export const reviews = list("session.reviews");     // {day, right, total}
 
 export const settings = {
-  goal: () => store.get("session.goal", 120),  // the app starts at 120
-  setGoal: (m) => store.set("session.goal", m),
+  goal: () => Math.max(15, store.get("session.goal", 120)),  // the app starts at 120
+  setGoal: (m) => {
+    store.set("session.goal", m);
+    store.set("session.goalHistory", { ...store.get("session.goalHistory", {}), [today()]: m });
+  },
+  // the goal that was set that day, so a past day isn't measured with today's (goalMinutes(on:) in the app)
+  goalOn: (day) => Math.max(15, store.get("session.goalHistory", {})[day] ?? settings.goal()),
   onboarded: () => store.get("session.onboarded", false),
   setOnboarded: () => store.set("session.onboarded", true),
 };
 
 // ---------- helpers ----------
-export function addToLibrary(title, lines, subject = "") {
+// file: it's one of the subject's materials, not a note (saveText in the app)
+export function addToLibrary(title, lines, subject = "", file = false) {
   const text = lines.join("\n");
   const existing = library.all().find((i) => i.text === text);
   if (existing) return existing;
-  return library.add({ id: uid(), title: title || "My notes", subject: subject || guessSubject(text), text, created: today() });
+  return library.add({ id: uid(), title: title || "My notes", subject: subject || guessSubject(text), text, created: today(), ...(file ? { file: true } : {}) });
 }
 
 // A due date moved earlier if it would miss the test: to the day before.
 // tonight: cards made today for a test tomorrow are ready again tonight.
-function dueBefore(due, testDate, tonight = false) {
+export function dueBefore(due, testDate, tonight = false) {
   if (!testDate) return due;
   const last = dayString(-1, toDate(testDate));
   return due > last && (tonight ? today() <= last : today() < last) ? last : due;
@@ -151,13 +158,15 @@ function dueBefore(due, testDate, tonight = false) {
 
 export function addCards(prompts, topic, rememberedIds = new Set(), missedIds = new Set(), subject = "", testDate = null) {
   const items = cards.all();
-  const seen = new Set(items.map((c) => c.question.toLowerCase()));
+  const key = (c) => `${c.subject || ""}|${c.question.toLowerCase()}`;
+  const seen = new Set(items.map(key));
   let added = 0;
   for (const p of prompts) {
-    if (seen.has(p.question.toLowerCase())) continue;
+    const own = key({ subject, question: p.question });
+    if (seen.has(own)) continue;
     const days = rememberedIds.has(p.id) && !missedIds.has(p.id) ? 2 : 1;
     items.push({ id: uid(), question: p.question, answer: p.answer, context: p.context, topic, subject, due: dueBefore(dayString(days), testDate, true), interval: days, ...(p.language ? { language: p.language } : {}), ...(testDate ? { testDate } : {}) });
-    seen.add(p.question.toLowerCase());
+    seen.add(own);
     added += 1;
   }
   cards.save(items);
@@ -184,6 +193,7 @@ export function recordReview(id, outcome) {
   if (card.testDate && today() >= card.testDate) delete card.testDate; // the test is over: back to the usual gaps
   delete card.isNew;
   cards.save(items);
+  if (!card.language) addCardDay();
   return card;
 }
 
@@ -210,14 +220,25 @@ export function logSession(entry) {
   return log.add({ id: uid(), day: today(), at: new Date().toISOString(), seconds: 0, kind: "focus", parked: 0, ...entry });
 }
 
-export const minutesOn = (day) => Math.round(log.all().filter((e) => e.day === day).reduce((s, e) => s + (e.seconds || 0), 0) / 60);
+// A session counts in whole minutes, a started one as a full one, on every
+// page (as the app credits them).
+export const minutesOf = (e) => Math.max(1, Math.ceil((e.seconds || 0) / 60));
+export const sumMinutes = (entries) => entries.reduce((s, e) => s + minutesOf(e), 0);
 
-export function streak() {
-  const days = new Set(log.all().map((e) => e.day));
-  let count = 0;
-  let offset = days.has(today()) ? 0 : -1; // today still counts until it's over
-  while (days.has(dayString(offset))) { count += 1; offset -= 1; }
-  return count;
+// Taking an entry out of the journal doesn't undo the time that was studied:
+// the day, the totals and the streak keep it (DailyProgress in the app).
+const kept = list("session.focusKept");             // {id, day, seconds, sample?}
+const keep = (entries) => kept.save([...kept.all(), ...entries.map(({ id, day, seconds, sample }) => ({ id, day, seconds, ...(sample ? { sample } : {}) }))]);
+const focusRecord = () => [...log.all(), ...kept.all()];
+export function removeSession(id) {
+  keep(log.all().filter((e) => e.id === id));
+  log.remove(id);
+}
+export const minutesOn = (day) => sumMinutes(focusRecord().filter((e) => e.day === day));
+// everything the student has done, not the sample week's made-up sessions
+export function focusTotals() {
+  const own = focusRecord().filter((e) => !e.sample);
+  return { sessions: own.length, minutes: sumMinutes(own) };
 }
 
 export function weekDays() {
@@ -237,10 +258,13 @@ export function suggestSubject(text) {
   return hits > 1 ? best : known(current?.subject) || best;
 }
 
-// newest notes for a subject (for class warm-ups)
-// The Coach's own outlines and saved replies don't count: they aren't the student's page.
+// written by SESSION, not by the student: plans, outlines and answers
+const isGenerated = (title) => /^(Smart Outline|Study Coach Note|Autopilot|Exam Rescue|Teach Back|Mission Exit Ticket|Study Pack|Coach: )/.test(String(title || "").replace(/-/g, " "));
+// Newest notes for a subject (for class warm-ups). What SESSION wrote doesn't
+// count: it isn't the student's page.
 export const notesFor = (subject) => library.all().filter((n) => n.subject && n.subject.toLowerCase() === String(subject).toLowerCase()
-  && !/^(Smart Outline|Study Coach Note)/.test(n.title || "")).pop() || null;
+  && !isGenerated(n.title) && String(n.text || "").trim())
+  .sort((a, b) => String(a.created || "").localeCompare(String(b.created || ""))).pop() || null;
 
 // The next class: later today first, then the coming school days
 export function nextClass() {
@@ -263,8 +287,9 @@ export function nextClass() {
   return null;
 }
 
-export const warmedUp = (subject, date) => store.get("session.warmups", []).includes(`${subject}|${date}`);
-export const markWarmedUp = (subject, date) => store.set("session.warmups", [...store.get("session.warmups", []), `${subject}|${date}`]);
+// one class on one day: a second lesson of the same subject has its own warm-up
+export const warmedUp = (lesson, date) => store.get("session.warmups", []).includes(`${lesson}|${date}`);
+export const markWarmedUp = (lesson, date) => store.set("session.warmups", [...store.get("session.warmups", []).slice(-30), `${lesson}|${date}`]);
 
 // ---------- the sample week: the same made-up week as the app ----------
 const SAMPLE_TIMES = ["8:00-8:45", "8:55-9:40", "9:50-10:35", "10:45-11:30", "11:40-12:25", "12:35-13:20"];
@@ -354,8 +379,11 @@ export function loadSampleWeek() {
   cards.save([...cards.all(), ...cardList.map((c) => ({ id: uid(), context: c.question.replace("_____", c.answer), ...c, ...tag })), ...words.map((c) => ({ id: uid(), ...c, ...tag }))]);
 
   // four days of words in a row before today (the old streak is kept to put back)
-  store.set("session.languageDaysBackup", languageDays());
-  store.set("session.languageDays", [...new Set([...languageDays(), ...[1, 2, 3, 4].map((n) => dayString(-n))])].sort().slice(-60));
+  const practised = languageDays();
+  store.set("session.languageDaysBackup", practised);
+  const madeUp = [1, 2, 3, 4].map((n) => dayString(-n)).filter((d) => !practised.includes(d));
+  store.set("session.languageDaysSample", madeUp);
+  store.set("session.languageDays", [...practised, ...madeUp].sort().slice(-KEPT_DAYS));
 
   tests.save([
     ...tests.all(),
@@ -400,6 +428,8 @@ export function loadSampleWeek() {
 // left out: it's also The First Two Minutes' page, and those cards are hers.
 const SAMPLE_TASK_TITLES = ["Read the French Revolution notes once", "Five triangle problems", "Today’s Spanish words", "Physics lab report"];
 const SAMPLE_TEST_TITLES = ["French Revolution test", "Spanish quiz: food", "Math quiz: angles"];
+/** Is `text` a match for what was typed? Capitals and accents don't matter (localizedStandardContains in the app). */
+export const matches = (text, typed) => fold(text).includes(fold(typed));
 const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/’/g, "'").trim();
 const wordsOf = (s) => new Set(fold(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4));
 export function madeFromSample() {
@@ -433,12 +463,19 @@ export function clearSampleWeek() {
   tasks.save(tasks.all().filter((t) => !t.sample && !fromPlans.has(t.id) && !made(t.title)));
   tests.save(tests.all().filter((t) => !t.sample && !fromPlans.has(t.id) && !made(t.title)));
   library.save(library.all().filter((n) => !n.sample && !guides.has(n.title)));
+  keep(log.all().filter((l) => !l.sample && made(l.task)));
+  kept.save(kept.all().filter((e) => !e.sample));
   log.save(log.all().filter((l) => !l.sample && !made(l.task)));
   const exams = store.get("session.exams", []);
   store.set("session.exams", exams.filter((x) => !made(x.title) && !sampleNoteTitles.has(x.source) && !made.quotesNotes(x.content)));
   for (const c of [wins, reviews, timetable]) c.save(c.all().filter((i) => !i.sample));
+  // words practised while the sample was in stay
+  const madeUp = store.get("session.languageDaysSample", null);
   const backup = store.get("session.languageDaysBackup", null);
-  if (backup) { store.set("session.languageDays", [...new Set([...backup, ...languageDays().filter((d) => d >= today())])]); store.remove("session.languageDaysBackup"); }
+  if (madeUp) store.set("session.languageDays", languageDays().filter((d) => !madeUp.includes(d)));
+  else if (backup) store.set("session.languageDays", [...new Set([...backup, ...languageDays().filter((d) => d >= today())])]);
+  store.remove("session.languageDaysSample");
+  store.remove("session.languageDaysBackup");
   store.set("session.sampleLoaded", false);
 }
 
@@ -509,8 +546,9 @@ export const needsLevelCheck = (course = learningLanguage()) => placementFor(cou
 
 // days with a language session, as "YYYY-MM-DD"
 export const languageDays = () => store.get("session.languageDays", []);
-export const addLanguageDay = () => store.set("session.languageDays", [...new Set([...languageDays(), today()])].sort().slice(-60));
-export const languageStreak = () => streakFrom(languageDays(), today(), (day) => dayString(-1, toDate(day)));
+const KEPT_DAYS = 400; // a little over a year
+export const addLanguageDay = () => store.set("session.languageDays", [...new Set([...languageDays(), today()])].sort().slice(-KEPT_DAYS));
+export const languageStreak = () => countStreak(languageDays());
 export const studiedWordsToday = () => languageDays().includes(today());
 
 // older web versions kept Spanish words without a language: move them onto the path
@@ -533,4 +571,43 @@ export function subjectCounts(name) {
     due: cards.all().filter((c) => same(c) && c.due <= today()).length,
     materials: library.all().filter(same).length,
   };
+}
+
+// ---------- days in a row ----------
+// A day counts when a focus session was finished, a card was reviewed or words
+// were practised: any one of them is enough. The day off of the week plan never
+// breaks a streak, and today is open until it's over (StudyStreak in the app).
+export const addCardDay = () => store.set("session.cardDays", [...new Set([...store.get("session.cardDays", []), today()])].sort().slice(-KEPT_DAYS));
+/** The weekday that's off, as a date counts it: 0 is Sunday, -1 for none. */
+export const dayOff = () => store.get("session.weekPlan.dayOff", -1);
+
+/** Every day of each kind. The cards know when they were last reviewed, so the days before this was kept count too. */
+export function studyDays() {
+  return {
+    focus: new Set(focusRecord().map((e) => e.day)),
+    cards: new Set([...store.get("session.cardDays", []), ...cards.all().filter((c) => !c.language && c.lastReviewed).map((c) => c.lastReviewed)]),
+    words: new Set(languageDays()),
+  };
+}
+
+export function countStreak(days, now = today(), off = dayOff()) {
+  const set = new Set(days);
+  let day = now, count = 0;
+  for (;;) {
+    if (set.has(day)) count += 1;
+    else if (day !== now && toDate(day).getDay() !== off) return count;
+    day = dayString(-1, toDate(day));
+  }
+}
+
+export function longestStreak(days, off = dayOff()) {
+  let best = 0, run = 0, last = null;
+  for (const day of [...days].sort()) {
+    const next = last && dayString(1, toDate(last));
+    const follows = last && (next === day || (toDate(next).getDay() === off && dayString(2, toDate(last)) === day));
+    run = follows ? run + 1 : 1;
+    best = Math.max(best, run);
+    last = day;
+  }
+  return best;
 }

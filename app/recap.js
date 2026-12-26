@@ -3,25 +3,25 @@
 // and one sentence; pages move on by themselves, a tap moves on sooner.
 import * as D from "./data.js";
 import { COURSES, courseById, languageProgress } from "./courses.js";
-import { esc, calm, haptic, openPage } from "./ui.js";
+import { esc, calm, haptic, openPage, SF as SYM } from "./ui.js";
 
 const FTM = "two-minutes";
 const LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const COLORS = {
   started: ["#8f67c7", "#7ab8e6"], grew: ["#7ab8e6", "#b59ce3"], days: ["#5c94ff", "#8f67c7"],
-  calmer: ["#4dccb3", "#7ab8e6"], remembered: ["#fa7366", "#8f67c7"], next: ["#ff9f0a", "#fa7366"], summary: ["#8f67c7", "#7ab8e6"],
+  calmer: ["#4dccb3", "#7ab8e6"], remembered: ["#fa7366", "#8f67c7"], next: ["#ff9230", "#fa7366"], summary: ["#8f67c7", "#7ab8e6"],
 };
 const PAGE_SECONDS = 5.5;
 const SF = {
   play: '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="10"/><path class="cut-f" d="M10 8v8l6-4z"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="M12 7v5.5l3.5 2"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
-  stack: '<svg viewBox="0 0 24 24"><rect class="f" x="3" y="9" width="18" height="12" rx="2.5"/><path d="M5 6h14M7.5 3h9"/></svg>',
-  bubble: '<svg viewBox="0 0 24 24"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
-  note: '<svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>',
+  calendar: SYM.calendar,
+  stack: SYM.stack,
+  bubble: SYM.bubbleA,
+  note: '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M5.7 3.6h12.6a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H5.7a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3zM5.6 8.4a.7.7 0 0 0-.7.7v8.3a.8.8 0 0 0 .8.8h12.6a.8.8 0 0 0 .8-.8V9.1a.7.7 0 0 0-.7-.7zM7.9 10.9h8.3a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5zm0 3.6h5.4a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5z"/></svg>',
   leaf: '<svg viewBox="0 0 24 24"><path class="f" d="M20 4c-9 0-15 4-15 11 0 1.5.4 2.8 1 4 1-3.5 3.5-6.5 7.5-8.5-3.3 2.5-5.6 5.5-6.6 9.3 1 .4 2.1.7 3.1.7C17 20.5 20 14 20 4z"/></svg>',
-  bolt: '<svg viewBox="0 0 24 24"><path class="f" d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5z"/></svg>',
-  flame: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2c1 3.5 5.5 5.5 5.5 11a5.5 5.5 0 0 1-11 0c0-2.5 1.2-4.2 2.5-5.5.3 1.6 1 2.6 2 3C11 7.5 11.5 4.5 12 2z"/></svg>',
+  bolt: SYM.bolt,
+  flame: '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M10.8 2.2c.2-.7.9-.9 1.5-.5 4.4 3.2 7.4 7.6 7.4 12.3 0 5-3.2 8.3-7.7 8.3-4.4 0-7.7-3-7.7-7.5 0-2.7 1.2-5 2.9-6.6.5-.4 1.2-.2 1.3.4.2.8.6 1.5 1.2 2 1.3-2.4 1.7-5.3 1.1-8.4ZM12.2 12.2c.2-.4.6-.4.9-.1 1.7 1.4 2.6 2.9 2.6 4.4 0 2-1.5 3.4-3.6 3.4s-3.7-1.3-3.7-3.3c0-1 .4-1.8 1-2.5.3-.3.8-.2.9.2.1.4.3.7.6.9.7-.8 1.2-1.8 1.3-3Z"/></svg>',
   tray: '<svg viewBox="0 0 24 24"><path d="M3 13l2.5-7h13L21 13v5.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
 };
@@ -33,7 +33,7 @@ export function weekRecap({ end = D.today() } = {}) {
   const start = D.dayString(-6, D.toDate(end));
   const inWeek = (day) => Boolean(day) && day >= start && day <= today;
   const logs = D.log.all().filter((e) => inWeek(e.day));
-  const mins = (e) => Math.round((e.seconds || 0) / 60);
+  const mins = D.minutesOf;
 
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = D.dayString(i - 6, D.toDate(end));
@@ -150,7 +150,7 @@ function pageData(r, page) {
     case "started": return {
       kicker: "THIS WEEK", big: { n: r.starts }, caption: r.starts === 1 ? "time you started" : "times you started",
       detail: "Starting is the hard part, and you did it." + (r.firstTwo > 0 ? ` ${r.firstTwo === r.starts ? "All" : r.firstTwo} of them began with The First Two Minutes.` : ""),
-      visual: `<div class="wr-dots" style="--cols:${Math.max(1, Math.min(r.starts, 21, 7))}">${Array.from({ length: Math.min(r.starts, 21) }, (_, i) => `<i class="${i < r.firstTwo ? "two" : ""}" style="--d:${0.15 + i * 0.07}s">${i < r.firstTwo ? "2′" : '<svg viewBox="0 0 24 24"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>'}</i>`).join("")}</div>`,
+      visual: `<div class="wr-dots" style="--cols:${Math.max(1, Math.min(r.starts, 21, innerWidth < 768 ? 6 : 7))}">${Array.from({ length: Math.min(r.starts, 21) }, (_, i) => `<i class="${i < r.firstTwo ? "two" : ""}" style="--d:${0.15 + i * 0.07}s">${i < r.firstTwo ? "2′" : '<svg viewBox="0 0 24 24"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>'}</i>`).join("")}</div>`,
     };
     case "grew": return {
       kicker: "YOUR STARTS BECAME", big: { n: r.minutes }, caption: "minutes of real studying",
@@ -244,9 +244,9 @@ export function openWeekRecap({ onStart, end, onClose } = {}) {
     const [c1, c2] = COLORS[page];
     const big = p.big.n !== undefined ? `<p class="wr-big num" data-count="${p.big.n}">${calm() ? p.big.n : 0}</p>` : `<p class="wr-big">${esc(p.big.t)}</p>`;
     body.innerHTML = `<div class="wkr" style="--c1:${c1};--c2:${c2}">
-      <div class="wr-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="wr-bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <header class="wr-top"><div class="wr-progress" role="img" aria-label="Page ${index + 1} of ${pages.length}">${pages.map((_, i) => `<span><i style="width:${i < index ? 100 : i > index ? 0 : isLast() ? 100 : 0}%"></i></span>`).join("")}</div>
-        ${!isLast() ? `<button class="round-glass" type="button" data-wr="pause" aria-label="${paused ? "Play" : "Pause"}">${paused ? '<svg viewBox="0 0 24 24"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>' : '<svg viewBox="0 0 24 24"><rect class="f" x="6.5" y="5" width="4" height="14" rx="1.2"/><rect class="f" x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>'}</button>` : ""}
+        ${!isLast() ? `<button class="round-glass" type="button" data-wr="pause" aria-label="${paused ? "Play" : "Pause"}">${paused ? '<svg viewBox="0 0 24 24"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>' : '<svg viewBox="0 0 24 24"><rect class="f" x="6.5" y="5" width="4" height="14" rx="1.2"/><rect class="f" x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>'}</button>` : ""}
         <button class="round-glass" type="button" data-wr="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
       <div class="wr-page ${back ? "back" : ""}" data-wr-tap>
         <div class="wr-in">
@@ -256,7 +256,7 @@ export function openWeekRecap({ onStart, end, onClose } = {}) {
           <p class="wr-caption r3">${esc(p.caption)}</p>
           <p class="wr-detail r4">${esc(p.detail)}</p></div></div>
       <footer class="wr-bottom">${isLast()
-        ? (r.isEmpty ? `<button class="btn primary wide" type="button" data-wr="start"><svg viewBox="0 0 24 24"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg><span>Start my first two minutes</span></button>`
+        ? (r.isEmpty ? `<button class="btn primary wide" type="button" data-wr="start"><svg viewBox="0 0 24 24"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg><span>Start my first two minutes</span></button>`
           : `${navigator.share || navigator.clipboard ? '<button class="btn glass" type="button" data-wr="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12"/></svg><span>Share</span></button>' : ""}
              <button class="btn primary wr-done" type="button" data-wr="close">Done</button>`)
         : `${index > 0 ? '<button class="round-glass big" type="button" data-wr="back" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>' : '<span class="wr-hint">Tap to go on</span>'}
@@ -305,7 +305,7 @@ export function openWeekRecap({ onStart, end, onClose } = {}) {
         case "pause":
           paused = !paused;
           b.setAttribute("aria-label", paused ? "Play" : "Pause");
-          b.innerHTML = paused ? '<svg viewBox="0 0 24 24"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>' : '<svg viewBox="0 0 24 24"><rect class="f" x="6.5" y="5" width="4" height="14" rx="1.2"/><rect class="f" x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>';
+          b.innerHTML = paused ? '<svg viewBox="0 0 24 24"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>' : '<svg viewBox="0 0 24 24"><rect class="f" x="6.5" y="5" width="4" height="14" rx="1.2"/><rect class="f" x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>';
           break;
         case "next": next(); break;
         case "back": back(); break;

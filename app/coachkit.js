@@ -8,6 +8,9 @@ import { LEANS, flat as flatOf, has as hasWords, words as coachWords } from "./c
 import { answer as brainAnswer, honest, exampleFrom, hasOwnContent, goesOn, kindOf } from "./brain.js";
 import { mathsAnswer } from "./maths.js";
 
+// eye.fill, and eye.slash.fill once the answers are open
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 5C6.6 5 2.6 8.9 1.2 11.3a1.4 1.4 0 0 0 0 1.4C2.6 15.1 6.6 19 12 19s9.4-3.9 10.8-6.3a1.4 1.4 0 0 0 0-1.4C21.4 8.9 17.4 5 12 5Z"/><circle class="cut" cx="12" cy="12" r="4"/><circle class="f" cx="12" cy="12" r="1.7"/><path class="slash cut" d="M5.2 3.2 20.8 18.8"/><path class="slash" d="M4 4.4 19.6 20"/></svg>';
+
 const BLANK = "_____";
 const s1 = (n, one = "", many = "s") => (n === 1 ? one : many);
 
@@ -600,7 +603,7 @@ export function makeQuiz(doc, asked = new Set(), count = 5) {
   const all = [...core, ...gaps(asked.size ? count * 3 : count + 1).filter((q) => !core.some((c) => c.sentence === q.sentence))];
   let questions = [...all.filter((q) => !asked.has(q.prompt)), ...all.filter((q) => asked.has(q.prompt))];
   if (questions.length < 2) {
-    questions = topicsFrom(doc.text, doc.title, count).map((t) => ({ prompt: t.recallQuestion, answer: t.keyPoint, sentence: t.keyPoint, isGap: t.recallQuestion.includes(BLANK) }));
+    questions = topicsFrom(doc.text, doc.title, count).map((t) => ({ prompt: t.recallQuestion.replace(/^Fill the gap: /, ""), answer: t.answer, sentence: t.keyPoint, isGap: t.recallQuestion.includes(BLANK) }));
   }
   return questions.length ? { source: doc.title, subject: doc.subject, questions: questions.slice(0, count), at: 0, correct: 0, missed: [] } : null;
 }
@@ -723,7 +726,7 @@ function blockHtml(b, first) {
     case "d": return `<div class="ca-d">${inline(b.text)}</div>`;
     case "qa": return `<div class="ca-qa ${b.label.toLowerCase()}"><em>${b.label}</em><span>${inline(b.text)}</span></div>`;
     case "rule": return '<hr class="ca-rule">';
-    case "answers": return `<div class="ca-ans"><button class="ca-show" type="button" data-answers="${htmlSafe(b.text.toLowerCase())}" aria-expanded="false"><span>Show ${htmlSafe(b.text.toLowerCase())}</span></button>
+    case "answers": return `<div class="ca-ans"><button class="ca-show" type="button" data-answers="${htmlSafe(b.text.toLowerCase())}" aria-expanded="false">${EYE}<span>Show ${htmlSafe(b.text.toLowerCase())}</span></button>
       <p class="ca-try">Try them yourself first.</p><div class="ca-hidden" hidden>${b.blocks.map((x) => blockHtml(x, false)).join("")}</div></div>`;
     default: return `<p class="ca-p">${inline(b.text)}</p>`;
   }

@@ -11,7 +11,7 @@ import { openReadToMe, startingNotes } from "./notes.js";
 import { choosePage, openPageText, showProblem } from "./pagetext.js";
 import { documentLines } from "./wordlist.js";
 import { applyA11y } from "./a11y.js";
-import { highlight } from "./ui.js";
+import { highlight, SF, STARS } from "./ui.js";
 import { drawPaper, drawGraph, feelPage, fitPaper, highlightIdea, rowsOf } from "./paper.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -77,14 +77,7 @@ const MOODS = { hook: "restless", read: "reading", step: "clarity", focus: "calm
 // a few quiet stars, placed like the app's StarField
 (function stars() {
   const mood = document.querySelector(".mood");
-  if (!mood || mood.querySelector(".stars")) return;
-  const dots = Array.from({ length: 34 }, (_, i) => {
-    const x = ((i * 0.618034) % 1) * 100;
-    const y = ((i * 37) % 100);
-    const r = (1 + (i % 3) * 0.6) / 2;
-    return `<circle cx="${x.toFixed(2)}%" cy="${y}%" r="${r}" fill="#fff" fill-opacity="${(0.18 + (i % 5) * 0.08).toFixed(2)}"/>`;
-  }).join("");
-  mood.insertAdjacentHTML("beforeend", `<svg class="stars" aria-hidden="true">${dots}</svg>`);
+  if (mood && !mood.querySelector(".stars")) mood.insertAdjacentHTML("beforeend", STARS);
 })();
 
 function show(scene) {
@@ -96,7 +89,7 @@ function show(scene) {
   // the app's top bar: the step dots, and Skip or Close
   $("#skip-close").textContent = D.settings.onboarded() ? "Close" : "Skip";
   $("#skip-close").hidden = scene === "proof";
-  if (scene === "hook") openedAt = Date.now();
+  if (scene === "hook") openedAt = Date.now() - 47 * 60000;
   const stage = scene === "hook" ? -1 : STAGES.indexOf(scene);
   $("#dots").hidden = stage < 0 && scene !== "hook";
   $$("#dots li").forEach((li, i) => { li.className = i < stage + 1 ? "done" : i === stage + 1 ? "now" : ""; });
@@ -104,7 +97,17 @@ function show(scene) {
   window.scrollTo(0, 0);
   const heading = $(`.scene[data-scene="${scene}"] .title`);
   if (heading) requestAnimationFrame(() => heading.focus({ preventScroll: true }));
+  requestAnimationFrame(shadeActions);
 }
+// The main button only gets a dark ground while the scene goes on under it
+function shadeActions() {
+  if (document.body.dataset.mode !== "experience") return;
+  const bar = $(".scene:not([hidden]) .actions");
+  const left = document.documentElement.scrollHeight - innerHeight - scrollY;
+  document.body.classList.toggle("actions-over", !!bar && left > 1 && bar.getBoundingClientRect().bottom >= innerHeight - 1);
+}
+addEventListener("scroll", shadeActions, { passive: true });
+addEventListener("resize", shadeActions);
 
 // ---------- the page ----------
 const isSample = () => state.source === E.SAMPLE.transcript;
@@ -118,7 +121,7 @@ function useLines(lines) {
 }
 const renderPaper = (paper) => drawPaper(paper, state.lines, E.topic(state.lines) !== "your notes");
 // the room under the top bar, like the scene's size in the app
-const room = () => innerHeight - $("#app").offsetTop;
+const room = () => innerHeight - $("#app").offsetTop - (parseFloat(getComputedStyle($("#read-more")).getPropertyValue("--foot")) || 0);
 const wide = () => innerWidth >= 700;
 // an iPad held sideways: a scene stands in two halves, like in the app
 const sideways = () => innerWidth >= 1000;
@@ -190,14 +193,14 @@ function renderHook() {
   const paper = $("#hook-paper");
   renderPaper(paper);
   // the page and the bubbles around it scale as one piece
-  const scale = Math.max(0.6, Math.min(wide() ? 1.65 : 1, (room() - (sideways() ? 60 : 300)) / 360));
+  const scale = Math.max(0.6, Math.min(wide() ? 1.65 : 1, (room() - (sideways() ? 60 : 328)) / 360));
   $("#hook-stage").style.setProperty("--s", scale);
   fitPaper($("#hook-wrap"), paper, 300 * scale, innerWidth);
 }
 $("#start").addEventListener("click", () => startExperience(state.source));
 
 // the red clock on the page: how long it has been open, like the app's
-let openedAt = Date.now();
+let openedAt = Date.now() - 47 * 60000;
 setInterval(() => {
   if (state.scene !== "hook" || document.hidden) return;
   const s = Math.floor((Date.now() - openedAt) / 1000);
@@ -300,11 +303,11 @@ function fitPage(ready) {
   // held sideways the page has the left half for itself, all the time
   if (sideways()) return fitPaper(wrap, paper, room() * 0.84, Math.min(1080, wrap.parentElement.clientWidth - 48) - 526);
   const width = wrap.parentElement.clientWidth - 48;
-  const height = !ready ? room() * 0.62 : feels() ? room() * (wide() ? 0.6 : 0.56) : wide() ? room() * 0.46 : Math.min(300, room() * 0.36);
+  const height = !ready ? room() * 0.62 : feels() ? room() * (wide() ? 0.6 : 0.56) : wide() ? room() * 0.46 : Math.min(300, room() * 0.275);
   fitPaper(wrap, paper, height, width);
   if (!ready || feels()) return;
   // on a small phone the page gives way, so the button stays in view
-  const used = $("#to-step").getBoundingClientRect().bottom - $("#read-title").closest(".scene").getBoundingClientRect().top + 12;
+  const used = $("#to-step").getBoundingClientRect().bottom - $("#read-title").closest(".scene").getBoundingClientRect().top + (innerHeight - $("#app").offsetTop > room() ? -10 : 12);
   const target = parseFloat(wrap.style.height), extra = used - (wrap.offsetHeight - target) - room();
   if (extra > 0) fitPaper(wrap, paper, Math.max(170, target - extra), width);
 }
@@ -449,7 +452,7 @@ function tick() {
   const left = Math.max(0, FOCUS_SECONDS - elapsed);
   const shown = Math.ceil(left);
   $("#ring-time").textContent = `${Math.floor(shown / 60)}:${String(shown % 60).padStart(2, "0")}`;
-  $("#ring-fill").style.strokeDashoffset = String(628.32 * (1 - left / FOCUS_SECONDS));
+  $("#ring-fill").style.setProperty("--p", (left / FOCUS_SECONDS).toFixed(4));
   if (left <= 0) finishFocus();
 }
 
@@ -560,24 +563,26 @@ $("#proof-test").addEventListener("click", () => { state.plansForTest = !state.p
 
 function drawCurve(first, test) {
   const svg = $("#curve");
-  const W = 320, H = test ? 108 : 96, L = 4, R = 316, T = test ? 18 : 6, B = H - 20;
-  const x = (d) => L + (d / E.CURVE_SPAN) * (R - L);
-  const y = (m) => T + (1 - m) * (B - T);
+  // the app's chart: 58 points of curve over 18 of labels, as wide as the card
+  const W = Math.round(svg.getBoundingClientRect().width) || 282, H = 76, B = 58;
+  const x = (d) => (d / E.CURVE_SPAN) * W;
+  const y = (m) => B * (1 - m / 1.05);
   const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.day).toFixed(1)} ${y(p.memory).toFixed(1)}`).join(" ");
   const withR = test ? E.curveAt(reviewDays(test, first)) : E.curveWithReviews(first, first);
   const line = path(withR);
-  const dots = withR.filter((p) => p.review).map((p) => `<circle class="dot" cx="${x(p.day).toFixed(1)}" cy="${y(1)}" r="3.5"/>`).join("");
+  const dots = withR.filter((p) => p.review).map((p) => `<circle class="dot" cx="${x(p.day).toFixed(1)}" cy="${y(1).toFixed(1)}" r="3.4"/>`).join("");
   const at = test ? daysAway(test) : 99;
-  const marker = at <= E.CURVE_SPAN ? `<line class="test" x1="${x(at)}" x2="${x(at)}" y1="${T - 4}" y2="${B}"/><text class="test" x="${Math.min(R - 10, Math.max(L + 10, x(at)))}" y="${T - 8}" text-anchor="middle">Test</text>` : "";
+  const marker = at <= E.CURVE_SPAN ? `<line class="test" x1="${x(at)}" x2="${x(at)}" y1="0" y2="${B}"/><text class="test" x="${Math.min(W - 11, Math.max(11, x(at)))}" y="-5" text-anchor="middle">Test</text>` : "";
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.classList.toggle("marked", at <= E.CURVE_SPAN);
   svg.innerHTML = `<defs><linearGradient id="curvefill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b59ce3" stop-opacity="0.35"/><stop offset="1" stop-color="#b59ce3" stop-opacity="0"/></linearGradient></defs>
-    ${[0, 7, 14].map((d) => `<line class="axis" x1="${x(d)}" x2="${x(d)}" y1="${T}" y2="${B}"/>`).join("")}
+    ${[0, 7, 14].map((d) => `<line class="axis" x1="${x(d)}" x2="${x(d)}" y1="0" y2="${B}"/>`).join("")}
     <g class="curve-in"><path class="without" d="${path(E.curveWithoutReviews(first, first))}"/>
-    <path class="area" d="${line} L${x(withR.at(-1).day).toFixed(1)} ${B} L${L} ${B}Z"/>
+    <path class="area" d="${line} L${x(withR.at(-1).day).toFixed(1)} ${B} L0 ${B}Z"/>
     <path class="with" d="${line}"/>${dots}${marker}</g>
-    <text x="${L}" y="${H - 4}">Today</text>
-    <text x="${x(7)}" y="${H - 4}" text-anchor="middle">1 week</text>
-    <text x="${R}" y="${H - 4}" text-anchor="end">2 weeks</text>`;
+    <text x="4.3" y="72.5">Today</text>
+    <text x="${x(7) + 4.3}" y="72.5">1 week</text>
+    <text x="${W - 4.3}" y="72.5" text-anchor="end">2 weeks</text>`;
 }
 
 // A single star igniting, with sparks around it
@@ -612,8 +617,8 @@ function burst() {
 function saveWork() {
   if (state.saved) return state.savedNote;
   state.saved = true;
-  const subject = D.guessSubject(state.source.join("\n"));
   const r = state.result;
+  const subject = r.vocabulary ? "Languages" : isSample() ? "Physics" : D.suggestSubject(`${r.topic}\n${state.source.join("\n")}`) || D.SUBJECTS[0].name;
   const language = r.vocabulary ? guessTermLanguage(r.prompts.map((p) => p.answer)) : null;
   const prompts = r.vocabulary ? r.prompts.map((p) => ({ ...p, language })) : r.prompts;
   const test = state.plansForTest ? state.test : null;
@@ -625,10 +630,10 @@ function saveWork() {
       D.tests.add({ id: D.uid(), title, type: test.kind === "quiz" ? "quiz" : "exam", subject, date: test.date, time: "08:00", details: `Found on your notes: “${test.phrase}”. Your cards finish the day before.` });
     }
   }
-  state.savedNote = D.addToLibrary(r.topic === "your notes" ? "My notes" : r.topic, state.source, subject);
+  state.savedNote = D.addToLibrary(r.topic === "your notes" ? "My notes" : r.topic, state.source, subject, true);
   D.logSession({
-    seconds: state.focusSeconds, kind: "two-minutes", task: r.topic, subject,
-    explain: r.ideas.map((i) => i.sentence).join("\n"), parked: state.parked,
+    seconds: state.focusSeconds, kind: "two-minutes", task: `${r.topic[0].toUpperCase()}${r.topic.slice(1)}`, subject,
+    explain: r.ideas.map((i) => i.sentence).join("\n"), nextStep: `Review ${r.prompts.length} cards tomorrow`, parked: state.parked,
   });
   return state.savedNote;
 }
@@ -656,6 +661,7 @@ $("#talk-through").addEventListener("click", () => {
 });
 
 // the two minutes are only the start: the coach picks up this page
+$("#coach-go").insertAdjacentHTML("afterbegin", SF.sparkles);
 $("#coach-go").addEventListener("click", () => {
   const note = saveWork();
   exitToTabs("coach");

@@ -9,8 +9,8 @@ import { choosePage, openPageText, showProblem } from "./pagetext.js";
 import { esc, haptic, openPage } from "./ui.js";
 
 export const OWN_ICON = {
-  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5h15M9.5 6V4.5h5V6M6.5 6.5l.8 13h9.4l.8-13M10 10v6M14 10v6"/></svg>',
-  viewfinder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M9 7.5h4l2.5 2.5v6.5H9z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g></svg>',
+  viewfinder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.6V5.8A2.8 2.8 0 0 1 5.8 3h1.8M16.4 3h1.8A2.8 2.8 0 0 1 21 5.8v1.8M21 16.4v1.8a2.8 2.8 0 0 1-2.8 2.8h-1.8M7.6 21H5.8A2.8 2.8 0 0 1 3 18.2v-1.8"/><path style="stroke-width:1.7" d="M9.4 7.2h3l3.2 3.3v4.9a1.4 1.4 0 0 1-1.4 1.4H9.8a1.4 1.4 0 0 1-1.4-1.4V8.2a1 1 0 0 1 1-1Zm2.8.2v2.4a1 1 0 0 0 1 1h2.2"/></svg>',
   camera: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path class="f" d="M8 9.5h1.6l.8-1.3h3.2l.8 1.3H16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z"/><circle class="cut" cx="12" cy="12.4" r="1.6"/></svg>',
   list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5v.01M4.5 12v.01M4.5 17.5v.01"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H6.5A2.5 2.5 0 0 0 4 7.5v10A2.5 2.5 0 0 0 6.5 20h10a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="m10 14 .6-2.6 7.6-7.6 2 2-7.6 7.6z"/></svg>',

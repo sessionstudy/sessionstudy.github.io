@@ -3,20 +3,21 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { canInstall, openGate, pasteWork } from "./install.js";
-import { onPagesClosed, openPage, closeAllPages, pagesOpen, haptic, popMenu, askFirst, cardColumns, inColumn } from "./ui.js";
+import { onPagesClosed, openPage, closeAllPages, pagesOpen, haptic, calm, popMenu, askFirst, cardColumns, inColumn, isWide, SF } from "./ui.js";
 import { a11yButton } from "./a11y.js";
-import { openAssessment, pendingCheckIn } from "./assess.js";
+import { openAssessment, pendingCheckIn, testToAskAbout } from "./assess.js";
 import { openReview } from "./review.js";
 import { openLanguages, openDailyWords, startLanguage, homeLanguage, onWriteWordList } from "./words.js";
 import { openNotesPage, openNoteEditor, nextTwoMinutes, openReadToMe } from "./notes.js";
 import { openTeachBack, openExamRescue } from "./lab.js";
 import { subjectStyle, subjectSymbol, eventType } from "./look.js";
-import { openPlanner, openWeekPlan, openTaskComposer, planWeekRow, setPlannerHooks, toggleTask } from "./planner.js";
+import { openPlanner, openWeekPlan, openTaskComposer, planWeekRow, setPlannerHooks, toggleTask, reopened } from "./planner.js";
 import { subjectsCardHtml, handleSubjectTap, openMaterials } from "./subjects.js";
-import { openSearch, openJournal, openTimetable, openEventForm, openDebrief, openFocusSetup, openClassWarmUp, setPageHooks, isMono, stamp } from "./pages.js";
+import { openSearch, openJournal, openTimetable, openEventForm, openDebrief, openFocusSetup, openClassWarmUp, setPageHooks, isMono, stamp, lessonNumbers } from "./pages.js";
 import { renderCoach, freshCoach, talkItThrough, setCoachHooks, openNoteInCoach } from "./coach.js";
 import { openWeekRecap, weekRecap, recapLine, miniBars, pendingWeekStory, markWeekStorySeen } from "./recap.js";
 import { autopilotCardHtml, handleAutopilotTap } from "./autopilot.js";
+import { studyStreak, streakPill, streakCard, streakPhrase } from "./streak.js";
 import { esc, speech, startExperience, startIntro, standalone, setCoachOpener } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -39,7 +40,7 @@ export function showTabs(tab = current) {
   if (D.store.get("session.tourPending", false)) {
     D.store.remove("session.tourPending");
     setTimeout(openTour, 700);
-  }
+  } else setTimeout(askAboutTest, 500);
 }
 
 function select(tab) {
@@ -68,6 +69,23 @@ export function toast(text) {
   toast.timer = setTimeout(() => (t.hidden = true), 2600);
 }
 
+// Session's own notification, drawn like iOS draws the app's: it drops in at
+// the top, a tap opens what it's about, a swipe up or a few seconds puts it away.
+function banner(title, text, open) {
+  $(".note-banner")?.remove();
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "note-banner";
+  el.innerHTML = `<img src="icons/icon-192.png" alt=""><span role="status"><b>${esc(title)}</b><small>${esc(text)}</small></span><time>now</time>`;
+  let from = null;
+  const away = () => { el.classList.add("away"); setTimeout(() => el.remove(), calm() ? 0 : 320); };
+  el.addEventListener("pointerdown", (e) => { from = e.clientY; });
+  el.addEventListener("pointermove", (e) => { if (from !== null && from - e.clientY > 18) { from = null; away(); } });
+  el.addEventListener("click", () => { if (el.classList.contains("away")) return; away(); open(); });
+  document.body.append(el);
+  setTimeout(() => { if (el.isConnected) away(); }, 7000);
+}
+
 // ======================================================================
 // HOME
 // ======================================================================
@@ -83,45 +101,58 @@ function ring(value, total, size = 64) {
 const I = {
   search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
   tray: '<svg viewBox="0 0 24 24"><path d="M3 13l2.5-7h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/><path d="M3 13h5l1 2h6l1-2h5"/></svg>',
-  play: '<svg viewBox="0 0 24 24"><path class="f" d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l10-6.2c.7-.4.7-1.4 0-1.8l-10-6.2c-.7-.4-1.6.1-1.6.9Z"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>',
   cardsClock: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="15" height="13" rx="2.5"/><path d="M3 9.5h15M7.5 13h.01M10.5 13h.01M13.5 13h.01"/><circle cx="18" cy="17.5" r="3.6" class="f-bg"/><path d="M18 15.8v1.9l1.2.8"/></svg>',
-  stack: '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11" rx="3" class="f"/><path d="M5.5 6h13M8 3h8"/></svg>',
-  talk: '<svg viewBox="0 0 24 24"><path class="f" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9A2.5 2.5 0 0 1 17 6.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3h0A2.5 2.5 0 0 1 3 11.5v-5Z"/><path d="M19 9h.5A1.5 1.5 0 0 1 21 10.5v5a1.5 1.5 0 0 1-1.5 1.5H19v2.5L15.5 17H12"/></svg>',
-  timer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13 9.5 9.5M12 3v2"/></svg>',
-  sparkles: '<svg viewBox="0 0 24 24"><path class="f" d="M11 4l1.6 5.4L18 11l-5.4 1.6L11 18l-1.6-5.4L4 11l5.4-1.6L11 4Z"/><path class="f" d="M18 2.5l.6 1.9 1.9.6-1.9.6-.6 1.9-.6-1.9-1.9-.6 1.9-.6.6-1.9Z"/></svg>',
-  notes: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 10h9M7.5 14h6"/></svg>',
+  stack: SF.stack,
+  talk: SF.talk,
+  timer: '<svg viewBox="0 0 24 24"><path d="M12 6.4V2.8a9.2 9.2 0 1 1-6.7 2.9"/><path class="f" d="M7.7 8.2c.2-.3.5-.3.8-.1l4.5 2.7a1.7 1.7 0 1 1-2.3 2.3L7.8 8.9c-.2-.3-.3-.5-.1-.7Z"/></svg>',
+  sparkles: SF.sparkles,
+  notes: '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M5.7 3.6h12.6a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H5.7a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3zM5.6 8.4a.7.7 0 0 0-.7.7v8.3a.8.8 0 0 0 .8.8h12.6a.8.8 0 0 0 .8-.8V9.1a.7.7 0 0 0-.7-.7zM7.9 10.9h8.3a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5zm0 3.6h5.4a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5z"/></svg>',
   map: '<svg viewBox="0 0 24 24"><path class="f" d="M3 6.5 8.5 4v14L3 20.5v-14ZM9.8 4l4.4 2.5v14L9.8 18V4ZM15.5 6.5 21 4v14l-5.5 2.5v-14Z"/></svg>',
-  checklist: '<svg viewBox="0 0 24 24"><circle cx="5" cy="7" r="2.6"/><path d="M3.9 7l.8.8 1.5-1.6"/><circle cx="5" cy="17" r="2.6"/><path d="M10 7h11M10 17h11"/></svg>',
+  checklist: '<svg viewBox="0 0 24 24"><circle class="f" cx="5.4" cy="7" r="4"/><path class="cut" style="stroke-width:1.5" d="m3.7 7.2 1.2 1.2 2.2-2.7"/><circle cx="5.4" cy="17.4" r="3.2" style="stroke-width:1.6"/><path style="stroke-width:1.9" d="M12.8 7h9M12.8 17.4h9"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   plusCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" class="f"/><path class="cut" d="M12 8v8M8 12h8"/></svg>',
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" class="f"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>',
-  bolt: '<svg viewBox="0 0 24 24"><path class="f" d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6l1-8Z"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M8 3v3.5M16 3v3.5M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01"/></svg>',
+  bolt: SF.bolt,
+  calendar: SF.calendar,
   calPlus: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="14" height="13" rx="3"/><path d="M3.5 9.5h14M7.5 3v3.5M13.5 3v3.5M19 15v6M16 18h6"/></svg>',
   cap: '<svg viewBox="0 0 24 24"><path class="f" d="M12 4 2 9l10 5 8-4v6h1.5V9L12 4Z"/><path d="M6 11.5v4c0 1.5 2.7 3 6 3s6-1.5 6-3v-4"/></svg>',
+  waves: '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="1.9"/><path d="M8.4 15.6a5 5 0 0 1 0-7.2M15.6 8.4a5 5 0 0 1 0 7.2M5.4 18.6a9.3 9.3 0 0 1 0-13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2"/></svg>',
+  bubbleCheck: '<svg viewBox="0 0 24 24"><path class="f" d="M5.5 3.5h13A2.5 2.5 0 0 1 21 6v9a2.5 2.5 0 0 1-2.5 2.5H12l-4.6 3.7c-.4.3-.9 0-.9-.4v-3.3h-1A2.5 2.5 0 0 1 3 15V6a2.5 2.5 0 0 1 2.5-2.5Z"/><path class="cut" d="m8.6 10.7 2.4 2.4 4.6-5"/></svg>',
   target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" class="f"/></svg>',
   trend: '<svg viewBox="0 0 24 24"><path d="M3.5 17.5 9 12l4 3.5 7.5-8"/><path d="M15.5 7.5h5v5"/></svg>',
   book: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
-  books: '<svg viewBox="0 0 24 24"><path class="f" d="M3 4h4v16H3zM8.5 6h4v14h-4zM14 5.2l3.6-1 3.9 14.6-3.6 1z"/></svg>',
+  books: '<svg viewBox="0 0 24 24"><path class="f" d="M3.2 5.6h2a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1ZM14 3h2.2a1 1 0 0 1 1 1v15.600a1 1 0 0 1-1 1H14a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM18.600 5.500l1.500-.15a1 1 0 0 1 1.100.9l1.300 13a1 1 0 0 1-.9 1.100l-1.500.15a1 1 0 0 1-1.100-.9l-1.300-13a1 1 0 0 1 .9-1.100Z"/><path class="f" fill-rule="evenodd" d="M8.100 8.400h3.100a1 1 0 0 1 1 1v10.200a1 1 0 0 1-1 1H8.100a1 1 0 0 1-1-1V9.400a1 1 0 0 1 1-1Zm.5 1.900v1.100h2.100v-1.100Zm0 7.300v1.100h2.100v-1.100Z"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
   arrow: '<svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path class="f" d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6Z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>',
-  hand: '<svg viewBox="0 0 24 24"><path class="f" d="M7 11V5.5a1.5 1.5 0 0 1 3 0V10V4a1.5 1.5 0 0 1 3 0v6V5a1.5 1.5 0 0 1 3 0v6.5-3a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L3.3 14a1.6 1.6 0 0 1 2.6-1.8L7 13.5V11Z"/></svg>',
+  // SF Symbols' bell.badge.fill and tray.full.fill, the two rows in Settings
+  bellBadge: '<svg viewBox="0 0 24 24"><path class="f" d="M13.7 3.2A4.9 4.9 0 0 0 17.8 9.9c.3 3 1 4.3 2.3 5.7.9 1 .4 2.2-.9 2.2H4.8c-1.3 0-1.8-1.2-.9-2.2 1.5-1.7 2.1-3.2 2.3-6.6.2-3.1 1.8-5.2 4.1-5.9a2 2 0 0 1 3.4.1Z"/><circle class="f" cx="18" cy="5.6" r="3.5"/><path class="f" d="M9.2 19.3h5.6a2.8 2.8 0 0 1-5.6 0Z"/></svg>',
+  trayFull: '<svg viewBox="0 0 24 24"><path class="f" d="M1.8 13.2h5.7c.4 0 .7.3.8.7a3.8 3.8 0 0 0 7.4 0c.1-.4.4-.7.8-.7h5.7v4.2a2.6 2.6 0 0 1-2.6 2.6H4.4a2.6 2.6 0 0 1-2.6-2.6Z"/><path style="stroke-width:1.7" d="M2.7 12.2l2.6-5.9a2.4 2.4 0 0 1 2.2-1.5h9a2.4 2.4 0 0 1 2.2 1.5l2.6 5.9M7.4 10.2h9.2M8.3 7.6h7.4"/></svg>',
+  hand: '<svg viewBox="0 0 24 24"><path style="stroke-width:2.7" d="M7.2 12V5.6M10.7 11V3.4M14.2 11V4M17.6 12V6.4"/><path class="f" d="M5.85 11h13.1v2.2l1.3-2.1c.6-1 1.7-1.2 2.4-.8.7.5.8 1.4.4 2.3l-2.7 5.6c-1.5 3.1-3.9 4.6-7.3 4.6-4.5 0-7.2-2.9-7.2-7.3z"/></svg>',
+  shareFill: '<svg viewBox="0 0 24 24"><path class="f" d="M10.8 9.2H7A3.5 3.5 0 0 0 3.5 12.7v6A3.5 3.5 0 0 0 7 22.2h10a3.5 3.5 0 0 0 3.5-3.5v-6A3.5 3.5 0 0 0 17 9.2h-3.8v5.2a1.2 1.2 0 0 1-2.4 0z"/><path style="stroke-width:2.2" d="M12 14.3V2.6M8.2 6.2 12 2.4l3.8 3.8"/></svg>',
+  trashFill: '<svg viewBox="0 0 24 24"><path style="stroke-width:2.2" d="M3.4 6.1h17.2M8.8 5.8V4.4c0-.9.7-1.6 1.6-1.6h3.2c.9 0 1.6.7 1.6 1.6v1.4"/><path class="f" d="M4.8 7.6h14.4l-.9 12a2.7 2.7 0 0 1-2.7 2.5H8.4a2.7 2.7 0 0 1-2.7-2.5z"/><path class="cut" style="stroke-width:1.5" d="m9 10.5.3 8M12 10.5v8M15 10.5l-.3 8"/></svg>',
+  lockShield: '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="m12 .8 8.6 3.3c.5.2.8.6.8 1.1v7c0 5.3-3.7 8.7-9.4 11.1C6.3 20.9 2.6 17.5 2.6 12.2v-7c0-.5.3-.9.8-1.1Zm-3.2 9.8c-.8.1-1.2.5-1.2 1.3v4.2c0 .9.5 1.4 1.4 1.4h6c.9 0 1.4-.5 1.4-1.4v-4.2c0-.8-.4-1.2-1.2-1.3V8.8a3.2 3.2 0 0 0-6.4 0Zm1.5 0V8.9a1.7 1.7 0 0 1 3.4 0v1.7z"/></svg>',
+  docUp: '<svg viewBox="0 0 24 24"><path class="f" d="M7.2 1.5h5.3v6.2a2.3 2.3 0 0 0 2.3 2.3H20.5v9.3a3.2 3.2 0 0 1-3.2 3.2H7.2A3.2 3.2 0 0 1 4 19.3V4.7a3.2 3.2 0 0 1 3.2-3.2ZM14.3 2l5.9 6.2h-5a.9.9 0 0 1-.9-.9z"/><path class="cut" style="stroke-width:1.9" d="M12.2 19.3v-6M9.5 15.7l2.7-2.7 2.7 2.7"/></svg>',
+  upRight: '<svg viewBox="0 0 24 24"><path d="M6.5 17.5 17.5 6.5M8.5 6.5h9v9"/></svg>',
   access: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="7.3" r="1.4" class="f"/><path d="M7.5 10h9M12 10v4l-2.5 4M12 14l2.5 4"/></svg>',
   question: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="m6.5 12.5 3.5 3.5 7.5-8"/></svg>',
   checkCircle: '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="m7.5 12.3 3 3 6-6.6"/></svg>',
-  brain: '<svg viewBox="0 0 24 24"><path class="f" d="M9 3.5a3.5 3.5 0 0 0-3.4 4.3A3.6 3.6 0 0 0 4 14.5a3.5 3.5 0 0 0 4 5.3V21h3V4.3A3.5 3.5 0 0 0 9 3.5Zm6 0a3.5 3.5 0 0 1 3.4 4.3 3.6 3.6 0 0 1 1.6 6.7 3.5 3.5 0 0 1-4 5.3V21h-3V4.3a3.5 3.5 0 0 1 2-.8Z"/></svg>',
+  brain: '<svg viewBox="0 0 24 24"><path class="f" d="M13 1.500c5 0 8.800 3.700 8.800 8.500 0 2.700-1 4.700-2.300 6.300v4.200c0 1.200-2.300 2-5 2s-4.800-.8-4.800-2v-1.700H7.600c-1.500 0-2.300-.8-2.300-2.200v-2.300H4.200c-.8 0-1.100-.6-.8-1.300l1.500-3.300C5 5 8.300 1.500 13 1.500Z"/><path class="f" style="fill:#26222c" d="M12.600 4.200c1-.5 2-.3 2.700.2 1.300-.3 2.500.3 2.900 1.300 1.200.5 1.700 1.700 1.400 2.800.5 1.200-.1 2.500-1.300 2.900-.3 1-1.300 1.600-2.400 1.400l-1.300-1.500-1.500.5c-.9.700-2.200.500-2.800-.4-1.300 0-2.200-1-2-2.200-.7-1.100-.2-2.400.9-2.800.3-1.200 1.500-1.900 2.700-1.600Z"/><path style="stroke-width:1.300" d="M11.200 6.600c.900-.3 1.800.1 2 .9M15.500 5.700c-.9.7-.9 1.800 0 2.400.8.500.8 1.500 0 2M10.300 9.700c.800.4 1.700.1 2.100-.6M17.800 7.700c-.5.300-.6.900-.3 1.400"/></svg>',
+  bookPages: '<svg viewBox="0 0 24 24"><path class="f" d="M17.200 5.600h.9a2 2 0 0 1 2 2v11.900a2 2 0 0 1-2 2H9.800a2 2 0 0 1-1.500-.7l7.300-.6a2 2 0 0 0 1.800-2.200Z"/><path class="f" d="m5.700 4.800 8.200-1.600a2 2 0 0 1 2.300 1.600l.1 12.300a2 2 0 0 1-1.700 2L6.400 20.300a2 2 0 0 1-2.300-1.900L4.100 6.800a2 2 0 0 1 1.600-2Z"/><path style="stroke:var(--tile);stroke-width:1.300" d="m7 8.700 6.200-1M7 11.500l6.200-1M7 14.300l6.200-1M7 17l3.500-.6"/></svg>',
+  calClock: '<svg viewBox="0 0 24 24"><rect x="2.800" y="4.200" width="16" height="14.600" rx="3"/><path class="f" d="M2.800 9V7.200a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3V9Z"/><path style="stroke-width:1.700" d="M9.300 11.800h.01M12.300 11.800h.01M15.300 11.800h.01M6.300 14.900h.01M9.300 14.900h.01M12.300 14.900h.01"/><circle class="f" cx="18" cy="17" r="6" style="fill:var(--tile)"/><circle class="f" cx="18" cy="17" r="4.800"/><path style="stroke:var(--tile);stroke-width:1.500" d="M18 14.300V17h-2"/></svg>',
+  chartLine: '<svg viewBox="0 0 24 24"><path d="M3.300 3.800v15.400h16.900"/><path style="stroke-width:1.700" d="m3.600 12.800 4.900-4 4.700 3.900 6.700-4.300"/><path class="f" d="M10.300 8.800a1.800 1.800 0 1 1-3.600 0 1.800 1.800 0 0 1 3.600 0ZM15 12.700a1.800 1.800 0 1 1-3.600 0 1.800 1.800 0 0 1 3.600 0ZM21.700 8.400a1.800 1.800 0 1 1-3.600 0 1.800 1.800 0 0 1 3.600 0Z"/></svg>',
   alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="f"/><path class="cut" d="M12 7v6M12 16.5h.01"/></svg>',
-  langA: '<svg viewBox="0 0 24 24"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5v-9Z"/><path class="cut" d="m8.8 14 3.2-8 3.2 8M10 11.2h4"/></svg>',
+  langA: SF.bubbleA,
   playCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" class="f"/><path class="cut-f" d="M10 8.2v7.6l6-3.8-6-3.8Z"/></svg>',
-  docPlus: '<svg viewBox="0 0 24 24"><path d="M14 3H8a2.5 2.5 0 0 0-2.5 2.5V11M14 3l5 5M14 3v5h5v10.5A2.5 2.5 0 0 1 16.5 21H12"/><circle cx="7" cy="17.5" r="4" class="f"/><path class="cut" d="M7 15.5v4M5 17.5h4"/></svg>',
-  spark4: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2c.6 4.7 2.9 7.4 8 8-5.1.6-7.4 3.3-8 8-.6-4.7-2.9-7.4-8-8 5.1-.6 7.4-3.3 8-8Z"/></svg>',
+  docPlus: '<svg viewBox="0 0 24 24"><path d="M10.2 21.2H17a2.7 2.7 0 0 0 2.7-2.7V9.3L13 2.5H9.4A2.7 2.7 0 0 0 6.7 5.2v7.3M13 2.7v4.5c0 1.2.9 2.1 2.1 2.1h4.4"/><circle class="f" cx="6.4" cy="18" r="4.7"/><path class="cut" style="stroke-width:1.5" d="M6.4 15.6v4.8M4 18h4.8"/></svg>',
+  spark4: '<svg viewBox="4 2 16 16"><path class="f" d="M12 2c.6 4.7 2.9 7.4 8 8-5.1.6-7.4 3.3-8 8-.6-4.7-2.9-7.4-8-8 5.1-.6 7.4-3.3 8-8Z"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g></svg>',
   flag: '<svg viewBox="0 0 24 24"><path d="M5 21.5V3.5M5 4.5h14.5l-2.5 4.5 2.5 4.5H5"/><path class="f" d="M5 4.5h4v3H5zM9 7.5h4v3H9zM13 4.5h4v3h-4zM5 10.5h4v3H5zM13 10.5h4.5v3H13z"/></svg>',
   flagFill: '<svg viewBox="0 0 24 24"><path d="M5.5 21.5V4"/><path class="f" d="M5.5 4c4-2 8 2 13 0v9.5c-5 2-9-2-13 0z"/></svg>',
-  flame: '<svg viewBox="0 0 24 24"><path class="f" d="M12.5 2c.5 3.5 5.5 6 5.5 11.5A6.2 6.2 0 0 1 12 20a6.2 6.2 0 0 1-6-6.5C6 10.5 8 9 8.5 6.5c1.3.7 2 1.8 2.2 3C12 7.5 12.8 5 12.5 2Z"/></svg>',
+  flame: '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M10.8 2.2c.2-.7.9-.9 1.5-.5 4.4 3.2 7.4 7.6 7.4 12.3 0 5-3.2 8.3-7.7 8.3-4.4 0-7.7-3-7.7-7.5 0-2.7 1.2-5 2.9-6.6.5-.4 1.2-.2 1.3.4.2.8.6 1.5 1.2 2 1.3-2.4 1.7-5.3 1.1-8.4ZM12.2 12.2c.2-.4.6-.4.9-.1 1.7 1.4 2.6 2.9 2.6 4.4 0 2-1.5 3.4-3.6 3.4s-3.7-1.3-3.7-3.3c0-1 .4-1.8 1-2.5.3-.3.8-.2.9.2.1.4.3.7.6.9.7-.8 1.2-1.8 1.3-3Z"/></svg>',
   clockFill: '<svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="M12 6.8V12l3.2 2"/></svg>',
   circle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>',
   dashCircle: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="3.4 3.660"/></svg>',
@@ -189,14 +220,16 @@ function renderHome() {
   const dateCaps = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
   const due = D.dueCards();
   const total = D.cards.all().length;
-  const notesCount = D.library.all().length;
+  const notesCount = D.library.all().filter((n) => !n.file).length;
   const lang = homeLanguage();
+  const streak = studyStreak();
   const goalPct = Math.min(1, D.minutesOn(D.today()) / Math.max(D.settings.goal(), 1));
   const allTasks = D.tasks.all();
-  const todayTasks = allTasks.filter((t) => t.due === D.today()).sort((a, b) => (a.done === b.done ? 0 : a.done ? 1 : -1));
+  const todayTasks = allTasks.filter((t) => t.due === D.today() && !t.archivedAt)
+    .sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.time || "18:00").localeCompare(b.time || "18:00")));
   const doneToday = todayTasks.filter((t) => t.done).length;
   const shownTasks = todayTasks.slice(0, 2);
-  const overdue = allTasks.filter((t) => !t.done && t.due < D.today());
+  const overdue = allTasks.filter((t) => !t.done && !t.archivedAt && t.due < D.today());
   const nowMs = Date.now();
   const at = (date, time) => new Date(`${date}T${time || "23:59"}:00`).getTime();
   const radar = [
@@ -218,7 +251,7 @@ function renderHome() {
   // each one a door to a part of SESSION (HomeView in the app)
   el.innerHTML = `
     <header class="home-head hx">
-      <div class="hx-row"><p class="date-caps">${dateCaps}</p><p class="flow ${goalPct >= 1 ? "secured" : ""}">${I.spark4}${goalPct >= 1 ? "FLOW SECURED" : "FLOW ONLINE"}</p></div>
+      <div class="hx-row"><p class="date-caps">${dateCaps}</p>${streak.current() > 0 ? streakPill(streak) : `<p class="flow ${goalPct >= 1 ? "secured" : ""}">${I.spark4}${goalPct >= 1 ? "FLOW SECURED" : "FLOW ONLINE"}</p>`}</div>
       <div class="hx-row mid">
         <div class="hx-id"><h1 class="logo" tabindex="-1">SESSION</h1><p class="tagline">Learn in Flow.</p></div>
         <div class="hh-btns">
@@ -246,16 +279,16 @@ function renderHome() {
     </button>` : ""}
 
     ${checkIn ? `
-    <button class="acard checkin-row lum hw" data-col="r" style="--acc:#ff9f0a" type="button" data-assess="${checkIn.id}" aria-label="Quick check-in. How did ${esc(checkIn.title)} go?">
-      <span class="ci-ico" aria-hidden="true">${I.check}</span>
+    <button class="acard checkin-row lum hw" data-col="r" style="--acc:#ff9230" type="button" data-assess="${checkIn.id}" aria-label="Quick check-in. How did ${esc(checkIn.title)} go?">
+      <span class="ci-ico" aria-hidden="true">${I.bubbleCheck}</span>
       <span class="ci-text"><small class="ci-caps">Quick check-in</small><b>How did ${esc(checkIn.title)} go?</b><small>Reflect, skip, or move it if the date changed.</small></span>
       ${I.chev}
     </button>` : ""}
 
     <div class="hw-grid" data-col="l">
       <article class="acard lum hw hw-lang" style="--acc:#fa7366">
-        <button class="hw-lang-open" type="button" data-act="languages" aria-label="Languages, ${esc(lang.course.name)}. ${lang.started ? `Level ${lang.p.level}, ${lang.p.knownCount} words known` : "Not started yet"}. Next word: ${esc(word.term)}${word.meaning ? `, ${esc(word.meaning)}` : ""}. Opens your language path">
-          <span class="hw-label" style="--hc:var(--coral)">${I.langA}<span>Languages</span></span>
+        <button class="hw-lang-open" type="button" data-act="languages" aria-label="Languages, ${esc(lang.course.name)}. ${lang.streak > 0 ? `${streakPhrase(lang.streak)}. ` : ""}${lang.started ? `Level ${lang.p.level}, ${lang.p.knownCount} words known` : "Not started yet"}. Next word: ${esc(word.term)}${word.meaning ? `, ${esc(word.meaning)}` : ""}. Opens your language path">
+          <span class="hw-label" style="--hc:var(--coral)">${I.langA}<span>Languages</span>${lang.streak > 0 ? `<span class="hw-flame">${D.studiedWordsToday() ? SF.flame : SF.flameOpen}${lang.streak}</span>` : ""}</span>
           <b class="hw-title">${esc(lang.course.name)}</b>
           <span class="wordpair" aria-hidden="true"><span class="wc back">${esc(word.meaning || "…")}</span><span class="wc front">${esc(word.term)}</span></span>
           <span class="hw-lang-foot">${lang.needsLevel
@@ -271,55 +304,112 @@ function renderHome() {
         <span class="hw-sico">${I.stack}</span>${due.length ? `<em class="hw-badge">${due.length}</em>` : ""}
         <span class="hw-stext"><b>Review</b><small>${reviewLine}</small></span>
       </button>
-      <button class="acard lum hw hw-small" style="--acc:#ff9f0a;--k:#ff9f0a" type="button" data-act="notes" aria-label="Notes. ${notesLine}">
+      <button class="acard lum hw hw-small" style="--acc:#ff9230;--k:#ff9230" type="button" data-act="notes" aria-label="Notes. ${notesLine}">
         <span class="hw-sico">${I.notes}</span>
         <span class="hw-stext"><b>Notes</b><small>${notesLine}</small></span>
       </button>
     </div>
 
-    ${inColumn("l", subjectsCardHtml())}
+    ${inColumn("b", subjectsCardHtml())}
 
     <article class="acard lum hw hw-medium tp-card" data-col="r" style="--acc:#b59cf0">
       <div class="tp-head">
         <button class="tp-headlink" type="button" data-act="${overdue.length ? "planner-overdue" : "planner"}" aria-label="Today’s Plan. ${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "Nothing planned"}. Opens all your tasks">
           <span class="hw-label" style="--hc:var(--lav)">${I.checklist}<span>Today’s Plan</span></span>
-          <span class="hw-title">${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "Nothing planned"}${I.chev}</span>
-          ${overdue.length ? `<small class="tp-overdue">${overdue.length} to replan</small>` : ""}
+          <span class="hw-title">${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "Nothing planned"}${I.chev}${overdue.length ? `<small class="tp-overdue">${overdue.length} to replan</small>` : ""}</span>
         </button>
         <div class="tp-tools">${todayTasks.length ? planRing(doneToday, todayTasks.length) : ""}
           <button class="tp-add" type="button" data-act="plan-menu" aria-label="Add study task">${I.plus}</button></div>
       </div>
       ${!todayTasks.length ? `<p class="muted small">Plan the whole week at once, or add one task.</p>
-        <div class="tp-empty-btns"><button class="btn purple" type="button" data-plan-week>${I.plusCircle}<span>Plan my week</span></button>
+        <div class="tp-empty-btns"><button class="btn purple" type="button" data-plan-week>${I.calClock}<span>Plan my week</span></button>
           <button class="round-btn glassy tp-one" type="button" data-act="add-item" aria-label="Add one task">${I.plus}</button></div>`
-        : doneToday === todayTasks.length ? `<p class="tp-alldone">${I.check}<span>All done for today</span></p>`
-        : `<ul class="tw-list">${shownTasks.map(widgetTaskRow).join("")}</ul>`}
+        : doneToday === todayTasks.length ? `<p class="tp-alldone">${I.check}<span>All done for today</span></p><ul class="tw-list"></ul>`
+        : `<ul class="tw-list">${shownTasks.map((t) => widgetTaskRow(t)).join("")}</ul>`}
     </article>
 
     <div class="hw-halves" data-col="r">
-      <button class="acard lum hw hw-square dr-sq" style="--acc:#ff375f" type="button" data-tab-go="schedule" aria-label="Deadline Radar. ${radar.length ? radar.map((r) => esc(r.title)).join(", ") : "All clear"}. Opens Schedule">
-        <span class="hw-label" style="--hc:#ff375f">${I.target}<span>Deadline Radar</span></span>
-        ${radar.length ? radar.map((r) => `<span class="drs-item" style="--k:${r.kind === "test" ? "#ffd60a" : "#ccd1fa"}"><b>${esc(r.title)}</b><small data-until="${r.when}">${relative(r.when)}</small></span>`).join("")
+      <button class="acard lum hw hw-square dr-sq ${radar.length === 2 ? "two" : ""}" style="--acc:#ff375f" type="button" data-tab-go="schedule" aria-label="Deadline Radar. ${radar.length ? radar.map((r) => esc(r.title)).join(", ") : "All clear"}. Opens Schedule">
+        <span class="hw-label" style="--hc:#ff375f">${I.waves}<span>Deadline Radar</span></span>
+        ${radar.length === 1 ? soloDeadline(radar[0]) : radar.length ? radar.map((r) => `<span class="drs-item" style="--k:${r.kind === "test" ? eventType(r).color : "#ccd1fa"}"><b>${esc(r.title)}</b><small data-until="${r.when}">${relative(r.when)}</small></span>`).join("")
           : `<span class="drs-clear">${I.check}<b>All clear</b><small>Nothing due soon</small></span>`}
       </button>
       ${autopilotCardHtml()}
     </div>`;
   cardColumns(el);
+  el.querySelectorAll(".wc, .sj-text b").forEach(fitWord);
+  fillPlan(el, todayTasks);
+}
+
+// The plan shows as many rows as it has room for: today's tasks, then the ones
+// of the days after (TodayPlanCard in the app). Held sideways an iPad has more.
+function fillPlan(el, todayTasks) {
+  const list = $(".tw-list", el);
+  if (!list) return;
+  const card = list.closest(".tp-card");
+  const today = D.today();
+  const later = D.tasks.all().filter((t) => !t.done && !t.archivedAt && t.due > today && t.due <= D.dayString(7))
+    .sort((a, b) => `${a.due} ${a.time || "18:00"}`.localeCompare(`${b.due} ${b.time || "18:00"}`));
+  // what was left behind, the latest first: next to today's tasks, so it isn't only a number
+  const behind = D.tasks.all().filter((t) => !t.done && !t.archivedAt && t.due < today)
+    .sort((a, b) => `${b.due} ${b.time || "18:00"}`.localeCompare(`${a.due} ${a.time || "18:00"}`));
+  const more = [...(list.children.length ? todayTasks.slice(2) : []), ...behind, ...later];
+  const most = list.children.length ? 5 : 4;  // once today is done: only what comes next
+  while (list.children.length < most && more.length) {
+    const before = card.offsetHeight;
+    list.insertAdjacentHTML("beforeend", widgetTaskRow(more.shift(), today));
+    const room = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom) - list.getBoundingClientRect().bottom;
+    if (card.offsetHeight > before || room < -1) { list.lastElementChild.remove(); break; }
+  }
+  if (!list.children.length) list.remove();
+}
+
+// One thing ahead has the whole Deadline Radar: how long until then, large, and what it is.
+function soloDeadline(r) {
+  const day = r.kind === "test" ? r.date : r.due;
+  const days = D.daysBetween(D.today(), day);
+  const on = D.toDate(day).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return `<span class="drs-solo" style="--k:${r.kind === "test" ? eventType(r).color : "#ccd1fa"}">
+    <span class="drs-count ${days > 1 ? "" : "word"}"><b>${days <= 0 ? "Today" : days === 1 ? "Tomorrow" : days}</b>${days > 1 ? "<i>days</i>" : ""}</span>
+    <strong>${esc(r.title)}</strong><small>${on}${r.time ? ` at ${r.time}` : ""}</small></span>`;
+}
+
+// a long word gets smaller letters rather than losing its end
+// (minimumScaleFactor in the app)
+function fitWord(card) {
+  const full = parseFloat(getComputedStyle(card).fontSize);
+  for (let size = full; card.scrollWidth > card.clientWidth && size > full * 0.6; ) card.style.fontSize = `${size -= full * 0.04}px`;
 }
 
 // a task on the Today's Plan widget: check it, or start focus on it
-function widgetTaskRow(t) {
-  return `<li class="tw-row ${t.done ? "done" : ""}">
+function widgetTaskRow(t, today = "") {
+  const behind = today && t.due < today;
+  const day = !today || t.due === today ? "" : t.due === D.dayString(1) ? "Tomorrow" : t.due === D.dayString(-1) ? "Yesterday"
+    : D.toDate(t.due).toLocaleDateString("en-US", t.due < D.dayString(-6) ? { month: "short", day: "numeric" } : { weekday: "long" });
+  return `<li class="tw-row ${t.done ? "done" : ""} ${behind ? "behind" : ""}">
     <button class="tp-check" type="button" data-toggle-task="${t.id}" aria-label="${t.done ? "Mark as not done" : "Mark as done"}: ${esc(t.title)}">${t.done ? I.check : ""}</button>
-    <span class="tw-text"><b>${esc(t.title)}</b><small>${esc([`${t.minutes || 25} min`, t.subject].filter(Boolean).join(" · "))}</small></span>
+    <span class="tw-text"><b>${esc(t.title)}</b><small>${esc([day, `${t.minutes || 25} min`, t.subject].filter(Boolean).join(" · "))}</small></span>
     <button class="tp-play" type="button" data-focus-task="${t.id}" aria-label="Start focus for ${esc(t.title)}">${I.play}</button></li>`;
+}
+
+// a moment of joy over the plan when a task is ticked (TaskCelebrationToast in the app)
+function niceWork(title) {
+  const card = $("#view-home .tp-card");
+  if (!card) return;
+  const el = document.createElement("div");
+  el.className = "tp-nice";
+  el.setAttribute("role", "status");
+  el.innerHTML = `${SF.seal}<span><b>Nice work!</b><small>${esc(title)}</small></span>`;
+  card.append(el);
+  setTimeout(() => el.classList.add("away"), 1500);
+  setTimeout(() => el.remove(), 1800);
 }
 
 // how much of today is done, as a ring (PlanRing in the app)
 function planRing(done, total) {
-  const C = 2 * Math.PI * 16;
+  const C = 2 * Math.PI * 20;
   const f = total ? done / total : 0;
-  return `<svg class="tp-ring ${f >= 1 ? "full" : ""}" viewBox="0 0 40 40" aria-hidden="true"><circle class="tr-bg" cx="20" cy="20" r="16"/><circle class="tr-fg" cx="20" cy="20" r="16" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - f)}"/></svg>`;
+  return `<svg class="tp-ring ${f >= 1 ? "full" : ""}" viewBox="0 0 40 40" aria-hidden="true"><circle class="tr-bg" cx="20" cy="20" r="20"/><circle class="tr-fg" cx="20" cy="20" r="20" style="stroke-dasharray:${C};stroke-dashoffset:${C * (1 - f)}"/></svg>`;
 }
 
 function classRow(c, pill, live, note) {
@@ -336,6 +426,8 @@ let focusTimer = null;
 
 const active = () => D.store.get("session.focusActive", null);
 const setActive = (v) => (v ? D.store.set("session.focusActive", v) : D.store.remove("session.focusActive"));
+// Opened again with nothing running, Focus starts like the app does: 25 minutes and the most important task.
+if (!active()) for (const key of ["focusLength", "focusTask", "focusTaskId", "focusOwn", "focusChallenge"]) D.store.remove(`session.${key}`);
 
 function elapsed(a) {
   const pausedNow = a.pausedAt ? Date.now() - a.pausedAt : 0;
@@ -346,13 +438,13 @@ function elapsed(a) {
 Object.assign(I, {
   updown: '<svg viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>',
   reset: '<svg viewBox="0 0 24 24"><path d="M5.3 8.2A8 8 0 1 1 4 12.6"/><path d="M4.6 3.3v5.200h5.200"/></svg>',
-  gear: '<svg viewBox="0 0 24 24"><path d="M10.3 3.6a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.4 1l.9-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.9a1.8 1.8 0 0 0 1 2.4l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.4l.4.9a1.8 1.8 0 0 1-2.4 2.4l-.9-.4a1.8 1.8 0 0 0-2.4 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.4-1l-.9.4a1.8 1.8 0 0 1-2.4-2.4l.4-.9a1.8 1.8 0 0 0-1-2.4l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.4l-.4-.9a1.8 1.8 0 0 1 2.4-2.4l.9.4a1.8 1.8 0 0 0 2.4-1z"/><circle cx="12" cy="12" r="3"/></svg>',
-  sliders: '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><path class="f" fill-rule="evenodd" d="M10.3 3.6a1.8 1.8 0 0 1 3.4 0l.3.9a1.8 1.8 0 0 0 2.4 1l.9-.4a1.8 1.8 0 0 1 2.4 2.4l-.4.9a1.8 1.8 0 0 0 1 2.4l.9.3a1.8 1.8 0 0 1 0 3.4l-.9.3a1.8 1.8 0 0 0-1 2.4l.4.9a1.8 1.8 0 0 1-2.4 2.4l-.9-.4a1.8 1.8 0 0 0-2.4 1l-.3.9a1.8 1.8 0 0 1-3.4 0l-.3-.9a1.8 1.8 0 0 0-2.4-1l-.9.4a1.8 1.8 0 0 1-2.4-2.4l.4-.9a1.8 1.8 0 0 0-1-2.4l-.9-.3a1.8 1.8 0 0 1 0-3.4l.9-.3a1.8 1.8 0 0 0 1-2.4l-.4-.9a1.8 1.8 0 0 1 2.4-2.4l.9.4a1.8 1.8 0 0 0 2.4-1zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24"><path d="M2.6 5.6h11M18.6 5.6h2.8M2.6 12h2.8M10.4 12h11M2.6 18.4h11M18.6 18.4h2.8"/><circle cx="16.1" cy="5.6" r="2.5"/><circle cx="7.9" cy="12" r="2.5"/><circle cx="16.1" cy="18.4" r="2.5"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" class="f"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" class="f"/></svg>',
   chevLeft: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
   chevRight: '<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 10.5H6.5A2.5 2.5 0 0 0 4 13v5.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V13a2.5 2.5 0 0 0-2.5-2.5H16"/></svg>',
-  ttStack: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="6" rx="2" class="f"/><rect x="3.5" y="13" width="17" height="6" rx="2" class="f"/></svg>',
+  ttStack: '<svg viewBox="0 0 24 24"><rect x="1.8" y="2.8" width="20.4" height="8.4" rx="1.6" class="f"/><rect x="1.8" y="12.8" width="20.4" height="8.4" rx="1.6" class="f"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2.5" class="f"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>',
   compose: '<svg viewBox="0 0 24 24"><path d="M11 4.5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-4"/><path d="M17.5 3.5a2 2 0 0 1 3 3L12 15l-4 1 1-4 8.5-8.5Z"/></svg>',
   history: '<svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.7h3.7M12 8v4.5l3 2"/></svg>',
@@ -398,30 +490,35 @@ const challenge = () => CHALLENGE[D.store.get("session.focusChallenge", "")] || 
 let unlinked = false; // "Focus without a linked task" was chosen, so none is picked for you
 const clock2 = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, "0")}`;
 
+// what can be focused on: high priority first, then the one due soonest
+const TASK_RANK = { high: 3, normal: 2, low: 1 };
+const openFocusTasks = () => D.tasks.all().filter((t) => !t.done && !t.archivedAt)
+  .sort((x, y) => (TASK_RANK[y.priority || "normal"] - TASK_RANK[x.priority || "normal"]) || `${x.due} ${x.time || "18:00"}`.localeCompare(`${y.due} ${y.time || "18:00"}`));
+
 // one screen for every state, like the app: getting ready, running and paused
 function renderFocus() {
   const el = $("#view-focus");
   const a = active();
+  // the time ran out while something else was open: its debrief waited for you here
+  if (a && !a.pausedAt && totalOf(a) - elapsed(a) <= 0) { endFocus(true); return; }
   const running = Boolean(a && !a.pausedAt);
   const length = a ? a.minutes : Math.min(90, Math.max(5, D.store.get("session.focusLength", 25)));
   // like the app: with no task linked, the most important open one is (high
   // priority first, then the one due soonest)
   const linkedNow = D.tasks.all().find((x) => x.id === D.store.get("session.focusTaskId", null) && !x.done);
   if (!a && !linkedNow && !unlinked && !D.store.get("session.focusOwn", false)) {
-    const rank = { high: 3, normal: 2, low: 1 };
-    const first = D.tasks.all().filter((x) => !x.done)
-      .sort((x, y) => (rank[y.priority || "normal"] - rank[x.priority || "normal"]) || `${x.due} ${x.time || "23:59"}`.localeCompare(`${y.due} ${y.time || "23:59"}`))[0];
+    const first = openFocusTasks()[0];
     D.store.set("session.focusTask", first?.title || "");
     if (first) D.store.set("session.focusTaskId", first.id); else D.store.remove("session.focusTaskId");
   }
-  const task = a ? a.task : D.store.get("session.focusTask", "");
+  const task = a ? a.task : linkedNow?.title || D.store.get("session.focusTask", "");
   const linked = D.tasks.all().find((t) => t.id === (a ? a.taskId : D.store.get("session.focusTaskId", null)));
   // the icon takes the linked task's priority colour, like the app
   const foTone = !task ? "mist" : linked?.priority === "high" ? "high" : linked?.priority === "low" ? "low" : "normal";
-  // everything the student has done, not the sample week's made-up sessions
-  const own = D.log.all().filter((e) => !e.sample);
-  const ownMinutes = own.reduce((s, e) => s + Math.max(1, Math.ceil((e.seconds || 0) / 60)), 0);
+  const total = D.focusTotals();
   const left = a ? Math.max(0, totalOf(a) - elapsed(a)) : length * 60;
+  // what else is waiting, where an iPad has room for it: one tap picks it
+  const waiting = openFocusTasks().filter((x) => x.id !== linked?.id).slice(0, 4);
   const [title, next] = challenge();
   el.innerHTML = `
     <header class="tab-head with-a11y focus-tab-head">
@@ -431,44 +528,72 @@ function renderFocus() {
       <p class="muted lead">${next}</p>
     </header>
 
-    <article class="acard focus-setup ${a ? "locked" : ""}" data-col="r">
+    <article class="acard focus-setup ${a ? "locked" : ""}" data-col="r" data-grows>
       <button class="focus-on" type="button" data-act="pick-focus-task" ${a ? "disabled" : ""}>
         <span class="fo-ico ${foTone}">${task ? I.checklist : FO_SCOPE}</span>
         <span class="fo-text"><small>Focus on</small><b>${esc(task || "Choose one clear task")}</b></span>
         <span class="updown">${I.updown}</span>
       </button>
+      ${waiting.length ? `<div class="fo-next"><p class="caps-gray">Or one of these</p>${waiting.map((t) =>
+        `<button type="button" data-focus-pick="${t.id}" ${a ? "disabled" : ""}><i class="${t.priority || "normal"}"></i><b>${esc(t.title)}</b><small>${t.minutes || 25} min</small></button>`).join("")}</div>` : ""}
       <div class="len-head"><span class="caps-gray">Focus length</span><b class="lav-num" id="len-label">${length} min</b></div>
       <input class="slider" id="focus-len" type="range" min="5" max="90" step="5" value="${length}" ${a ? "disabled" : ""} style="--p:${((length - 5) / 85) * 100}%" aria-label="Focus length in minutes">
       <div class="len-foot"><span>5 min</span><span>${a ? "Reset to change" : "Slide to personalize"}</span><span>90 min</span></div>
     </article>
 
-    <div class="big-ring ${running ? "running" : ""}" data-col="l" role="timer" aria-label="Time remaining">
+    <div class="acard lum fo-panel ${running ? "live" : ""}" data-col="l">
+    <div class="big-ring ${running ? "running" : ""}" role="timer" aria-label="Time remaining">
       ${ringSvg(a ? left / totalOf(a) : 1)}
       <div class="br-text"><b id="f-time">${clock2(Math.ceil(left))}</b><small id="setup-sub">${running ? "Stay with the moment" : setupSub(length)}</small></div>
     </div>
 
-    <div class="begin-row" data-col="l">
+    <div class="begin-row">
       <button class="btn purple begin" type="button" data-act="${a ? "focus-pause" : "focus-start"}">${running ? I.pause : I.play}<span id="begin-label">${running ? "Pause" : a ? "Resume" : "Begin"}</span></button>
       <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
     </div>
-    ${a ? `<button class="finish-early" data-col="l" type="button" data-act="focus-finish">${I.flag}<span>Finish early &amp; reflect</span></button>` : ""}
+    ${a ? `<button class="finish-early" type="button" data-act="focus-finish">${I.flag}<span>Finish early &amp; reflect</span></button>` : ""}
+    </div>
 
     <article class="acard metrics3 focus-stats" data-col="r">
-      <div><i class="fs-ico" style="color:#ff9f0a">${I.flame}</i><b>${own.length}</b><span>Sessions</span></div><i></i>
-      <div><i class="fs-ico" style="color:#ccd1fa">${I.clockFill}</i><b>${ownMinutes}</b><span>Minutes</span></div><i></i>
+      <div><i class="fs-ico" style="color:#ff9230">${I.flame}</i><b>${total.sessions}</b><span>Sessions</span></div><i></i>
+      <div><i class="fs-ico" style="color:#ccd1fa">${I.clockFill}</i><b>${total.minutes}</b><span>Minutes</span></div><i></i>
       <div><i class="fs-ico" style="color:#b59ce3">${I.bolt}</i><b id="focus-mode">${length}m</b><span>Mode</span></div>
     </article>`;
   cardColumns(el);
+  sizeDial();
   if (a) tickFocus();
 }
 
+// On an iPad the dial is as large as the screen allows with its buttons under
+// it, and upright also what else is waiting above it. On an iPhone it makes room
+// instead, so Begin is always in sight above the tabs (dialScale in FocusView.swift).
+function sizeDial() {
+  const { paddingTop, paddingBottom } = getComputedStyle($("#tabs"));
+  const room = innerHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) + 32;
+  const el = $("#view-focus");
+  const tall = !isWide() && innerWidth >= 768 && room > 860;
+  const waiting = el.querySelectorAll(".fo-next button").length;
+  const left = isWide() ? room - 332 : room - 370 - 184 - (waiting ? 27 + waiting * 54 : 0);
+  el.classList.toggle("tall", tall);
+  let dial = Math.min(1.7, Math.max(1, left / 270));
+  if (!isWide() && !tall) {
+    el.style.setProperty("--dial", 1); // measured at its full size
+    const ring = $(".big-ring", el), bar = $(".tabbar")?.getBoundingClientRect().top;
+    const above = ring.getBoundingClientRect().top - $("#tabs").getBoundingClientRect().top;
+    dial = innerWidth < 768 && bar ? Math.min(1, Math.max(0.74, (bar - above - 22 - 58 - 10) / 270)) : 1;
+  }
+  el.style.setProperty("--dial", dial.toFixed(3));
+}
+addEventListener("resize", () => { if (current === "focus") sizeDial(); });
+
 // FocusReadyChecklistView: an optional warm-up before a task's focus. Any tip
 // can be ticked; nothing is required, and the timer can start straight away.
+const SCOPE = '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="7"/><path d="M13 3.8v4.4M13 17.8v4.4M3.8 13h4.4M17.8 13h4.4"/></svg>';
 const WARM_UP_TIPS = [
-  ["Silence interruptions", "Turn on Focus mode and place your phone face down.", '<svg viewBox="0 0 24 24"><path d="M6 9.5a6 6 0 0 1 10.6-3.9M18 10v3.5l1.5 2.5H8M4 4l16 16"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>'],
-  ["Prepare one small space", "Clear only enough room for the material you need now.", '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2.5"/><path d="M8 20h8M12 16v4"/></svg>'],
-  ["Make comfort effortless", "Keep water nearby and adjust your chair before starting.", '<svg viewBox="0 0 24 24"><path class="f" d="M12 3.5s-6 6.4-6 10.5a6 6 0 0 0 12 0c0-4.1-6-10.5-6-10.5Z"/></svg>'],
-  ["Name the first tiny action", "Open the page, question, or file you will begin with.", '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>'],
+  ["Silence interruptions", "Turn on Focus mode and place your phone face down.", '<svg viewBox="0 0 26 26"><path class="f" d="M13 4.3c-.9 0-1.6.6-1.7 1.4-2.3.8-3.6 2.7-3.8 5.3-.2 3-.7 4.2-1.9 5.6-.9 1-.4 2 .8 2h13.2c1.2 0 1.7-1 .8-2-1.2-1.4-1.7-2.6-1.9-5.6-.2-2.6-1.5-4.5-3.8-5.3-.1-.8-.8-1.4-1.7-1.4ZM10.5 19.7h5a2.5 2.5 0 0 1-5 0Z"/><path class="cut" d="M5.2 5.7 21 21.3"/><path d="M5.2 5.7 21 21.3"/></svg>'],
+  ["Prepare one small space", "Clear only enough room for the material you need now.", '<svg viewBox="0 0 26 26"><g transform="translate(-29.3 -.3) scale(.19)"><rect class="f" x="170" y="20" width="88" height="75" rx="15"/><path class="hand" d="M204 44 216 84c-7-6-13-6-17-2-3 4 0 8 3 12l14 18c7 8 18 10 32 9 20-1 32-14 30-32l-3-15c-1-7-9-9-13-5-2-8-11-10-16-5-3-7-11-8-15-3l-6-20c-3-11-22-8-19 3Z"/></g></svg>'],
+  ["Make comfort effortless", "Keep water nearby and adjust your chair before starting.", '<svg viewBox="0 0 26 26"><path class="f" d="M13 4.2c-.5 0-.8.3-1.1.7-2.3 3.3-4.7 6.7-4.7 10.1a5.8 5.8 0 0 0 11.6 0c0-3.4-2.4-6.8-4.7-10.1-.3-.4-.6-.7-1.1-.7Z"/></svg>'],
+  ["Name the first tiny action", "Open the page, question, or file you will begin with.", SCOPE],
 ];
 function openFocusWarmUp(task) {
   const ticked = new Set();
@@ -479,18 +604,18 @@ function openFocusWarmUp(task) {
     select("focus");
   };
   const page = openPage({
-    title: "Focus Warm-Up", back: "Home", className: "rounded",
+    title: "Focus Warm-Up", back: "Home", className: "rounded readable",
     render(body) {
       body.innerHTML = `<div class="ap-wrap fw-page">
         <header class="fw-head"><p class="tab-caps" style="--tc:#ccd1fa">Optional focus warm-up</p>
           <h2 class="big-title" tabindex="-1">Switch your mind into study mode</h2>
           <p class="fw-lead">Try any tip that helps. Nothing here is required, and you can skip straight to the timer.</p></header>
-        <div class="fw-task lum">${I.target}<b>Your one task: ${esc(task.title)}</b></div>
+        <div class="fw-task lum" style="--acc:${{ high: "#ff9230", low: "rgba(255,255,255,0.55)" }[task.priority] || "#b59ce3"}">${SCOPE}<b>Your one task: ${esc(task.title)}</b></div>
         <div class="fw-tips">${WARM_UP_TIPS.map(([title, text, icon], i) => `<button class="fw-tip ${ticked.has(i) ? "on" : ""}" type="button" data-fw="${i}" aria-pressed="${ticked.has(i)}">
           <span class="fw-check" aria-hidden="true">${ticked.has(i) ? I.check : ""}</span><span class="fw-ico" aria-hidden="true">${icon}</span>
           <span class="fw-text"><b>${title}</b><small>${text}</small></span></button>`).join("")}</div>
-        ${ticked.size ? `<button class="fw-ready" type="button" data-fw-go>${I.play}<span>I am ready to focus</span></button>` : ""}
-        <button class="fw-skip" type="button" data-fw-go><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5 6.5v11l8-5.5zM13 6.5v11l8-5.5z"/></svg><span>Skip warm-up</span></button>
+        ${ticked.size ? `<button class="btn primary wide" type="button" data-fw-go>${I.play}<span>I am ready to focus</span></button>` : ""}
+        <button class="btn glass wide" type="button" data-fw-go><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4.6 6.3c0-1 .9-1.5 1.800-1l9.200 5.700V6c0-.5.3-.8.8-.8h2.200c.5 0 .8.3.8.8v12c0 .5-.3.8-.8.8h-2.200c-.5 0-.8-.3-.8-.8v-5l-9.200 5.700c-.9.5-1.800 0-1.800-1Z"/></svg><span>Skip warm-up</span></button>
         <p class="fw-foot">Your chosen timer starts on the next screen.</p></div>`;
     },
   });
@@ -515,13 +640,13 @@ const totalOf = (a) => a.minutes * 60;
 
 function openFocusPicker(anchor) {
   const now = D.store.get("session.focusTask", "") ? D.store.get("session.focusTaskId", null) : null;
-  const open = D.tasks.all().filter((t) => !t.done && !t.archivedAt).sort((a, b) => `${a.due} ${a.time || ""}`.localeCompare(`${b.due} ${b.time || ""}`));
   popMenu(anchor, [
     { label: "Focus without a linked task", icon: I.dashCircle, checked: false, on: () => { unlinked = true; D.store.remove("session.focusOwn"); D.store.set("session.focusTask", ""); D.store.remove("session.focusTaskId"); render("focus"); } },
-    ...open.map((t) => ({ label: t.title, icon: t.id === now ? I.checkCircleFill : I.circle, checked: t.id === now, on: () => linkTask(t) })),
+    ...openFocusTasks().slice(0, 10).map((t) => ({ label: t.title, icon: t.id === now ? I.checkCircleFill : I.circle, checked: t.id === now, on: () => linkTask(t) })),
   ], { width: 250, align: "center" });
 }
 function linkTask(t, minutes = null) {
+  if (active()) return; // the one that's going stays
   unlinked = false;
   D.store.remove("session.focusOwn");
   D.store.set("session.focusTask", t.title);
@@ -538,7 +663,16 @@ function tickFocus() {
   if (!a) return;
   const total = totalOf(a);
   const left = total - elapsed(a);
-  if (left <= 0) { endFocus(true); return; }
+  if (left <= 0) {
+    if (current === "focus" && !$("#tabs").hidden && !pagesOpen()) { endFocus(true); return; }
+    // somewhere else in Session: a notification, like the app's, and the debrief waits on Focus
+    if (!a.told) {
+      setActive({ ...a, told: true });
+      haptic(30);
+      banner("Focus complete", a.task ? `You finished your focus block for ${a.task}. Return to SESSION to reflect.` : "Your focus session is complete. Return to SESSION to reflect.", () => goTo("focus"));
+    }
+    return;
+  }
   const t = $("#f-time");
   if (t) {
     t.textContent = clock2(Math.ceil(left));
@@ -586,6 +720,8 @@ function endFocus(timeUp) {
         D.tasks.update(linked.id, { done: true, progress: 100, completedAt: D.today() });
         lines.push("Linked task completed");
       }
+      const days = studyStreak().current();
+      if (days > 1) lines.push(streakPhrase(days));
       D.store.remove("session.focusChallenge");
       D.store.remove("session.focusOwn");
       render();
@@ -623,14 +759,16 @@ function renderSchedule() {
     cells.push(`<button type="button" class="cal-day ${isToday ? "today" : ""} ${isSel && !isToday ? "sel" : ""}" data-day="${date}" aria-label="${D.niceDate(date)}${busy.has(date) ? ", something planned" : ""}" aria-pressed="${isSel}">
       ${d}</button>`);
   }
-  const goal = D.settings.goal();
+  const goal = D.settings.goalOn(selectedDay);
   const studied = D.minutesOn(selectedDay);
   const dayClasses = tt.filter((c) => c.day === D.isoWeekday(selectedDay)).sort((a, b) => a.start - b.start);
   const dayTests = tests.filter((t) => t.date === selectedDay).sort((a, b) => (a.time || "08:00").localeCompare(b.time || "08:00"));
   const dayTasks = tasks.filter((t) => t.due === selectedDay && !t.archivedAt).sort((a, b) => (a.time || "18:00").localeCompare(b.time || "18:00"));
   const now = D.nowMinutes();
   const isToday = selectedDay === D.today();
-  const dayLabel = isToday ? "Today" : cap(D.relativeDay(selectedDay).replace(/^on /, ""));
+  // the day's cards name the date; the classes say Tomorrow and Yesterday too (dayTitle in the app)
+  const dayLabel = isToday ? "Today" : D.toDate(selectedDay).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  const classesLabel = selectedDay === D.dayString(1) ? "Tomorrow" : selectedDay === D.dayString(-1) ? "Yesterday" : dayLabel;
 
   el.innerHTML = `
     <header class="tab-head with-a11y">
@@ -657,10 +795,10 @@ function renderSchedule() {
     ${(() => {
       // a ring, the minutes, and the goal (DaySummaryView in the app)
       const share = goal ? Math.min(1, studied / goal) : 0;
-      const r = 25, c = 2 * Math.PI * r;
+      const r = 29, c = 2 * Math.PI * r;
       const line = share >= 1 ? "Goal reached. Anything more is a bonus." : studied === 0 ? (isToday ? "Two minutes is a start." : "No focus that day.") : "of focus, toward your daily goal";
       return `<article class="acard today-ring" data-col="r" aria-label="${esc(dayLabel)}: ${studied} of ${goal} minutes. ${line}">
-        <svg class="tr-ring" viewBox="0 0 58 58" aria-hidden="true"><circle cx="29" cy="29" r="${r}" class="trk"/>
+        <svg class="tr-ring" viewBox="0 0 58 58" aria-hidden="true"><defs><linearGradient id="tr-ring" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="58" y2="0"><stop stop-color="#684896"/><stop offset=".5" stop-color="#8f67c7"/><stop offset="1" stop-color="#4d3071"/></linearGradient></defs><circle cx="29" cy="29" r="${r}" class="trk"/>
           <circle cx="29" cy="29" r="${r}" class="arc ${share >= 1 ? "done" : ""}" stroke-dasharray="${(c * Math.max(share, 0.001)).toFixed(1)} ${c.toFixed(1)}"/></svg>
         <b class="tr-pct" aria-hidden="true">${Math.round(share * 100)}%</b>
         <div class="tr-text" aria-hidden="true"><small>${esc(dayLabel.toUpperCase())}</small><strong>${studied} of ${goal} minutes</strong><span>${line}</span></div>
@@ -683,7 +821,7 @@ function renderSchedule() {
       ${!dayTests.length && !dayTasks.length ? `<p class="muted big-empty">Nothing planned for this day yet.</p>` : ""}
     </article>
 
-    ${inColumn("r", classesCard(tt, dayClasses, isToday, now, dayLabel))}`;
+    ${inColumn("r", classesCard(tt, dayClasses, isToday, now, classesLabel))}`;
   cardColumns(el);
 }
 
@@ -706,7 +844,7 @@ function dayTaskMenu(anchor, id) {
   const task = D.tasks.all().find((x) => x.id === id);
   popMenu(anchor, [
     { label: "Edit task", icon: I.compose, on: () => openTaskComposer({ task, onSave: () => { selectedDay = D.tasks.all().find((x) => x.id === id)?.due || selectedDay; calMonth = selectedDay.slice(0, 7); render(); } }) },
-    { label: "Move to tomorrow", icon: I.calPlus, on: () => { D.tasks.update(id, { due: D.dayString(1, D.toDate(task.due)), done: false, completedAt: null }); render(); } },
+    { label: "Move to tomorrow", icon: I.calPlus, on: () => { selectedDay = D.dayString(1, D.toDate(task.due)); calMonth = selectedDay.slice(0, 7); D.tasks.update(id, { due: selectedDay, ...reopened(task) }); render(); } },
     { label: "Delete", icon: I.trash, danger: true, on: () => { D.tasks.remove(id); render(); } },
   ], { width: 240 });
 }
@@ -718,8 +856,8 @@ function upcomingTestsCard(tests) {
     .sort((a, b) => `${a.date} ${a.time || ""}`.localeCompare(`${b.date} ${b.time || ""}`)).slice(0, 4);
   if (!next.length) return "";
   // "COMING UP": each test with how soon it is (UpcomingAssessmentsCard)
-  return `<article class="acard upc-card calm">
-    <p class="tab-caps small" style="--tc:#ff9f0a">Coming up</p>
+  return `<article class="acard upc-card calm" data-grows>
+    <p class="tab-caps small" style="--tc:#ff9230">Coming up</p>
     ${next.map((t) => {
       const days = D.daysBetween(D.today(), t.date);
       const when = days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
@@ -730,7 +868,7 @@ function upcomingTestsCard(tests) {
       return `<button class="upc-row" type="button" data-assess="${t.id}" aria-label="${esc(t.title)}, ${D.niceDate(t.date)}, ${when}. Opens the topic and room, to reschedule it or say how it went">
       <span class="upc-ico" aria-hidden="true" style="--ec:${type.color}">${type.icon}</span>
       <span class="upc-text"><b>${esc(t.title)}</b><small>${type.label} · ${at}${t.time ? ` at ${t.time}` : ""}</small></span>
-      <em class="upc-when ${tone}">${when}</em></button>`;
+      <em class="upc-when ${tone} ${days > 1 ? "short" : ""}">${when}</em>${days > 1 ? `<span class="upc-days" style="--tn:${days <= 3 ? "#ffd600" : "#b59ce3"}" aria-hidden="true"><b>${days}</b>days</span>` : ""}</button>`;
     }).join("")}
   </article>`;
 }
@@ -749,14 +887,14 @@ function classesCard(tt, dayClasses, isToday, now, dayLabel) {
     </div>`;
   if (!tt.length) {
     return `<article class="acard cls-card" id="cls-card">${head}
-      <p class="muted">No timetable yet. Set it up once in Settings (the gear on Home), and your classes show up here every day.</p>
+      <p class="cls-note">${I.calPlus}<span>No timetable yet. Set it up once in Settings (the gear on Home), and your classes show up here every day.</span></p>
       <button class="text-btn" type="button" data-act="timetable">${I.calPlus}<span>Set up timetable</span></button></article>`;
   }
   if (!dayClasses.length) {
     const weekend = D.isoWeekday(selectedDay) > 5;
     const name = D.toDate(selectedDay).toLocaleDateString("en-US", { weekday: "long" });
     return `<article class="acard cls-card" id="cls-card">${head}
-      <p class="muted">${weekend ? `No school on ${name}.` : "No classes on this day."}</p></article>`;
+      <p class="cls-note day-off">${I.sun}<span>${weekend ? `No school on ${name}.` : "No classes on this day."}</span></p></article>`;
   }
   const next = isToday ? dayClasses.find((c) => c.start > now) : null;
   const lessons = lessonNumbers(tt);
@@ -795,25 +933,14 @@ function warmUpButton(tt, now) {
     const start = D.minutesToClock(c.start);
     const when = offset === 0 ? (left < 60 ? `Starts in ${left} minute${left === 1 ? "" : "s"}` : `Today at ${start}`)
       : offset === 1 ? `Tomorrow at ${start}` : `${D.toDate(day).toLocaleDateString("en-US", { weekday: "long" })} at ${start}`;
-    if (D.warmedUp(c.subject, day)) return `<p class="cls-note">${I.checkCircle}<span>Warmed up for ${esc(c.subject)}</span></p>`;
-    return `<button class="wu-btn" type="button" data-room="${esc(c.room || "")}" data-warmup="${esc(c.subject)}" data-when="${esc(when)}" data-date="${day}" style="--c:${subjectColor(c.subject)}">
-      <span class="wu-ico">${I.bolt}</span>
-      <span class="wu-text"><b>Warm up for ${esc(c.subject)} · 2 min</b><small>${esc(when)} · from your notes</small></span>${I.chev}</button>`;
+    const done = D.warmedUp(c.id, day);
+    return `<button class="wu-btn ${done ? "done" : ""}" type="button" data-lesson="${esc(c.id)}" data-room="${esc(c.room || "")}" data-warmup="${esc(c.subject)}" data-when="${esc(when)}" data-date="${day}" style="--c:${subjectColor(c.subject)}">
+      <span class="wu-ico">${done ? I.checkCircleFill : I.bolt}</span>
+      <span class="wu-text"><b>${done ? `Warmed up for ${esc(c.subject)}` : `Warm up for ${esc(c.subject)} · 2 min`}</b><small>${esc(when)} · from your notes</small></span>${I.chev}</button>`;
   }
   return "";
 }
 
-// Which lesson of the day a class is, the way a school counts them ("3." is the
-// third), from the week's start times: a slot that is free all week still counts.
-// A class before 7:30 is lesson 0. (Same as TimetablePeriods in the app.)
-function lessonNumbers(tt) {
-  const starts = [...new Set(tt.map((c) => c.start))].sort((a, b) => a - b);
-  if (!starts.length) return new Map();
-  const gaps = starts.slice(1).map((s, i) => s - starts[i]).filter((g) => g >= 35 && g <= 75).sort((a, b) => a - b);
-  const step = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 55;
-  const firstNumber = starts[0] <= 450 ? 0 : 1;
-  return new Map(tt.map((c) => [c.id, firstNumber + Math.round((c.start - starts[0]) / step)]));
-}
 const lessonBadge = (n) => (n === undefined ? "" : `<span class="lesson-no" aria-label="Lesson ${n}">${n}.</span>`);
 
 function pageDay(days) {
@@ -843,7 +970,7 @@ function pageDay(days) {
 function sampleWeekRow() {
   const on = D.sampleLoaded();
   return `<div class="set-row sw-set">
-    <span class="tile ice">${I.tray}</span>
+    <span class="tile ice">${I.trayFull}</span>
     <span class="sw-set-text"><b>Sample week</b><small>${on ? "Made-up notes, cards and plans are in. Your own work stays when they go." : "Made-up notes, cards and plans, so you can try everything."}</small></span>
     <button class="glass-cap" type="button" data-act="${on ? "sample-clear" : "sample-week"}" aria-label="${on ? "Remove the sample week" : "Load the sample week"}">${on ? "Remove" : "Load"}</button></div>`;
 }
@@ -853,18 +980,18 @@ function openSettings() {
     title: "Settings",
     back: "Home",
     render(body) {
-      body.innerHTML = `<div class="settings-page" data-cols>
+      body.innerHTML = `<div class="settings-page" data-cols="level">
         <header class="pg-head"><p class="caps">Settings</p><h1 class="big-title">Make SESSION yours</h1>
           <p class="muted">Set these up once. The rest of the app follows them.</p></header>
-        ${inColumn("l", customizeCard())}
+        ${customizeCard()}
         <article class="acard" data-col="l">
           <h2 class="ch tiled" style="--tile:#8e8e93">${I.gear}<span>General</span></h2>
-          <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bell}</span><b>Reminders</b>${I.chev}</button>
+          <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bellBadge}</span><b>Reminders</b>${I.chev}</button>
           <button class="set-row" type="button" data-act="privacy"><span class="tile green">${I.hand}</span><b>Privacy & data</b>${I.chev}</button>
           ${sampleWeekRow()}
         </article>
         <article class="acard" data-col="r">
-          <h2 class="ch tiled" style="--tile:#30c8be">${I.access}<span>Accessibility</span></h2>
+          <h2 class="ch tiled" style="--tile:#00d2e0">${I.access}<span>Accessibility</span></h2>
           <p class="muted small">The same switches are behind the teal accessibility button on every screen.</p>
           <label class="tog"><span>Easy reading</span><input type="checkbox" role="switch" data-easy ${D.store.get("session.easyEverywhere", false) ? "checked" : ""}><i></i></label>
           <label class="tog"><span>Calm motion</span><input type="checkbox" role="switch" data-pref="calm" ${prefs.get("calm", false) ? "checked" : ""}><i></i></label>
@@ -922,12 +1049,12 @@ function customizeCard() {
   const tt = D.timetable.all();
   const todayCount = tt.filter((c) => c.day === D.isoWeekday(D.today())).length;
   return `<article class="acard">
-      <h2 class="ch tiled" style="--tile:#5e5ce6">${I.sliders}<span>Customize</span></h2>
-      <p class="muted small">Set up your school week once. Schedule then shows each day's classes and what's on now.</p>
+      <h2 class="ch tiled" style="--tile:#6d7cff">${I.sliders}<span>Customize</span></h2>
+      <p class="muted sub">Set up your school week once. Schedule then shows each day's classes and what's on now.</p>
       <button class="tt-card tt-inner" type="button" data-act="week-timetable">
         <span class="tt-ico">${I.ttStack}</span>
         <span class="rl-text"><small class="caps-lav">Weekly timetable</small>
-          <b>${tt.length ? (todayCount ? `${plural(todayCount, "class", "classes")} today` : "No classes today") : "Build your school week"}</b>
+          <b>${tt.length ? (todayCount ? `${plural(todayCount, "class", "classes")} today` : "No classes left today") : "Build your school week"}</b>
           <small>${tt.length ? (isMono() ? "Monochrome schedule is on" : "Subject colours and rooms stay easy to scan.") : "Add class times and optional rooms once, then see every day at a glance."}</small></span>
         ${I.chev}
       </button>
@@ -994,46 +1121,43 @@ export function applyPrefs() {
   document.body.classList.toggle("a11y-on", document.body.classList.contains("easy") || document.body.classList.contains("calm") || document.body.dataset.feel === "on");
 }
 
-function sundayWeek() {
-  const now = new Date();
-  return Array.from({ length: 7 }, (_, i) => D.dayString(i - now.getDay()));
+// The week in minutes while every day is under an hour, in hours after that
+// (WeekHours in the app), on a scale where one minute never looks like a mountain.
+function weekHours(perDay) {
+  const inMinutes = Math.max(...perDay) < 60;
+  const values = perDay.map((m) => (inMinutes ? Math.round(m) : m / 60));
+  const top = (inMinutes ? [10, 20, 30, 60] : [2, 4, 6, 8, 12, 16, 24]).find((s) => s >= Math.max(...values)) || 24;
+  return {
+    values, top,
+    label: (i) => (inMinutes ? `${values[i]}m` : `${values[i].toFixed(1)}h`),
+    axis: (v) => `${Number.isInteger(v) ? v : v.toFixed(1)}${inMinutes ? "m" : "h"}`,
+  };
 }
-
-function trendSvg(days, hours) {
-  const W = 340, H = 190, L = 4, R = 300, T = 10, B = 160;
-  const top = Math.max(0.04, ...hours) * 1.15;
-  const step = top / 4;
-  const x = (i) => L + 18 + (i * (R - L - 36)) / 6;
-  const y = (h) => B - (h / top) * (B - T);
-  const pts = hours.map((h, i) => `${x(i).toFixed(1)},${y(h).toFixed(1)}`);
-  const ticks = [0, 1, 2, 3, 4].map((k) => {
-    const v = step * k;
-    return `<line class="grid" x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}"/><text class="yl" x="${R + 8}" y="${y(v) + 4}">${v >= 1 ? v.toFixed(1) : v === 0 ? "0" : v.toFixed(2)}</text>`;
-  }).join("");
-  return `<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Focused hours: ${days.map((d, i) => `${D.weekdayShort(d)} ${hours[i].toFixed(1)}`).join(", ")}">
-    ${ticks}
-    ${days.map((d, i) => `<line class="vgrid" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${B + 18}"/><text class="xl" x="${x(i)}" y="${H - 4}" text-anchor="middle">${D.weekdayShort(d)}</text>`).join("")}
-    <path class="area" d="M${x(0)},${B} L${pts.join(" L")} L${x(6)},${B} Z"/>
-    <polyline class="line" points="${pts.join(" ")}"/>
-  </svg>`;
+// the chart fills whatever height its card is given; the words keep their size
+function trendChart(days, week) {
+  const points = week.values.map((v, i) => `${((i + 0.5) * 100 / 7).toFixed(2)},${(100 - Math.min(1, v / week.top) * 100).toFixed(2)}`);
+  return `<div class="trend" role="img" aria-label="Focused time: ${days.map((d, i) => `${D.weekdayShort(d)} ${week.label(i)}`).join(", ")}">
+    <div class="tr-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path class="area" d="M${points[0].split(",")[0]},100 L${points.join(" L")} L${points[6].split(",")[0]},100 Z"/>
+      <polyline class="line" vector-effect="non-scaling-stroke" points="${points.join(" ")}"/></svg></div>
+    <div class="tr-y" aria-hidden="true">${[week.top, week.top / 2, 0].map((v) => `<span>${week.axis(v)}</span>`).join("")}</div>
+    <div class="tr-x" aria-hidden="true">${days.map((d) => `<span>${D.weekdayShort(d)}</span>`).join("")}</div></div>`;
 }
 
 function renderProgress() {
   const el = $("#view-progress");
   const goal = D.settings.goal();
-  const minsToday = D.minutesOn(D.today());
   const logs = D.log.all();
   const todayTasks = D.tasks.all().filter((t) => t.due === D.today());
-  // like the app: the overview, Weekly Review and Trend count the focus you did
-  // (the app's counters and DailyProgress), not the sample week's made-up log
-  const own = logs.filter((e) => !e.sample);
-  const ownMinutes = Math.round(own.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
+  // like the app: the overview counts what you did yourself, the weekly review
+  // and the trend every day's minutes, with the sample week's while it's in
+  const total = D.focusTotals();
   const days = [6, 5, 4, 3, 2, 1, 0].map((n) => D.dayString(-n));  // the last seven days, ending today
-  const perDay = days.map((d) => own.filter((e) => e.day === d).reduce((s, e) => s + (e.seconds || 0), 0) / 60);
-  const maxDay = Math.max(...perDay, 1);
+  const perDay = days.map(D.minutesOn);
+  const week = weekHours(perDay);
   // the journal reads the whole log, last seven days (StudyJournalCard)
   const weekLogs = logs.filter((e) => e.day > D.dayString(-7));
-  const weekMin = Math.round(weekLogs.reduce((s, e) => s + (e.seconds || 0), 0) / 60);
+  const weekMin = D.sumMinutes(weekLogs);
   const calmer = weekLogs.filter((e) => (e.stressAfter ?? 0) < (e.stressBefore ?? 0)).length;
   const recent = logs.slice().sort((a, b) => (b.at || b.day).localeCompare(a.at || a.day)).slice(0, 2);
   const fmt = (m) => (m % 60 === 0 ? `${m / 60}h` : m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
@@ -1049,10 +1173,12 @@ function renderProgress() {
     </header>
 
     <article class="acard metrics3">
-      <div><b class="mist">${ownMinutes}m</b><span>Focused</span></div><i></i>
-      <div><b class="lav2">${own.length}</b><span>Sessions</span></div><i></i>
+      <div><b class="mist">${total.minutes}m</b><span>Focused</span></div><i></i>
+      <div><b class="lav2">${total.sessions}</b><span>Sessions</span></div><i></i>
       <div><b class="c-green">${todayTasks.filter((t) => t.done).length}/${todayTasks.length}</b><span>Tasks today</span></div>
     </article>
+
+    ${streakCard()}
 
     ${story ? `<button class="acard week-card lum hw" data-col="l" type="button" data-act="story" aria-label="Your week, new. ${esc(recapLine(story.recap))}. Plays your week as a short story, once">
       <span class="wk-bars">${miniBars(story.recap)}</span>
@@ -1061,16 +1187,16 @@ function renderProgress() {
     </button>` : ""}
 
     <article class="acard" data-col="l">
-      <h2 class="ch tiled" style="--tile:#ff9f0a">${I.target}<span>Daily goal</span></h2>
+      <h2 class="ch tiled" style="--tile:#ff9230">${I.target}<span>Daily goal</span></h2>
       <p class="muted">Choose a realistic amount of focused study time for today.</p>
       <div class="goal-row"><b>${goal} minutes (${fmt(goal)})</b>
         <div class="stepper2" role="group" aria-label="Daily goal">
-          <button type="button" data-goal="-15" aria-label="Lower the daily goal">−</button><i></i><button type="button" data-goal="15" aria-label="Raise the daily goal">+</button>
+          <button type="button" data-goal="-15" aria-label="Lower the daily goal" ${goal <= 15 ? "disabled" : ""}>−</button><i></i><button type="button" data-goal="15" aria-label="Raise the daily goal" ${goal >= 600 ? "disabled" : ""}>+</button>
         </div></div>
     </article>
 
     <article class="acard journal-card" data-col="r">
-      <div class="card-head"><div><h2 class="ch tiled" style="--tile:#8f67c7">${I.book}<span>Study journal</span></h2>
+      <div class="card-head"><div><h2 class="ch tiled" style="--tile:#8f67c7">${I.bookPages}<span>Study journal</span></h2>
         <p class="muted">${logs.length ? "A real record of what you studied, learned, and chose next." : "Your completed focus sessions will build a useful history here."}</p></div><span class="books">${I.books}</span></div>
       ${logs.length ? `<div class="metrics3 inner">
         <div><b class="mist">${weekMin}m</b><span>This week</span></div><i></i>
@@ -1079,39 +1205,32 @@ function renderProgress() {
       </div>
       <ul class="journal2">${recent.map((e) => `
         <li><span class="check-g">${I.checkCircleFill}</span>
-          <span class="j-text"><b>${esc(e.task || e.nextStep || "Focus session")}</b><small>${Math.max(1, Math.round((e.seconds || 0) / 60))} min · ${stamp(e.at ? new Date(e.at) : D.toDate(e.day))}</small></span>
+          <span class="j-text"><b>${esc(e.task || e.nextStep || "Focus session")}</b><small>${D.minutesOf(e)} min · ${stamp(e.at ? new Date(e.at) : D.toDate(e.day))}</small></span>
           ${e.explain ? `<span class="brain">${I.brain}</span>` : ""}</li>`).join("")}</ul>
       <button class="jc-btn" type="button" data-act="journal">${I.arrowCircle}<span>Open full journal</span></button>`
         : `<button class="jc-btn" type="button" data-act="focus-setup">${I.play}<span>Complete a focus session</span></button>`}
     </article>
 
-    <article class="acard" data-col="l">
-      <h2 class="ch tiled" style="--tile:#30d158">${I.calendar}<span>Weekly review</span></h2>
+    <article class="acard fills" data-col="l">
+      <h2 class="ch tiled" style="--tile:#30d158">${I.calClock}<span>Weekly review</span></h2>
       <p class="muted">See where your focused time actually went and choose one adjustment for tomorrow.</p>
-      <ul class="wr">${days.map((d, i) => `<li class="${d === D.today() ? "today" : ""}"><span>${D.weekdayShort(d)}</span>
-        <i><b style="width:${perDay[i] ? Math.max(4, (perDay[i] / maxDay) * 100) : 0}%"></b></i><em>${(perDay[i] / 60).toFixed(1)}h</em></li>`).join("")}</ul>
+      <ul class="wr">${days.map((d, i) => `<li><span>${D.weekdayShort(d)}</span>
+        <i><b style="width:${Math.min(1, week.values[i] / week.top) * 100}%"></b></i><em>${week.label(i)}</em></li>`).join("")}</ul>
     </article>
 
-    <article class="acard" data-col="r">
-      <h2 class="ch tiled" style="--tile:#7ab8e6">${I.trend}<span>Your weekly trend</span></h2>
-      ${trendSvg(days, perDay.map((m) => m / 60))}
+    <article class="acard fills" data-col="r">
+      <h2 class="ch tiled" style="--tile:#7ab8e6">${I.chartLine}<span>Your weekly trend</span></h2>
+      ${trendChart(days, week)}
     </article>`;
   cardColumns(el);
 }
 
 // FeatureTourView: everything SESSION does on one screen, each part one tap
 // away, in the same order and words as the app. Two stops need the iPhone
-// (Siri, a timetable from a photo); they say so instead of opening.
+// (Siri, widgets, a timetable from a photo); they say so instead of opening.
 const TOUR_ICONS = {
-  speaker: '<svg viewBox="0 0 24 24"><path class="f" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
-  test: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M12 12.5v3M12 17.6h.01"/></svg>',
-  chart: '<svg viewBox="0 0 24 24"><path class="f" d="M4 13h4v7H4zM10 8h4v12h-4zM16 4h4v16h-4z"/></svg>',
-  wave: '<svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M21 12h0"/></svg>',
-  cards: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="14" height="12" rx="2.5" class="f"/><path d="M7 5h11a3 3 0 0 1 3 3v8"/></svg>',
-  table: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15M15 4.5v15"/></svg>',
-  people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" class="f"/><path class="f" d="M3.5 19c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5z"/><path d="M16.5 8.5c1.6.8 2.6 2.4 2.6 4.2M19 6c2.3 1.4 3.6 4 3.3 6.7"/></svg>',
-  rescue: '<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="13" rx="3" class="f"/><path class="cut" d="M12 10.5v6M9 13.5h6"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/></svg>',
-  lock: '<svg viewBox="0 0 24 24"><path class="f" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path class="cut" d="M9 11.5h6v4.5H9zM10.2 11.5V10a1.8 1.8 0 0 1 3.6 0v1.5"/></svg>',
+  point: SF.hand, write: SF.scribble, size: SF.textSize, tortoise: SF.tortoise, speaker: SF.speaker, test: SF.calendarAlert,
+  chart: SF.chart, wave: SF.wave, cards: SF.stack, table: SF.table, people: SF.person, rescue: SF.rescue, lock: I.lockShield, grid: SF.grid,
 };
 function openTour() {
   const feelOn = prefs.get("feel", false);
@@ -1137,47 +1256,49 @@ function openTour() {
           ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "One task, one calm timer")}
           ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
           ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
-          ${pillar('data-tour-open="notes"', I.notes, "#ff9f0a", "Notes", "Key ideas while you write")}
+          ${pillar('data-tour-open="notes"', I.notes, "#ff9230", "Notes", "Key ideas while you write")}
           ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
           ${pillar('data-tour-tab="progress"', TOUR_ICONS.chart, "#30d158", "Progress", "Your week, as a story")}
         </div>
         ${section("For every student")}
-        <article class="acard lum tour-access" style="--acc:#40c8e0">
+        <article class="acard lum tour-access" style="--acc:#00d2e0">
           <b class="ta-title">${I.access}<span>Accessibility is part of every screen</span></b>
           <p class="muted small">SESSION is made for students who read slowly, can’t see the page well, or can’t sit still for long.</p>
           <ul class="ta-list">
-            <li>🔊 Every page can be read out loud, word by word</li>
-            <li>👆 Touch a line to hear it: Feel the page</li>
-            <li>✍️ Answer by writing, typing or saying it</li>
-            <li>🔠 Text grows with your device’s text size</li>
-            <li>♿️ Every button has a VoiceOver label</li>
-            <li>🐢 Calm motion when movement is too much</li>
+            <li>${TOUR_ICONS.speaker}Every page can be read out loud, word by word</li>
+            <li>${TOUR_ICONS.point}Touch a line to hear it: Feel the page</li>
+            <li>${TOUR_ICONS.write}Answer by writing, typing or saying it</li>
+            <li>${TOUR_ICONS.size}Text grows with your device’s text size</li>
+            <li>${I.access}Every button has a VoiceOver label</li>
+            <li>${TOUR_ICONS.tortoise}Calm motion when movement is too much</li>
           </ul>
           <button class="soft-btn" type="button" data-tour-open="settings">${I.gear}<span>Accessibility settings</span></button>
         </article>
         ${stop(TOUR_ICONS.speaker, "#7ab8e6", "Read to me", "For slow or tired readers: your notes, a photographed page or a coach answer, read out loud while each word lights up. Word lists are read in their own language, then the meaning. Easy reading makes the letters bigger.", go("data-tour-do=read", "Listen to a page"))}
-        ${stop(I.hand, "#30c8be", "Feel the page", "For students who can’t see the page well: touch your notes and hear the line under your finger. Key ideas pulse. Off until you turn it on.", go("data-tour-do=feel", feelOn ? "On — try it" : "Turn on and try"))}
+        ${stop(TOUR_ICONS.point, "#00d2e0", "Feel the page", "For students who can’t see the page well: touch your notes and hear the line under your finger. Key ideas pulse. Off until you turn it on.", go("data-tour-do=feel", feelOn ? "On — try it" : "Turn on and try"))}
         ${section("Start here")}
-        ${stop(TOUR_ICONS.test, "#ff9f0a", "Ready by the test", "Write “test Friday” on your page and SESSION notices. Your cards come back so the last review is the day before, and the test joins your deadlines.", go("data-tour-do=intro", "Try it"))}
-        ${stop(I.notes, "#ff9f0a", "Notes that find what matters", "Type, dictate or snap the board. While you write, SESSION shows the key ideas, or spots a word list and its language. One tap turns the note into your first two minutes.", go('data-tour-open="notes"', "Open Notes"))}
+        ${stop(TOUR_ICONS.test, "#ff9230", "Ready by the test", "Write “test Friday” on your page and SESSION notices. Your cards come back so the last review is the day before, and the test joins your deadlines.", go("data-tour-do=intro", "Try it"))}
+        ${stop(I.notes, "#ff9230", "Notes that find what matters", "Type, dictate or snap the board. While you write, SESSION shows the key ideas, or spots a word list and its language. One tap turns the note into your first two minutes.", go('data-tour-open="notes"', "Open Notes"))}
         ${section("Every day")}
         ${stop(I.langA, "#fa7366", "Learn words", "A path in Spanish, English (for Hungarian speakers), German or French: a two-minute level check first, so the path starts at your level, from A1 to C1. Then a few new words a day, said in their own language and checked when you write or say them. Your level grows only with words that stayed. Your own word lists count too.", go('data-tour-open="languages"', "Start learning"))}
         ${stop(I.talk, "#b59cf0", "Talk it through", "Explain your cards out loud. Your study buddy asks, nudges instead of telling, and says what you’ve got. Apple Intelligence where your device has it.", go("data-tour-do=talk", "Try it"))}
         ${stop(TOUR_ICONS.chart, "#7ab8e6", "Your week, as a story", "Every Sunday evening it waits on Progress: how often you started, how two minutes grew, how it felt, what stayed and which test is next. It plays by itself, and you can share it as a picture. Load the sample week first to see a full one.", go("data-tour-do=week", "Play my week"))}
-        ${stop(TOUR_ICONS.wave, "#5e5ce6", "Ask Siri when you’re stuck", "Say “I can’t get started with SESSION” and the first two minutes open. It’s in Spotlight, Shortcuts and Control Center too.", iphone)}
+        ${stop(TOUR_ICONS.wave, "#6d7cff", "Ask Siri when you’re stuck", "Say “I can’t get started with SESSION” and the first two minutes open. It’s in Spotlight, Shortcuts and Control Center too.", iphone)}
+        ${stop(TOUR_ICONS.grid, "#b59ce3", "On your Home Screen", "Your next step and your streak as widgets, on the Home Screen and the Lock Screen. One tap and you’ve begun.", iphone)}
         ${section("More in SESSION")}
         ${stop(TOUR_ICONS.cards, "#7ab8e6", "Cards that come back", "They return just before you’d forget them. Write or type the missing word and it’s checked on this device — missed ones come back tomorrow.", go("data-tour-do=review", "Open"))}
-        ${stop(TOUR_ICONS.table, "#30c8be", "Timetable from a photo", "Snap your timetable once. SESSION shows what’s on now and what’s next.", iphone)}
-        ${stop(I.bolt, "#ffd60a", "Warm up before class", "Two minutes before Physics: two questions, then the three ideas from your own Physics notes. Shows up with today’s classes on Schedule once your timetable is in.", go('data-tour-tab="schedule"', "See it on Schedule"))}
-        ${stop(TOUR_ICONS.people, "#ff9f0a", "Teach it back", "Explain a topic as if to a 12-year-old. SESSION shows what your explanation is missing.", go("data-tour-do=teach", "Try it"))}
-        ${stop(TOUR_ICONS.rescue, "#ff6b60", "Exam Rescue", "A test tomorrow? Turn the hours you have left into a realistic plan.", go("data-tour-do=rescue", "Try it"))}
-        ${stop(I.calendar, "#8e8cd8", "Deadlines and exams", "Add a test once. SESSION counts down to it and asks how it went afterwards.", go('data-tour-tab="schedule"', "Open"))}
+        ${stop(TOUR_ICONS.table, "#00d2e0", "Timetable from a photo", "Snap your timetable once. SESSION shows what’s on now and what’s next.", iphone)}
+        ${stop(I.bolt, "#ffd600", "Warm up before class", "Two minutes before Physics: two questions, then the three ideas from your own Physics notes. Shows up with today’s classes on Schedule once your timetable is in.", go('data-tour-tab="schedule"', "See it on Schedule"))}
+        ${stop(TOUR_ICONS.people, "#ff9230", "Teach it back", "Explain a topic as if to a 12-year-old. SESSION shows what your explanation is missing.", go("data-tour-do=teach", "Try it"))}
+        ${stop(TOUR_ICONS.rescue, "rgba(255, 66, 69, 0.86)", "Exam Rescue", "A test tomorrow? Turn the hours you have left into a realistic plan.", go("data-tour-do=rescue", "Try it"))}
+        ${stop(I.calendar, "#5b59a8", "Deadlines and exams", "Add a test once. SESSION counts down to it and asks how it went afterwards.", go('data-tour-tab="schedule"', "Open"))}
         <p class="tour-foot">${TOUR_ICONS.lock}<span>Everything runs on this device. No account, no internet needed.</span></p>
       </div>`;
     },
   });
   page.body.addEventListener("click", (e) => {
-    const b = e.target.closest("button");
+    // the whole card is one button, as in the app
+    const b = e.target.closest("button") || e.target.closest(".tour-stop")?.querySelector("button");
     if (!b) return;
     const d = b.dataset;
     if (d.tourSample !== undefined) { D.loadSampleWeek(); haptic(30); page.rerender(); render(); return; }
@@ -1210,34 +1331,38 @@ function openTour() {
 // backup and bringing work over from Safari.
 function openPrivacy() {
   const counts = [
-    [D.tasks.all().length, "Tasks", "#b59cf0"],
-    [D.library.all().filter((n) => n.file).length, "Materials", "#7ab8e6"],
+    [D.tasks.all().length, "Tasks", "#ccd1fa"],
+    [D.library.all().filter((n) => n.file).length, "Materials", "#b59ce3"],
     [D.cards.all().length, "Cards", "#30d158"],
-    [D.log.all().length, "Journal", "#ff9f0a"],
+    [D.log.all().length, "Journal", "#ff9230"],
   ];
   const last = D.store.get("session.lastBackup", null);
+  // what a button covers, line by line, where there's room for it
+  const points = (c, rows) => `<ul class="pc-points" style="--c:${c}">${rows.map(([icon, text]) => `<li>${icon}<span>${text}</span></li>`).join("")}</ul>`;
   openPage({
     title: "Privacy Center", back: "Settings",
     render(body) {
-      body.innerHTML = `<div class="ap-wrap settings-page pc-page">
+      body.innerHTML = `<div class="ap-wrap settings-page pc-page" data-cols="level">
         <header class="pc-head"><p class="tab-caps" style="--tc:#30d158">${I.hand}<span>Your data, your device</span></p>
           <h2 class="big-title" tabindex="-1">Privacy Center</h2>
           <p class="pc-lead">SESSION keeps your study space local. Your materials and study history are never sent to a SESSION server.</p></header>
         <article class="acard pc-card">
-          <div class="pc-row"><span class="tile green">${I.lock}</span><div><b>Stored on this device</b>
+          <div class="pc-row"><span class="tile green">${I.lockShield}</span><div><b>Stored on this device</b>
             <p>Your notes, plans, study materials, flashcards, journal entries, and reflections stay in this browser’s storage. Coaching stays on-device.</p></div></div>
           <div class="pc-counts">${counts.map(([n, label, c]) => `<div><b style="color:${c}">${n}</b><small>${label}</small></div>`).join("<i></i>")}</div>
         </article>
-        <article class="acard pc-card">
-          <h3 class="pc-title"><span class="tile green">${I.share}</span>Export your study data</h3>
+        <article class="acard pc-card foot-btn" data-col="l">
+          <h3 class="pc-title"><span style="--c:#30d158">${I.shareFill}</span>Export your study data</h3>
           <p class="pc-text">Create a readable data file with everything in SESSION, to keep or to move to another device.</p>
-          <button class="pc-export" type="button" data-act="backup">${I.docPlus}<span>Export all study data</span>${I.chevRight}</button>
+          ${points("#30d158", [[I.notes, "Notes, handwriting and Coach chats"], [I.checklist, "Tasks, tests and your timetable"], [SF.stack, "Memory cards and your own words"], [SF.chart, "Journal, progress and reflections"], [SF.folder, "Your uploaded materials"]])}
+          <button class="pc-export" type="button" data-act="backup">${I.docUp}<span>Export all study data</span>${I.upRight}</button>
           <p class="pc-small">${last ? `Last export: ${new Date(last).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : "No export yet."} <button class="pc-link" type="button" data-act="restore">Restore from a file</button></p>
           ${standalone ? `<button class="pc-link" type="button" data-act="paste-work">Bring my work from Safari</button>` : ""}
         </article>
-        <article class="acard pc-card">
-          <h3 class="pc-title"><span class="tile red">${I.trash}</span>Delete all study data</h3>
+        <article class="acard pc-card foot-btn" data-col="r">
+          <h3 class="pc-title"><span style="--c:#ff4245">${I.trashFill}</span>Delete all study data</h3>
           <p class="pc-text">This permanently removes your name, notes, plans, calendar, flashcards, words, uploaded materials, coach chats, journal, progress, and reflections from SESSION on this device. Files you exported stay under your control.</p>
+          ${points("#ff4245", [[SF.questionFill, "SESSION asks once more before anything goes"], [SF.undoFill, "After that it can’t be undone"], [I.shareFill, "Export first if you want a copy"]])}
           <button class="pc-delete" type="button" data-act="reset-all">${I.trash}<span>Delete all study data</span></button>
         </article>
         <p class="pc-small center"><a href="#" data-feedback>Send feedback</a></p>
@@ -1249,18 +1374,32 @@ function openPrivacy() {
 // NotificationSettingsView in the app. A web page can't ring at the right
 // time without a server, so here it says so, under the same header.
 function openReminders() {
+  const due = D.dueCards().length;
+  const cls = D.nextClass();
+  const test = D.tests.all().filter((t) => !t.result && t.status !== "completed" && t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const sunday = new Date();
+  sunday.setDate(sunday.getDate() + ((7 - sunday.getDay()) % 7));
+  sunday.setHours(18, 0, 0, 0);
+  if (sunday <= new Date()) sunday.setDate(sunday.getDate() + 7);
+  const short = (date, opts = {}) => date.toLocaleDateString("en-US", { month: "short", day: "numeric", ...opts });
+  const cards = [
+    ["l", SF.stack, "#30d158", "Cards to review", "Home and Review always show what’s back today. Two minutes a day is enough.", "Due now", due ? `${due} card${due === 1 ? "" : "s"}` : "Nothing"],
+    ["r", SF.calendar, "#0091ff", "Your next class", "Schedule shows the class that’s on now and the one that’s next.", "Next", cls ? `${esc(cls.subject)} · ${cls.when}` : "No classes yet"],
+    ["l", eventType(test).icon, "#ff9230", "The next test", "SESSION counts down to it, and asks how it went afterwards.", "Next", test ? `${esc(test.title)} · ${short(D.toDate(test.date), { weekday: "short" })}` : "No tests yet"],
+    ["r", '<svg viewBox="0 0 24 24"><path class="f" d="M7 4.6c0-1.3 1.4-2 2.5-1.4l11 6.5c1.1.7 1.1 2.2 0 2.9l-11 6.5c-1.1.7-2.5-.1-2.5-1.4Z" transform="translate(-1 .8)"/></svg>', "#7ab8e6", "Your week, on Sunday", "From 6 pm on Sunday your week waits on Progress as a short story. Watch it once. The numbers stay in Progress.", "Next one", `${short(sunday)} at 18:00`],
+  ];
   openPage({
     title: "Notifications", back: "Settings",
     render(body) {
-      body.innerHTML = `<div class="ap-wrap settings-page pc-page">
-        <header class="pc-head"><p class="tab-caps" style="--tc:#ff9f0a">${I.bell}<span>Stay on track</span></p>
+      body.innerHTML = `<div class="ap-wrap settings-page pc-page rem-page" data-cols="rows">
+        <header class="pc-head"><p class="tab-caps" style="--tc:#ff9230">${I.bellBadge}<span>Stay on track</span></p>
           <h2 class="big-title" tabindex="-1">Reminders that respect your time</h2>
           <p class="pc-lead">Choose the few prompts that genuinely help. SESSION uses local notifications only — no account or server is involved.</p></header>
         <article class="acard pc-card">
           <div class="pc-row"><span class="tile orange">${I.bell}</span><div><b>Reminders need the iPhone app</b>
             <p>A web page can’t ring at the right time without a server, and SESSION doesn’t use one, so nothing leaves your device.</p></div></div>
-          <p class="pc-text">Instead, Home always shows what’s due: cards to review, your next class and the next test. Two minutes a day is enough.</p>
-        </article></div>`;
+        </article>
+        ${cards.map(([col, icon, c, title, text, label, value]) => `<article class="acard pc-card rem-card" data-col="${col}"><h3 class="pc-title"><span style="--c:${c}">${icon}</span>${title}</h3><p class="pc-text">${text}</p><p class="rem-fact"><span>${label}</span><b>${value}</b></p></article>`).join("")}</div>`;
     },
   });
 }
@@ -1293,14 +1432,25 @@ function handleTap(t) {
   }
   // a tab in the bar: like iOS, back to that tab's own screen, whatever was open on top
   if (d.tabGo) { if (t.closest(".tabbar") && pagesOpen()) closeAllPages(); select(d.tabGo); return; }
-  if (d.toggleTask) { toggleTask(d.toggleTask); render(); return; }
+  if (d.toggleTask) {
+    toggleTask(d.toggleTask);
+    render();
+    const task = D.tasks.all().find((x) => x.id === d.toggleTask);
+    if (current === "home" && task?.done) niceWork(task.title);
+    return;
+  }
+  if (d.focusPick) {
+    const task = D.tasks.all().find((x) => x.id === d.focusPick);
+    if (task) { haptic(); linkTask(task); }
+    return;
+  }
   if (d.dayTask) { dayTaskMenu(t, d.dayTask); return; }
-  if (d.assess) { openAssessment(d.assess, { onChange: () => render() }); return; }
+  if (d.assess) { openAssessment(d.assess, { onChange: () => render(), closesWhenDone: t.classList.contains("checkin-row") }); return; }
   if (d.cls) { pageDay(Number(d.cls)); return; }
   if (d.day) { selectedDay = d.day; renderSchedule(); return; }
-  if (d.warmup) { openClassWarmUp({ subject: d.warmup, when: d.when, date: d.date, room: d.room }); return; }
+  if (d.warmup) { openClassWarmUp({ lesson: d.lesson, subject: d.warmup, when: d.when, date: d.date, room: d.room }); return; }
   if (d.goal) {
-    D.settings.setGoal(Math.min(180, Math.max(5, D.settings.goal() + Number(d.goal))));
+    D.settings.setGoal(Math.min(600, Math.max(15, D.settings.goal() + Number(d.goal))));
     render();
     return;
   }
@@ -1313,7 +1463,7 @@ function handleTap(t) {
     case "intro": startIntro(); break;
     case "two-next": { const n = nextTwoMinutes(); if (n) startExperience(n.page); else startIntro(); break; }
     case "timetable":
-    case "week-timetable": openTimetable({ numbers: lessonNumbers, back: current === "schedule" && !pagesOpen() ? "Schedule" : "Settings" }); break;
+    case "week-timetable": openTimetable({ back: current === "schedule" && !pagesOpen() ? "Schedule" : "Settings" }); break;
     case "backup": saveBackup(); break;
     case "restore": $("#restore-file").click(); break;
     case "story": {
@@ -1327,10 +1477,11 @@ function handleTap(t) {
     case "reset-all": eraseEverything(); break;
     case "focus-start": {
       const task = D.store.get("session.focusTask", "");
-      const minutes = Number($("#focus-len")?.value || D.store.get("session.focusLength", 25));
+      // the length it was set to: the slider can only show steps of five
+      const minutes = D.store.get("session.focusLength", 25);
       const taskId = task ? D.store.get("session.focusTaskId", null) : null;
       D.store.set("session.focusLength", minutes);
-      setActive({ task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, stressBefore: D.store.get("session.stressBefore", 3) });
+      setActive({ task: D.tasks.all().find((x) => x.id === taskId)?.title || task, taskId, minutes, start: Date.now(), paused: 0, pausedAt: null, stressBefore: D.store.get("session.stressBefore", 3) });
       haptic(20);
       startFocusTimer();
       render("focus");
@@ -1406,7 +1557,21 @@ $("#tabs").addEventListener("input", (e) => {
 
 // keep a running focus going across reloads and tabs
 if (active()) startFocusTimer();
-document.addEventListener("visibilitychange", () => { if (!document.hidden && active()) tickFocus(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (active()) tickFocus();
+  askAboutTest();
+});
+
+// A test that has just been: SESSION asks how it went, by itself and only once
+// (presentPendingAssessmentIfNeeded in the app). When it's answered, the next one.
+function askAboutTest() {
+  if (document.hidden || pagesOpen() || $("#tabs").hidden) return;
+  const test = testToAskAbout();
+  if (!test) return;
+  haptic();
+  openAssessment(test.id, { onChange: () => render(), closesWhenDone: true });
+}
 
 export { render as renderTab };
 
@@ -1416,10 +1581,12 @@ setPageHooks({
   focus: openFocusWarmUp,
   // one session set up from the journal: Focus is ready with it, Begin starts it
   startFocus({ task, minutes, stressBefore, challenge: why }) {
-    if (task) { D.store.set("session.focusTask", task); D.store.set("session.focusOwn", true); D.store.remove("session.focusTaskId"); }
-    D.store.set("session.focusChallenge", why);
-    D.store.set("session.focusLength", minutes);
-    D.store.set("session.stressBefore", stressBefore);
+    if (!active()) {
+      if (task) { unlinked = false; D.store.set("session.focusTask", task); D.store.set("session.focusOwn", true); D.store.remove("session.focusTaskId"); }
+      D.store.set("session.focusChallenge", why);
+      D.store.set("session.focusLength", minutes);
+      D.store.set("session.stressBefore", stressBefore);
+    }
     goTo("focus");
     render("focus");
   },
@@ -1436,18 +1603,19 @@ setCoachHooks({
 setCoachOpener((id) => openNoteInCoach(id, "explain"));
 
 // whatever opened over the tabs, the tab shows the new numbers when it closes
-onPagesClosed(() => render());
+onPagesClosed(() => { render(); setTimeout(askAboutTest, 500); });
 
 // "Write a word list" on the language path: a note with an example to start from
 onWriteWordList((course, sample) => {
   openNoteEditor(null, { title: `${course.name} words`, body: `${sample}\n`, subject: "Languages" });
 });
 
-// a task from the planner or a subject: straight to Focus, with that task
 setPlannerHooks({
-  focus(task) {
-    D.store.set("session.focusTask", task.title);
-    D.store.set("session.focusTaskId", task.id);
+  // a task's play button in the planner or a subject: the optional warm-up first
+  warmUp: openFocusWarmUp,
+  // Autopilot's ten minutes: straight to Focus, with that task
+  focus(task, minutes) {
+    linkTask(task, minutes);
     showTabs("focus");
   },
 });

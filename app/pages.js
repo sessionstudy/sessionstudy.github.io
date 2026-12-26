@@ -4,7 +4,7 @@
 import * as D from "./data.js";
 import { openCardComposer } from "./review.js";
 import { openPage, popMenu, glassAlert, askFirst, haptic, esc, plural, highlight } from "./ui.js";
-import { subjectStyle, subjectSymbol, EVENT_TYPES, eventType } from "./look.js";
+import { subjectStyle, subjectSymbol, subjectRow, pickRow, EVENT_TYPES, eventType } from "./look.js";
 import * as E from "./engine.js";
 import { makeQuiz } from "./coachkit.js";
 import { openNoteEditor } from "./notes.js";
@@ -18,27 +18,27 @@ export const roomLabel = (r) => (/^\d/.test(r) ? `Room ${r}` : r);
 export const shortDate = (day) => (day instanceof Date ? day : D.toDate(day)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 export const stamp = (when) => `${shortDate(when)} at ${when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 const logDate = (e) => (e.at ? new Date(e.at) : D.toDate(e.day));
-const minutesOf = (e) => Math.max(1, Math.round((e.seconds || 0) / 60));
+const { minutesOf } = D;
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
-  searchSpark: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/><path class="f" d="m10.5 7 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/>'),
+  searchSpark: svg('<path class="f" fill-rule="evenodd" d="M10.3 2.2a8.1 8.1 0 0 1 6.5 12.9l4.5 4.5a1.3 1.3 0 0 1-1.9 1.9l-4.5-4.5A8.1 8.1 0 1 1 10.3 2.2Zm0 3.7-1.2 3.2-3.2 1.2 3.2 1.2 1.2 3.2 1.2-3.2 3.2-1.2-3.2-1.2Z"/>'),
   search: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>'),
   clear: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4"/>'),
-  task: svg('<path d="m3.5 6.5 1.5 1.5L8 5M3.5 13l1.5 1.5L8 11.5M3.5 19.5 5 21l3-3M11 6.5h9.5M11 13h9.5M11 19.5h9.5"/>'),
-  note: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12.5h8M8 16h5"/>'),
+  task: svg('<circle class="f" cx="5.4" cy="7" r="4"/><path class="cut" style="stroke-width:1.5" d="m3.7 7.2 1.2 1.2 2.2-2.7"/><circle cx="5.4" cy="17.4" r="3.2" style="stroke-width:1.6"/><path style="stroke-width:1.9" d="M12.8 7h9M12.8 17.4h9"/>'),
+  note: svg('<path class="f" fill-rule="evenodd" d="M5.7 3.6h12.6a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H5.7a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3zM5.6 8.4a.7.7 0 0 0-.7.7v8.3a.8.8 0 0 0 .8.8h12.6a.8.8 0 0 0 .8-.8V9.1a.7.7 0 0 0-.7-.7zM7.9 10.9h8.3a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5zm0 3.6h5.4a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5z"/>'),
   doc: svg('<path class="f" d="M6 2.5h7.5L19 8v11.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z"/><path class="cut" d="M8 12.5h7M8 16h7M8 9h3"/>'),
-  cards: svg('<rect x="3" y="8.5" width="14.5" height="11" rx="2.5"/><path d="M6.5 5h12A2.5 2.5 0 0 1 21 7.5v8.5"/>'),
+  cards: svg('<rect x="7" y="6.8" width="15.4" height="13" rx="2.6" transform="rotate(4 14.7 13.3)"/><path d="M4.5 16.4 1.9 8.3a2.3 2.3 0 0 1 1.5-2.9l9.8-3a2.3 2.3 0 0 1 2.7 1.2"/>'),
   cal: svg('<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
-  calClock: svg('<path d="M20.5 11V8a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H11M3.5 10h17M8 3v4M16 3v4"/><circle class="f" cx="17.5" cy="17" r="4.8"/><path class="cut" d="M17.5 14.6V17l1.6 1.2"/>'),
+  calClock: svg('<path class="f" fill-rule="evenodd" d="M5.4 2.8h11.2A3.4 3.4 0 0 1 20 6.2v5.1a6 6 0 0 0-1.8-.3V9.4a.7.7 0 0 0-.7-.7h-13a.7.7 0 0 0-.7.7v7.3c0 .8.7 1.5 1.5 1.5h6.9a6 6 0 0 0 .5 1.8H5.4A3.4 3.4 0 0 1 2 16.6V6.2a3.4 3.4 0 0 1 3.4-3.4Z"/><path style="stroke-width:1.7" d="M9.3 11.6h.01M12.2 11.6h.01M6.4 14.2h.01M9.3 14.2h.01"/><circle class="f" cx="18.3" cy="17.2" r="4.7"/><path class="cut" style="stroke-width:1.4" d="M18.3 14.7v2.7h-1.9"/>'),
   journal: svg('<path class="f" d="M6 3h11.5A1.5 1.5 0 0 1 19 4.5V17H7a2 2 0 0 0 0 4h12v-1.5H7.2a.5.5 0 0 1 0-1H19V21H7a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2Z"/>'),
   chev: svg('<path d="m9 5 7 7-7 7"/>'),
   seal: svg('<path class="f" d="m12 1.8 2.6 2 3.3-.2.9 3.2 2.8 1.8-1.2 3.1 1.2 3.1-2.8 1.8-.9 3.2-3.3-.2-2.6 2-2.6-2-3.3.2-.9-3.2-2.8-1.8 1.2-3.1-1.2-3.1 2.8-1.8.9-3.2 3.3.2z"/><path class="cut" d="m8 11.9 2.8 2.8 5.3-5.6"/>'),
   dots: svg('<circle cx="5.5" cy="12" r="1.7" class="f"/><circle cx="12" cy="12" r="1.7" class="f"/><circle cx="18.5" cy="12" r="1.7" class="f"/>'),
   arrow: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="M7.5 12h8.5M12.5 8.2l3.8 3.8-3.8 3.8"/>'),
   heart: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path class="f" d="M9.5 12.5S6.8 10.7 6.8 9a1.5 1.5 0 0 1 2.7-.9A1.5 1.5 0 0 1 12.2 9c0 1.7-2.7 3.5-2.7 3.5z"/><path d="M14.5 8.5h3M14.5 11.5h3M7 16h10.5"/>'),
-  tray: svg('<path d="M4 13.5 6.5 5h11L20 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 13.5h4.5l1.2 2.3h4.6l1.2-2.3H20M8 8.5h8M7.5 11h9"/>'),
-  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  tray: '<svg viewBox="0 0 26 20" class="wide" aria-hidden="true"><path d="M2 10.4 5.4 3.8A2.6 2.6 0 0 1 7.7 2.4h10.6a2.6 2.6 0 0 1 2.3 1.4L24 10.4V15a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3z"/><path d="M2.4 10.4h6.2l1.2 1.9a1.6 1.6 0 0 0 1.4.8h3.6a1.6 1.6 0 0 0 1.4-.8l1.2-1.9h6.2M8.4 5.6h9.2M7.2 8h11.6"/></svg>',
+  trash: svg('<g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   plusCircle: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="M12 7.5v9M7.5 12h9"/>'),
   eye: svg('<path class="f" d="M12 5C6.5 5 2.8 9.3 1.8 12c1 2.7 4.7 7 10.2 7s9.2-4.3 10.2-7C21.2 9.3 17.5 5 12 5Z"/><circle class="cut" cx="12" cy="12" r="3.2"/>'),
@@ -46,14 +46,14 @@ const ICON = {
   bulb: svg('<path class="f" d="M12 5.5a5.5 5.5 0 0 0-3.2 10V18h6.4v-2.5a5.5 5.5 0 0 0-3.2-10Z"/><path d="M10 20.5h4M12 1.5v1.3M4.8 4.5l1 1M19.2 4.5l-1 1M2 11h1.5M20.5 11H22"/>'),
   ecg: svg('<path d="M2 12h4l2-6 4 12 3-9 2 3h5"/>'),
   info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.7h.01"/>'),
-  play: svg('<path class="f" d="M7 4.5v15l12-7.5z"/>'),
+  play: svg('<path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/>'),
   wind: svg('<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15.5a2.8 2.8 0 1 1-2.8 2.8M3 17h7.5a2.3 2.3 0 1 1-2.3 2.3"/>'),
   later: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="M7.5 12h8.5M12.5 8.2l3.8 3.8-3.8 3.8"/>'),
   boltHeart: svg('<path class="f" d="M12 21S3 15.3 3 8.8A4.8 4.8 0 0 1 12 6.4a4.8 4.8 0 0 1 9 2.4C21 15.3 12 21 12 21Z"/><path class="cut" d="m13 7.5-3.5 5h5L11 17.5"/>'),
   heartCircle: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut fillcut" d="M12 17s-4.6-2.9-4.6-6.2A2.5 2.5 0 0 1 12 9.6a2.5 2.5 0 0 1 4.6 1.2C16.6 14.1 12 17 12 17Z"/>'),
   checkCircle: svg('<circle class="f" cx="12" cy="12" r="9.5"/><path class="cut" d="m7.7 12.3 3 3 5.7-6.2"/>'),
   circle: svg('<circle cx="12" cy="12" r="9"/>'),
-  scan: svg('<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M8 7.5h5l3 3v6H8z"/>'),
+  scan: svg('<path d="M3 7.6V5.8A2.8 2.8 0 0 1 5.8 3h1.8M16.4 3h1.8A2.8 2.8 0 0 1 21 5.8v1.8M21 16.4v1.8a2.8 2.8 0 0 1-2.8 2.8h-1.8M7.6 21H5.8A2.8 2.8 0 0 1 3 18.2v-1.8"/><path style="stroke-width:1.7" d="M9.4 7.2h3l3.2 3.3v4.9a1.4 1.4 0 0 1-1.4 1.4H9.8a1.4 1.4 0 0 1-1.4-1.4V8.2a1 1 0 0 1 1-1Zm2.8.2v2.4a1 1 0 0 0 1 1h2.2"/>'),
   calPlus: svg('<path d="M20.5 11V8a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3H11M3.5 10h17M8 3v4M16 3v4M17.5 13.5v7M14 17h7"/>'),
   sliders: svg('<path d="M3.5 6.5h9M17 6.5h3.5M3.5 12h3M11 12h9.5M3.5 17.5h9M17 17.5h3.5"/><circle cx="14.7" cy="6.5" r="2.2"/><circle cx="8.7" cy="12" r="2.2"/><circle cx="14.7" cy="17.5" r="2.2"/>'),
   undo: svg('<path d="M5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M8 2.5 7 7l4.5 1"/>'),
@@ -80,35 +80,40 @@ const isDone = (t) => t.status === "completed" || !!t.result;
 // ======================================================================
 const KINDS = {
   task: ["Tasks", ICON.task, "#ccd1fa"],
-  note: ["Notes", ICON.note, "#ffd60a"],
-  material: ["Materials", ICON.doc, "#0a84ff"],
+  note: ["Notes", ICON.note, "#ffd600"],
+  material: ["Materials", ICON.doc, "#0091ff"],
   card: ["Memory Cards", ICON.cards, "#b59ce3"],
-  event: ["Calendar", ICON.cal, "#ff9f0a"],
+  event: ["Calendar", ICON.cal, "#ff9230"],
   journal: ["Study Journal", ICON.journal, "#30d158"],
 };
 function searchItems(q) {
   const study = (s) => s || "General study";
   const taskState = (t) => (t.done ? "Completed" : `${t.due} ${t.time || "23:59"}` < `${D.today()} ${D.minutesToClock(D.nowMinutes())}` ? "Overdue" : `Due ${shortDate(t.due)}`);
   return [
-    ...D.tasks.all().map((t) => ({ kind: "task", id: t.id, title: t.title, detail: `${study(t.subject)} · ${t.minutes || 25} min · ${taskState(t)}`, text: `${t.title} ${study(t.subject)} ${taskState(t)} ${t.notes || ""}` })),
+    ...D.tasks.all().map((t) => ({ kind: "task", id: t.id, title: t.title, detail: `${study(t.subject)} · ${t.minutes || 25} min · ${taskState(t)}`, text: `${t.title} ${study(t.subject)} ${taskState(t)}` })),
     ...D.library.all().filter((n) => !n.file).map((n) => {
       const lines = linesOf(n.text);
-      return { kind: "note", id: n.id, title: n.title || lines[0] || "New note", detail: lines.find((l) => l.toLowerCase().includes(q)) || lines[0] || study(n.subject), text: `${n.title}\n${study(n.subject)}\n${n.text}` };
+      return { kind: "note", id: n.id, title: n.title || lines[0] || "New note", at: n.updatedAt ? Date.parse(n.updatedAt) : +D.toDate(n.updated || n.created || D.today()), detail: lines.find((l) => q && D.matches(l, q)) || lines[0] || study(n.subject), text: `${n.title}\n${study(n.subject)}\n${n.text}` };
     }),
-    ...D.library.all().filter((n) => n.file).map((n) => ({ kind: "material", id: n.id, subject: n.subject, title: n.title, detail: `${study(n.subject)} · added ${shortDate(n.created || D.today())}`, text: `${n.title} ${study(n.subject)}` })),
+    ...D.library.all().filter((n) => n.file).map((n) => ({ kind: "material", id: n.id, at: +D.toDate(n.created || D.today()), subject: n.subject, title: n.title, detail: `${study(n.subject)} · added ${shortDate(n.created || D.today())}`, text: `${n.title} ${study(n.subject)}` })),
     ...D.cards.all().map((c) => ({ kind: "card", id: c.id, subject: c.subject, title: c.question, detail: `${study(c.subject)} · answer: ${c.answer}`, text: `${c.question} ${c.answer} ${study(c.subject)}` })),
     ...D.tests.all().map((t) => ({ kind: "event", id: t.id, day: t.date, title: t.title, detail: `${eventType(t).label} · ${shortDate(t.date)} at ${t.time || "08:00"}`, text: `${t.title} ${eventType(t).label}` })),
-    ...D.log.all().slice().reverse().map((e) => ({ kind: "journal", id: e.id, title: e.task || "Focus session", detail: e.explain || e.nextStep || `${study(e.subject)} · ${minutesOf(e)} focused minutes`, text: `${e.task} ${e.explain || ""} ${e.nextStep || ""} ${study(e.subject)}` })),
+    ...D.log.all().slice().reverse().map((e) => ({ kind: "journal", id: e.id, at: +logDate(e), title: e.task || "Focus session", detail: e.explain || e.nextStep || `${study(e.subject)} · ${minutesOf(e)} focused minutes`, text: `${e.task} ${e.explain || ""} ${e.nextStep || ""} ${study(e.subject)}` })),
   ];
 }
 
+const searchRows = (items) => `<div class="sx-rows">${items.map((i, n) => `<button class="sx-row" type="button" data-sx="${n}" style="--c:${KINDS[i.kind][2]}"><span class="sx-ico">${KINDS[i.kind][1]}</span>
+          <span class="sx-text"><b>${esc(i.title)}</b><small>${esc(i.detail)}</small></span>
+          <span class="sx-kind"><em>${KINDS[i.kind][0].toUpperCase()}</em>${ICON.chev}</span></button>`).join("")}</div>`;
+/** What was open last, one tap away before a letter is typed. */
+const recentItems = () => searchItems("").filter((i) => i.at).sort((a, b) => b.at - a.at).slice(0, 6);
 export function openSearch() {
   let query = "";
   let found = [];
   const page = openPage({
     title: "Search", back: "Home", className: "rounded",
     render(body) {
-      body.innerHTML = `<div class="ap-wrap px-page">
+      body.innerHTML = `<div class="ap-wrap px-page sx-page">
         ${pageHead("SEARCH SESSION", "Find anything you studied", "Search notes, tasks, files, memory cards, calendar events and completed focus sessions — all on device.", ICON.searchSpark)}
         <label class="sx-field">${ICON.search}<input id="sx-q" type="search" placeholder="Try a topic, file or exam…" autocomplete="off" autocorrect="off" enterkeyhint="search" aria-label="Search">
           <button type="button" data-sx-clear aria-label="Clear search" hidden>${ICON.clear}</button></label>
@@ -122,19 +127,16 @@ export function openSearch() {
     if (!q) {
       const metric = (n, label, icon, color) => `<div class="sx-metric" style="--c:${color}">${icon}<span><b>${n}</b><small>${label}</small></span></div>`;
       out.innerHTML = `<article class="acard px-card"><h3 class="px-h3">Everything in SESSION</h3>
-        <div class="sx-grid">${metric(D.tasks.all().length, "Tasks", ICON.task, "#ccd1fa")}${metric(D.library.all().length, "Notes &amp; files", ICON.doc, "#0a84ff")}
+        <div class="sx-grid">${metric(D.tasks.all().length, "Tasks", ICON.task, "#ccd1fa")}${metric(D.library.all().length, "Notes &amp; files", ICON.doc, "#0091ff")}
           ${metric(D.cards.all().length, "Cards", ICON.cards, "#b59ce3")}${metric(D.tests.all().length + D.log.all().length, "Events &amp; sessions", ICON.calClock, "#30d158")}</div>
         <p class="sx-try">Try searching</p>
-        <div class="sx-chips">${["exam", "overdue", ...D.allSubjects().slice(0, 3).map((s) => s.name)].map((t) => `<button type="button" data-sx-try="${esc(t)}">${esc(t)}</button>`).join("")}</div></article>`;
+        <div class="sx-chips">${["exam", "overdue", ...D.allSubjects().slice(0, 3).map((s) => s.name)].map((t) => `<button type="button" data-sx-try="${esc(t)}">${esc(t)}</button>`).join("")}</div></article>${(found = recentItems()).length ? `<section class="sx-recent"><h3>Recent</h3>${searchRows(found)}</section>` : ""}`;
       return;
     }
-    const low = q.toLowerCase();
-    found = searchItems(low).filter((i) => i.text.toLowerCase().includes(low)).slice(0, 80);
+    found = searchItems(q).filter((i) => D.matches(i.text, q)).slice(0, 80);
     out.innerHTML = found.length
       ? `<div class="sx-count"><b>${plural(found.length, "result")}</b><small>LOCAL &amp; PRIVATE</small></div>
-        ${found.map((i, n) => `<button class="sx-row" type="button" data-sx="${n}" style="--c:${KINDS[i.kind][2]}"><span class="sx-ico">${KINDS[i.kind][1]}</span>
-          <span class="sx-text"><b>${esc(i.title)}</b><small>${esc(i.detail)}</small></span>
-          <span class="sx-kind"><em>${KINDS[i.kind][0].toUpperCase()}</em>${ICON.chev}</span></button>`).join("")}`
+        ${searchRows(found)}`
       : `<article class="acard px-empty">${ICON.search}<b>No result for “${esc(q)}”</b><p>Try a shorter topic, subject name, task, or filename.</p></article>`;
   }
   const input = () => page.body.querySelector("#sx-q");
@@ -169,7 +171,7 @@ export function openJournal() {
     const before = e.stressBefore || 3, after = e.stressAfter || before;
     const mode = e.mode || (e.kind === "two-minutes" ? "First Two Minutes" : "Deep focus");
     return `<article class="acard px-card jr-entry"><div class="jr-top"><span class="jr-seal">${ICON.seal}</span>
-        <span class="jr-text"><b>${esc(e.task || "Focus session")}</b><small>${[e.subject && esc(e.subject), `${minutesOf(e)} min`].filter(Boolean).join(" ")} · ${stamp(logDate(e))}</small></span>
+        <span class="jr-text"><b>${esc(e.task || "Focus session")}</b><small>${[e.subject && esc(e.subject), `${minutesOf(e)} min`, stamp(logDate(e))].filter(Boolean).map((t) => `<span>${t}</span>`).join("<span>·</span>")}</small></span>
         <button class="jr-more" type="button" data-jr="${e.id}" aria-label="Options for ${esc(e.task || "this session")}">${ICON.dots}</button></div>
       ${e.explain ? `<div class="jr-clear"><small>WHAT BECAME CLEARER</small><p>${esc(e.explain).replace(/\n/g, "<br>")}</p></div>` : ""}
       ${e.nextStep ? `<p class="jr-next">${ICON.arrow}<span>${esc(e.nextStep)}</span></p>` : ""}
@@ -185,15 +187,15 @@ export function openJournal() {
     },
   });
   function draw(body = page.body) {
-    const q = query.trim().toLowerCase();
-    const logs = D.log.all().filter((e) => !q || [e.task, e.explain, e.nextStep].some((t) => String(t || "").toLowerCase().includes(q))).sort((a, b) => logDate(b) - logDate(a));
+    const q = query.trim();
+    const logs = D.log.all().filter((e) => !q || [e.task, e.explain, e.nextStep].some((t) => D.matches(t, q))).sort((a, b) => logDate(b) - logDate(a));
     body.querySelector("#jr-out").innerHTML = logs.length ? logs.map(entry).join("")
-      : `<article class="acard px-empty lav">${ICON.journal}<b>${q ? "No matching entries" : "Your journal starts after Focus"}</b><p>${q ? "Try a different task or idea." : "Complete a timer and use Lock It In to save what became clearer."}</p></article>`;
+      : `<article class="acard px-empty lav fills">${ICON.journal}<b>${q ? "No matching entries" : "Your journal starts after Focus"}</b><p>${q ? "Try a different task or idea." : "Complete a timer and use Lock It In to save what became clearer."}</p></article>`;
   }
   page.body.addEventListener("input", (e) => { if (e.target.id === "jr-q") { query = e.target.value; draw(); } });
   page.body.addEventListener("click", (e) => {
     const b = e.target.closest("[data-jr]");
-    if (b) popMenu(b, [{ label: "Delete entry", icon: ICON.trash, danger: true, on: () => { D.log.remove(b.dataset.jr); draw(); hooks.refresh(); } }], { width: 220 });
+    if (b) popMenu(b, [{ label: "Delete entry", icon: ICON.trash, danger: true, on: () => { D.removeSession(b.dataset.jr); draw(); hooks.refresh(); } }], { width: 220 });
   });
   return page;
 }
@@ -202,9 +204,9 @@ export function openJournal() {
 // Memory Cards (FlashcardsView and FlashcardComposer)
 // ======================================================================
 const QUALITY = [
-  ["again", "Again", "Now", "#ff453a", () => 0],
-  ["hard", "Hard", "1 day", "#ff9f0a", (d) => Math.max(1, d || 1)],
-  ["good", "Good", "2× interval", "#0a84ff", (d) => Math.max(1, d ? d * 2 : 1)],
+  ["again", "Again", "Now", "#ff4245", () => 0],
+  ["hard", "Hard", "1 day", "#ff9230", (d) => Math.max(1, d || 1)],
+  ["good", "Good", "2× interval", "#0091ff", (d) => Math.max(1, d ? d * 2 : 1)],
   ["easy", "Easy", "3× interval", "#30d158", (d) => Math.max(3, d ? d * 3 : 3)],
 ];
 export function openCards(subject, cardId = null) {
@@ -213,7 +215,7 @@ export function openCards(subject, cardId = null) {
   let at = Math.max(0, all().findIndex((c) => c.id === cardId));
   let answer = false;
   const page = openPage({
-    title: "Memory Cards", back: subject, className: "rounded",
+    title: "Memory Cards", back: subject, className: "rounded readable",
     render(body) {
       const cards = all();
       at = Math.min(at, Math.max(0, cards.length - 1));
@@ -227,7 +229,7 @@ export function openCards(subject, cardId = null) {
             ${answer ? `<div class="fc-ask"><p>How well did you remember it?</p><div class="fc-quality">${QUALITY.map(([k, title, gap, c]) => `<button type="button" data-q="${k}" style="--c:${c}"><b>${title}</b><small>${gap}</small></button>`).join("")}</div></div>`
               : `<button class="px-btn pill" type="button" data-fc="show">${ICON.eye}<span>Show answer</span></button>`}</article>
           <p class="fc-at">Card ${at + 1} of ${cards.length}</p>`
-          : `<article class="acard px-empty mist">${ICON.cards}<b>Build your first memory card</b><p>Turn your notes into quick questions and practise active recall.</p></article>`}
+          : `<article class="acard px-empty mist fills">${ICON.cards}<b>Build your first memory card</b><p>Turn your notes into quick questions and practise active recall.</p></article>`}
         <button class="px-link" type="button" data-fc="add">${ICON.plusCircle}<span>Add a memory card</span></button></div>`;
     },
   });
@@ -240,6 +242,7 @@ export function openCards(subject, cardId = null) {
       const card = all()[at];
       const days = QUALITY.find(([k]) => k === b.dataset.q)[4](card.interval || 0);
       D.cards.update(card.id, { interval: days, due: D.dayString(days), lastReviewed: D.today(), reviewCount: (card.reviewCount || 0) + 1, isNew: undefined });
+      D.addCardDay();
       answer = false;
       haptic();
       page.rerender();
@@ -264,7 +267,7 @@ export function openDebrief({ task, subject = "", minutes, stressBefore = 3, lin
         ${pageHead("LOCK IT IN", "Turn focus into memory", `You completed ${plural(minutes, "focused minute")} on “${esc(title)}”. A 30-second debrief makes the session useful tomorrow too.`, ICON.brain)}
         <article class="acard px-card"><h3 class="px-h">${ICON.bulb}<span>What can you explain now?</span></h3>
           <textarea class="px-input tall" data-k="learning" rows="3" placeholder="Write the idea in your own words…" aria-label="What can you explain now?">${esc(st.learning)}</textarea></article>
-        <article class="acard px-card">${toggleRow("card", "Add to Memory Cards", "SESSION will schedule it for active recall.", st.card)}
+        <article class="acard px-card">${toggleRow("card", "Add to Memory Cards", "SESSION will schedule it for active recall.", st.card, "brand")}
           <div class="px-more" data-more="card" ${st.card ? "" : "hidden"}><label class="px-pick">${subjectSelect('data-k="subject" aria-label="Subject"', st.subject, "Choose a subject")}${svg('<path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4"/>')}</label>
             <textarea class="px-input" data-k="question" rows="2" placeholder="Recall question" aria-label="Recall question">${esc(st.question)}</textarea>
             <p class="px-hint" data-hint ${st.subject ? "hidden" : ""}>${ICON.info}<span>Choose a subject so the card has a home.</span></p></div></article>
@@ -324,7 +327,7 @@ const CHALLENGES = [
 export function openFocusSetup() {
   const st = { challenge: "procrastination", minutes: 10, task: "" };
   const page = openPage({
-    title: "", back: "Progress", className: "rounded",
+    title: "", back: "Progress", className: "rounded readable fs-page",
     render(body) {
       body.innerHTML = `<div class="ap-wrap px-page">
         ${pageHead("SET UP ONE SESSION", "Keep it small and specific", "Choose what is getting in the way, one task, and a realistic amount of time.")}
@@ -332,7 +335,7 @@ export function openFocusSetup() {
         <div class="fs-block"><h3 class="px-h">One task</h3><textarea class="px-input" id="fs-task" rows="1" placeholder="Example: Solve the first three problems" aria-label="One task">${esc(st.task)}</textarea></div>
         <div class="fs-block"><h3 class="px-h">Time</h3><div class="fs-times">${[5, 10, 25, 45].map((m) => `<button type="button" class="${st.minutes === m ? "on" : ""}" data-min="${m}">${m}m</button>`).join("")}</div></div>
         ${st.challenge === "examStress" ? `<button class="fs-breath" type="button" data-fs="breath">${ICON.wind}<span>Take a 30-second breath first</span></button>` : ""}
-        <button class="px-btn" type="button" data-fs="start">${ICON.play}<span>Start focus</span></button></div>`;
+        <button class="btn primary wide" type="button" data-fs="start">${ICON.play}<span>Start focus</span></button></div>`;
     },
   });
   page.body.addEventListener("input", (e) => { if (e.target.id === "fs-task") st.task = e.target.value; });
@@ -384,7 +387,7 @@ function openBreath() {
 // ======================================================================
 // Two minutes before class (ClassWarmUpView): try first, then read
 // ======================================================================
-export function openClassWarmUp({ subject, when, date, room = "" }) {
+export function openClassWarmUp({ lesson, subject, when, date, room = "" }) {
   const { color } = subjectStyle(subject);
   const note = D.notesFor(subject);
   const lines = linesOf(note?.text);
@@ -426,7 +429,7 @@ export function openClassWarmUp({ subject, when, date, room = "" }) {
   });
   page.body.addEventListener("click", (e) => {
     if (e.target.closest("[data-cw-skip]")) { st.skipped = true; page.rerender(); }
-    if (e.target.closest("[data-cw-go]")) { D.markWarmedUp(subject, date); haptic(20); page.close(); hooks.refresh(); }
+    if (e.target.closest("[data-cw-go]")) { D.markWarmedUp(lesson, date); haptic(20); page.close(); hooks.refresh(); }
   });
   return page;
 }
@@ -437,12 +440,18 @@ export function openClassWarmUp({ subject, when, date, room = "" }) {
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 export const isMono = () => D.store.get("session.timetableMono", false);
 
-function lessonNumbers(tt) {
-  const m = new Map();
-  for (let d = 1; d <= 5; d++) tt.filter((c) => c.day === d).sort((a, b) => a.start - b.start).forEach((c, i) => m.set(c.id, i + 1));
-  return m;
+// Which lesson of the day a class is, the way a school counts them ("3." is the
+// third), from the week's start times: a slot that is free all week still counts.
+// A class before 7:30 is lesson 0. (Same as TimetablePeriods in the app.)
+export function lessonNumbers(tt) {
+  const starts = [...new Set(tt.map((c) => c.start))].sort((a, b) => a - b);
+  if (!starts.length) return new Map();
+  const gaps = starts.slice(1).map((s, i) => s - starts[i]).filter((g) => g >= 35 && g <= 75).sort((a, b) => a - b);
+  const step = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 55;
+  const firstNumber = starts[0] <= 450 ? 0 : 1;
+  return new Map(tt.map((c) => [c.id, firstNumber + Math.round((c.start - starts[0]) / step)]));
 }
-export function openTimetable({ back = "Settings", numbers = lessonNumbers } = {}) {
+export function openTimetable({ back = "Settings" } = {}) {
   let day = D.isoWeekday(D.today());
   if (day > 5) day = 1;
   const page = openPage({
@@ -450,7 +459,7 @@ export function openTimetable({ back = "Settings", numbers = lessonNumbers } = {
     render(body) {
       const tt = D.timetable.all();
       const rows = tt.filter((c) => c.day === day).sort((a, b) => a.start - b.start);
-      const lesson = numbers(tt);
+      const lesson = lessonNumbers(tt);
       const tests = D.tests.all().filter((t) => eventType(t).test && !isDone(t) && t.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date));
       const row = (c) => {
         const accent = isMono() ? "#b59ce3" : subjectStyle(c.subject).color;
@@ -460,16 +469,40 @@ export function openTimetable({ back = "Settings", numbers = lessonNumbers } = {
             <small>${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}${c.room ? ` · ${esc(roomLabel(c.room))}` : ""}</small>${next ? `<em>Next: ${esc(next.title)} · ${shortDate(next.date)}</em>` : ""}</span>
           <button class="mt-more" type="button" data-mt-more="${c.id}" aria-label="Options for ${esc(c.subject)}">${ICON.dots}</button></div>`;
       };
-      body.innerHTML = `<div class="ap-wrap px-page">
+      // held sideways, the whole week side by side: the same lesson on the same
+      // line in all five days, with "Free" where a day has none (weekBoard)
+      const first = Math.min(...lesson.values());
+      const cell = (c) => {
+        const next = tests.find((t) => same(t.subject, c.subject));
+        const no = lesson.get(c.id);
+        return `<button class="wb-cell" type="button" data-mt-more="${c.id}" style="--c:${isMono() ? "#b59ce3" : subjectStyle(c.subject).color}" aria-label="${no === undefined ? "" : `Lesson ${no}, `}${esc(c.subject)}, ${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}${c.room ? `, ${esc(roomLabel(c.room))}` : ""}${next ? `, next: ${esc(next.title)}` : ""}">
+          <span class="wb-top"><span class="wb-ico">${subjectSymbol(c.subject)}</span><b>${esc(c.subject)}</b>${next ? `<i>${ICON.alert}</i>` : ""}</span>
+          <span class="wb-time">${no === undefined ? "" : `${no}. `}${D.minutesToClock(c.start)}–${D.minutesToClock(c.end)}</span>${c.room ? `<small>${esc(roomLabel(c.room))}</small>` : ""}</button>`;
+      };
+      const column = (name, i) => {
+        const its = tt.filter((c) => c.day === i + 1).sort((a, b) => a.start - b.start);
+        const isToday = D.isoWeekday(D.today()) === i + 1;
+        const last = Math.max(first - 1, ...its.map((c) => lesson.get(c.id) ?? 0));
+        const lines = [];
+        for (let n = first; n <= last; n++) {
+          const now = its.filter((c) => lesson.get(c.id) === n);
+          lines.push(now.length ? now.map(cell).join("") : `<p class="wb-free" aria-label="Lesson ${n}, free">Free</p>`);
+        }
+        return `<section class="wb-day ${isToday ? "today" : ""}" aria-label="${name}, ${plural(its.length, "class", "classes")}${isToday ? ", today" : ""}">
+          <h3><span>${name}</span><em>${isToday ? "TODAY" : its.length}</em></h3>${lines.join("")}<i></i>
+          <button class="wb-add" type="button" data-mt-add="${i + 1}" aria-label="Add a class on ${name}">${ICON.plus}</button></section>`;
+      };
+      body.innerHTML = `<div class="ap-wrap px-page ${tt.length ? "has-week" : ""}">
         <div class="mt-head">${pageHead("YOUR SCHOOL WEEK", "Know where you need to be", "Classes, rooms and upcoming assessments in one calm, reusable schedule.")}
           <button class="px-tile" type="button" data-mt="import" aria-label="Import a timetable">${ICON.scan}</button>
           <button class="px-tile grad" type="button" data-mt="add" aria-label="Add class">${ICON.plus}</button></div>
+        ${tt.length ? `<div class="wb">${DAYS.map(column).join("")}</div>` : ""}
         <div class="mt-days" role="tablist">${DAYS.map((n, i) => `<button type="button" role="tab" aria-selected="${day === i + 1}" aria-label="${n}" class="${day === i + 1 ? "on" : ""}" data-mt-day="${i + 1}"><b>${n.slice(0, 3).toUpperCase()}</b><small>${tt.filter((c) => c.day === i + 1).length}</small></button>`).join("")}</div>
         ${rows.length ? `<div class="mt-rows">${rows.map(row).join("")}</div>`
-          : `<article class="acard px-empty lav">${ICON.calPlus}<b>No classes on ${DAYS[day - 1]}</b><p>Add a class once and SESSION will keep its time, subject colour and room ready each week.</p>
+          : `<article class="acard px-empty lav">${ICON.calPlus}<b class="narrow-only">No classes on ${DAYS[day - 1]}</b><b class="wide-only">No classes yet</b><p>Add a class once and SESSION will keep its time, subject colour and room ready each week.</p>
             <button class="px-btn" type="button" data-mt="add">${ICON.plusCircle}<span>Add first class</span></button>
             ${tt.length ? "" : `<button class="px-btn soft" type="button" data-mt="import">${ICON.scan}<span>Scan or import your timetable</span></button>`}</article>`}
-        <article class="acard px-card"><h3 class="px-h">${ICON.sliders}<span>Timetable settings</span></h3>
+        <article class="acard px-card mt-set"><h3 class="px-h">${ICON.sliders}<span>Timetable settings</span></h3>
           ${toggleRow("mono", "Use a monochrome schedule", "", isMono(), "plain")}
           <p class="px-note">Monochrome keeps the same icons and labels while reducing subject colour.</p><hr>
           <button class="px-danger" type="button" data-mt="reset">${ICON.undo}<span>Reset for a new school year</span></button></article></div>`;
@@ -484,7 +517,12 @@ export function openTimetable({ back = "Settings", numbers = lessonNumbers } = {
     const d = b.dataset;
     if (d.mtDay) { day = Number(d.mtDay); page.rerender(); }
     if (d.mtTest) openAssessment(d.mtTest, { onChange: changed });
+    const upcoming = d.mtMore && b.classList.contains("wb-cell")
+      ? D.tests.all().filter((t) => eventType(t).test && !isDone(t) && t.date >= D.today()).sort((x, y) => x.date.localeCompare(y.date)).find((t) => same(t.subject, D.timetable.all().find((c) => c.id === d.mtMore)?.subject || ""))
+      : null;
+    if (d.mtAdd) { day = Number(d.mtAdd); compose(); }
     if (d.mtMore) popMenu(b, [
+      ...(upcoming ? [{ label: `Next: ${upcoming.title}`, icon: ICON.alert, on: () => openAssessment(upcoming.id, { onChange: changed }) }] : []),
       { label: "Edit class", icon: ICON.pencil, on: () => compose(D.timetable.all().find((c) => c.id === d.mtMore)) },
       { label: "Delete class", icon: ICON.trash, danger: true, on: () => { D.timetable.remove(d.mtMore); haptic(); changed(); } },
     ], { width: 220 });
@@ -519,7 +557,7 @@ function openClassForm(item, day, onSaved) {
     render(body) {
       body.innerHTML = `<form class="ap-wrap form" onsubmit="return false"><p class="fg-h">Class</p>
         <div class="fg"><label class="fg-row"><span>Day</span><select data-k="day">${DAYS.map((n, i) => `<option value="${i + 1}" ${Number(st.day) === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-          <label class="fg-row"><span>Subject</span>${subjectSelect('data-k="subject"', st.subject)}</label>
+          ${subjectRow('data-k="subject"', st.subject)}
           <input class="fg-input" data-k="room" placeholder="Room (optional)" value="${esc(st.room)}" aria-label="Room" autocomplete="off"></div>
         <p class="fg-h">Bell time</p>
         <div class="fg"><label class="fg-row"><span>Starts</span><input type="time" data-k="start" value="${st.start}"></label><label class="fg-row"><span>Ends</span><input type="time" data-k="end" value="${st.end}"></label></div>
@@ -538,7 +576,9 @@ function openClassForm(item, day, onSaved) {
 // Add to Schedule (the calendar's event composer)
 // ======================================================================
 export function openEventForm({ day = D.today(), onSaved } = {}) {
-  const st = { title: "", type: "exam", subject: "", room: "", details: "", date: day, time: "08:00" };
+  // a day to come starts at eight, today at the next full hour
+  const hour = new Date().getHours() + 1;
+  const st = { title: "", type: "exam", subject: "", room: "", details: "", date: day, time: day === D.today() ? D.minutesToClock(Math.min(hour, 23) * 60) : "08:00" };
   const page = openPage({
     title: "Add to Schedule", back: "Cancel", sheet: true, large: true, a11y: false,
     action: {
@@ -555,8 +595,8 @@ export function openEventForm({ day = D.today(), onSaved } = {}) {
       const test = EVENT_TYPES[st.type].test;
       body.innerHTML = `<form class="ap-wrap form" onsubmit="return false"><p class="fg-h">What is happening?</p>
         <div class="fg"><input class="fg-input" data-k="title" placeholder="Example: Math exam" value="${esc(st.title)}" aria-label="Title" autocomplete="off">
-          <label class="fg-row"><span>Type</span><select data-k="type">${Object.entries(EVENT_TYPES).map(([k, v]) => `<option value="${k}" ${k === st.type ? "selected" : ""}>${v.label}</option>`).join("")}</select></label>
-          <label class="fg-row"><span>Subject</span>${subjectSelect('data-k="subject"', st.subject, "No subject")}</label></div>
+          ${pickRow("Type", 'data-k="type"', EVENT_TYPES, st.type)}
+          ${subjectRow('data-k="subject"', st.subject, { none: "No subject" })}</div>
         <p class="fg-h">Details</p>
         <div class="fg"><input class="fg-input" data-k="room" placeholder="Room (optional)" value="${esc(st.room)}" aria-label="Room" autocomplete="off">
           <textarea class="fg-input" data-k="details" rows="2" placeholder="${test ? "Topic, format, or what to prepare" : "Optional details"}" aria-label="Details">${esc(st.details)}</textarea></div>

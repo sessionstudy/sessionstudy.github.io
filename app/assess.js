@@ -2,7 +2,7 @@
 // and after it happens: reflect, skip the reflection, move the date, or delete.
 import * as D from "./data.js";
 import { openPage, glassDialog } from "./ui.js";
-import { eventType } from "./look.js";
+import { eventType, subjectStyle, symbolSvg } from "./look.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const kindOf = (t) => eventType(t).label;
@@ -13,21 +13,21 @@ const longDate = (t) => {
 };
 
 const ICON = {
-  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></svg>',
-  bubble: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="m8.5 10.5 2.2 2.2 4.8-4.7"/></svg>',
-  cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
-  book: '<svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>',
-  door: '<svg viewBox="0 0 24 24"><path d="M6 21V4h12v17M4 21h16"/><circle cx="14.5" cy="12.5" r="1"/></svg>',
-  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><g style="stroke-width:1.7"><circle cx="12" cy="12" r="10"/><path d="m8.2 12.6 2.7 3.2 4.9-7.6"/></g></svg>',
+  bubble: '<svg viewBox="0 0 24 24"><path class="f" d="M5.5 3.2h13A2.8 2.8 0 0 1 21.3 6v9a2.8 2.8 0 0 1-2.8 2.8h-5.6l-4.7 3.8c-.4.3-.9 0-.9-.4v-3.4H5.5A2.8 2.8 0 0 1 2.7 15V6a2.8 2.8 0 0 1 2.8-2.8Z"/><path class="cut" d="m8.6 10.9 2.5 2.9 4.4-6.6"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><rect x="2.6" y="3.4" width="18.8" height="17.2" rx="3.2" style="stroke-width:1.6"/><path class="f" d="M2 6.6a3.8 3.8 0 0 1 3.8-3.8h12.4A3.8 3.8 0 0 1 22 6.6v1.3H2z"/><path style="stroke-width:2;stroke-dasharray:0 3.3" d="M10.4 11.2h7.2M7 14.4h10.6M7 17.4h7.2"/></svg>',
+  door: '<svg viewBox="0 0 24 24"><path style="stroke-width:1.7" d="M5.2 21.2V4.4a1.6 1.6 0 0 1 1.6-1.6h10.4a1.6 1.6 0 0 1 1.6 1.6v16.8"/><path class="f" d="m7.2 5.6 5 1.2c.5.1.8.5.8 1v12.4c0 .5-.3.8-.8.9l-5 1.2z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g></svg>',
   seal: '<svg viewBox="0 0 24 24"><path d="m12 2.5 2.4 1.8 3-.1.9 2.8 2.4 1.8-.9 2.8.9 2.8-2.4 1.8-.9 2.8-3-.1L12 21.5l-2.4-1.8-3 .1-.9-2.8-2.4-1.8.9-2.8-.9-2.8 2.4-1.8.9-2.8 3 .1z"/><path d="m8.5 12 2.4 2.4 4.6-4.8"/></svg>',
   chev: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
 };
 
 /** Opens the details for one test. `onChange` runs after anything is saved. */
-export function openAssessment(id, { onChange = () => {} } = {}) {
+// closesWhenDone: it was asked about, so once it's answered the page goes away.
+export function openAssessment(id, { onChange = () => {}, closesWhenDone = false } = {}) {
   let movingDate = false;
   const first = D.tests.all().find((x) => x.id === id);
-  openPage({
+  return openPage({
     title: !first || eventType(first).test ? "Assessment Details" : "Schedule Details",
     back: null, sheet: true, actionLast: true, className: "rounded",
     action: { label: "Done", run: (page) => page.close() },
@@ -44,7 +44,7 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
         </article>
         <article class="acard as-info">
           <p>${ICON.cal}<span>${esc(longDate(t))}</span></p>
-          ${t.subject ? `<p>${ICON.book}<span>${esc(t.subject)}</span></p>` : ""}
+          ${t.subject ? `<p>${symbolSvg(subjectStyle(t.subject).icon)}<span>${esc(t.subject)}</span></p>` : ""}
           ${t.room ? `<p>${ICON.door}<span>${/^\d/.test(t.room) ? `Room ${esc(t.room)}` : esc(t.room)}</span></p>` : ""}
           ${t.details ? `<div class="as-prep"><b>What to prepare</b><span>${esc(t.details)}</span></div>` : ""}
         </article>
@@ -57,8 +57,8 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
         </article>` : !eventType(t).test ? "" : `
         <article class="acard as-after">
           <h3>After it happens</h3>
-          <p class="muted small">Save a quick reflection, skip it if you do not want to revisit the result, or move the assessment if the date changed.</p>
-          <button class="btn purple" type="button" data-as="reflect">${ICON.bubble}<span>Mark happened &amp; reflect</span></button>
+          <p class="muted">Save a quick reflection, skip it if you do not want to revisit the result, or move the assessment if the date changed.</p>
+          <button class="as-main" type="button" data-as="reflect">${ICON.bubble}<span>Mark happened &amp; reflect</span></button>
           <button class="as-link" type="button" data-as="skip">${ICON.check}<span>Mark happened without reflection</span></button>
           <button class="as-link as-row ${movingDate ? "open" : ""}" type="button" data-as="move" aria-expanded="${movingDate}"><span>The date changed</span>${ICON.chev}</button>
           ${movingDate ? `<div class="as-move"><div class="as-when"><span>New date</span><span class="fg-dt"><input type="date" id="as-date" aria-label="New date" value="${D.dayString(1, D.toDate(t.date))}"><input type="time" id="as-time" aria-label="New time" value="${t.time || "08:00"}"></span></div><button class="as-link strong" type="button" data-as="save-date">Save new date</button></div>` : ""}
@@ -68,8 +68,9 @@ export function openAssessment(id, { onChange = () => {} } = {}) {
       body.onclick = async (e) => {
         const act = e.target.closest("[data-as]")?.dataset.as;
         if (!act) return;
-        if (act === "reflect") openReflection(t, () => { page.rerender(); onChange(); });
-        if (act === "skip") { D.tests.update(t.id, { status: "completed", reflection: null }); page.rerender(); onChange(); }
+        const answered = () => { if (closesWhenDone) page.close(); else page.rerender(); onChange(); };
+        if (act === "reflect") openReflection(t, answered);
+        if (act === "skip") { D.tests.update(t.id, { status: "completed", reflection: null }); answered(); }
         if (act === "move") { movingDate = !movingDate; page.rerender(); }
         if (act === "save-date") {
           const day = body.querySelector("#as-date").value;
@@ -87,7 +88,7 @@ function openReflection(t, saved) {
   const values = { prepared: 3, matched: 3, feeling: 3 };
   openPage({
     title: `After ${kindOf(t)}`,
-    back: "Cancel", sheet: true, large: true,
+    back: "Cancel", sheet: true, large: true, actionLast: true,
     action: {
       label: "Save",
       run(page) {
@@ -119,11 +120,25 @@ function openReflection(t, saved) {
   });
 }
 
-/** The test to ask about on Home: the latest one that happened in the last 14 days. */
-export function pendingCheckIn() {
-  const today = D.today();
-  const earliest = D.dayString(-14);
-  return D.tests.all()
-    .filter((t) => !isDone(t) && t.date <= today && t.date >= earliest && !(t.date === today && (t.time || "08:00") > new Date().toTimeString().slice(0, 5)))
-    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+/** The tests to ask about: those that happened in the last 14 days, the latest first. */
+function waiting() {
+  const at = (t) => `${t.date} ${t.time || "08:00"}`;
+  const clock = new Date().toTimeString().slice(0, 5);
+  const now = `${D.today()} ${clock}`, earliest = `${D.dayString(-14)} ${clock}`;
+  return D.tests.all().filter((t) => eventType(t).test && !isDone(t) && at(t) <= now && at(t) >= earliest)
+    .sort((a, b) => at(b).localeCompare(at(a)));
+}
+/** The one Home asks about. */
+export const pendingCheckIn = () => waiting()[0] || null;
+
+const ASKED = "session.testsAsked";
+/** The one that opens by itself (AssessmentPrompt in the app): each test once, so
+    closing the question is an answer too; one moved to another time is asked about again.
+    The sample week's made-up tests don't: Home's quick check-in still offers them. */
+export function testToAskAbout() {
+  const asked = D.store.get(ASKED, []);
+  const key = (x) => `${x.id}|${x.date} ${x.time || "08:00"}`;
+  const t = waiting().find((x) => !x.sample && !asked.includes(key(x))) || null;
+  if (t) D.store.set(ASKED, [...asked, key(t)].slice(-30));
+  return t;
 }

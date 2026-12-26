@@ -6,26 +6,30 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { reviewDeck, strength, timeFor, STRENGTHS, STRENGTH_COLOR, ROUND_LIMIT } from "./deck.js";
-import { subjectStyle, subjectSymbol } from "./look.js";
-import { esc, plural, capFirst, haptic, highlight, calm, openPage, askFirst, sayWord, hearButton, listener, canListen, listenProblemText, SPEAKER } from "./ui.js";
+import { subjectStyle, subjectSymbol, subjectRow } from "./look.js";
+import { streakMoment } from "./streak.js";
+import { esc, plural, capFirst, haptic, highlight, calm, openPage, askFirst, sayWord, hearButton, listener, canListen, listenProblemText, SPEAKER, weekColumns, SF } from "./ui.js";
 
 const ICON = {
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>',
-  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9.5"/></svg>',
-  arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>',
+  check: SF.check,
+  arrow: SF.arrow,
+  okFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="m7.800 12.300 2.900 2.900 5.500-6.200"/></svg>',
+  okRing: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.800 12.300 2.900 2.900 5.500-6.200"/></svg>',
+  backFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="M9.800 6.800 7 9.600l2.800 2.800M7.400 9.600h5.800a3.300 3.300 0 0 1 0 6.600h-2.400"/></svg>',
   undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4.5 11.5 9 16M5 11.5h9.5a5 5 0 0 1 0 10H12"/></svg>',
   cycle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg>',
   mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
-  keyboard: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/></svg>',
+  keyboard: SF.keyboard,
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="7" y="7" width="10" height="10" rx="2"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+  calendar: SF.calendar,
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  bubble: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4V17A2.5 2.5 0 0 1 4 14.5z"/></svg>',
-  stack: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3.5" y="9" width="17" height="11.5" rx="2.5"/><path d="M5.5 6h13M7.5 3h9"/></svg>',
+  bubble: SF.bubbleA,
+  stack: SF.stack,
   chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
-  gap: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2.5" stroke-dasharray="3.4 2.8"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6V4.5h5V6M6 6.5l1 13.5h10l1-13.5M10 10.5v6M14 10.5v6"/></svg>',
+  gap: '<svg viewBox="0 0 28 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="butt"><path d="M2.4 7.6V6a3 3 0 0 1 3-3h1.8M20.8 3h1.8a3 3 0 0 1 3 3v1.6M25.6 16.4V18a3 3 0 0 1-3 3h-1.8M7.2 21H5.4a3 3 0 0 1-3-3v-1.6M10 3h3.2M15.2 3h3.2M10 21h3.2M15.2 21h3.2M2.4 10.4v3.2M25.6 10.4v3.2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g></svg>',
   run: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="14.5" cy="4.5" r="2"/><path d="M9 21l3-6 3 3v4M7 11l3-3 4 1 2 3h3M12 15l-2-3"/></svg>',
   seal: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="m12 2 2.4 1.8 3-.2.9 2.9 2.5 1.7-1 2.8 1 2.8-2.5 1.7-.9 2.9-3-.2L12 22l-2.4-1.8-3 .2-.9-2.9-2.5-1.7 1-2.8-1-2.8 2.5-1.7.9-2.9 3 .2z"/><path class="cut" d="m8.5 12 2.4 2.4 4.6-4.8"/></svg>',
   wave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l2-6 4 12 3-9 2 3h5"/></svg>',
@@ -102,11 +106,11 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
   function banner(shown) {
     const verb = st.answeredBy === "say" ? "said" : "typed";
     const map = {
-      correct: ["good", ICON.check, `Correct — ${intro ? `you ${verb} ` : ""}“${esc(shown.attempt)}”.${esc(nextTime())}`],
-      incorrect: ["miss", ICON.undo, `Not quite — you ${verb} “${esc(shown.attempt)}”. ${comesBack()}`],
-      unreadable: ["miss", ICON.undo, `I couldn’t hear that one. ${comesBack()}`],
-      revealed: ["miss", ICON.undo, `Here it is. ${comesBack()}`],
-      selfCheck: ["ask", ICON.wave, "Did you have it?"],
+      correct: ["good", ICON.okFill, `Correct — ${intro ? `you ${verb} ` : ""}“${esc(shown.attempt)}”.${esc(nextTime())}`],
+      incorrect: ["miss", SF.undoFill, `Not quite — you ${verb} “${esc(shown.attempt)}”. ${comesBack()}`],
+      unreadable: ["miss", SF.questionFill, `I couldn’t hear that one. ${comesBack()}`],
+      revealed: ["miss", SF.undoFill, `Here it is. ${comesBack()}`],
+      selfCheck: ["ask", SF.brain, "Did you have it?"],
     };
     const [kind, icon, text] = map[shown.kind];
     return `<div class="rr-banner ${kind}" role="status">${icon}<span>${text}</span></div>`;
@@ -164,10 +168,14 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     const shown = st.shown;
     intro?.(subtitle());
     const count = `${Math.min(st.step + 1, total)} of ${total}`;
+    // a new card grows in, and one that was there a moment ago turns over
+    const fresh = st.drawn !== st.step;
+    const turning = !fresh && shown && !!host.querySelector(".rr-card:not(.flipped)");
+    st.drawn = st.step;
     host.innerHTML = `<div class="rr ${intro ? "intro" : ""}">
       ${intro ? `<p class="rr-count">${count}</p>` : `<div class="rr-top"><div class="rr-head"><span class="rr-title">${esc(title || (isPractice ? "PRACTICE" : "REVIEW"))}</span><span class="rr-count">${count}</span></div>
         <div class="rr-prog ${total > 14 ? "many" : ""}" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < st.answers.length ? (st.answers[i] ? "ok" : "no") : i === st.answers.length ? "here" : ""}"></i>`).join("")}</div></div>`}
-      <div class="rr-card ${shown ? "flipped" : ""} ${canCheck() ? "" : "tall"}" style="--tint:${tint}">
+      <div class="rr-card ${shown && !turning ? "flipped" : ""} ${fresh ? "fresh" : ""} ${canCheck() ? "" : "tall"} ${c.language ? "word" : ""}" style="--tint:${tint}">
         <div class="rr-inner">
           <div class="rr-face front" ${shown ? 'aria-hidden="true"' : ""}>${intro ? `<p class="rr-idea">Idea ${c.id + 1}</p>` : chip(c)}${byEar
             ? `<button class="rr-hear" type="button" data-hear="${esc(c.answer)}" data-hear-lang="${esc(c.language || "en")}" aria-label="Hear the word again" ${shown ? "disabled" : ""}>${SPEAKER}</button><p class="rr-q">Hear it, then write it.</p>`
@@ -183,6 +191,11 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
           : canCheck() ? pad()
           : `${intro ? "" : '<p class="rr-hint">Say the answer in your head, then turn the card over.</p>'}<button class="btn primary" type="button" data-rr="flip">${ICON.cycle}<span>Show answer</span></button>`}
       </div></div>`;
+    if (turning) {
+      const cardEl = host.querySelector(".rr-card");
+      cardEl.getBoundingClientRect(); // drawn face up first, so there is something to turn
+      cardEl.classList.add("flipped");
+    }
     const input = host.querySelector("#rr-input");
     if (input) {
       const submit = host.querySelector("[data-rr-form] button");
@@ -290,25 +303,35 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     check(input.value);
   };
 
+  // sideways on an iPad the keyboard would hide the question: the card makes room for it
+  const view = window.visualViewport;
+  const place = () => {
+    if (!host.isConnected) { view.removeEventListener("resize", place); return; }
+    const covered = Math.max(0, innerHeight - view.height);
+    host.style.setProperty("--kb", covered > 120 && view.scale < 1.05 ? `${Math.round(covered)}px` : "0px");
+  };
   render();
-  return { stop: () => { clearTimeout(st.timer); listener.cancel(); } };
+  if (view) { view.addEventListener("resize", place); place(); }
+  return { stop: () => { clearTimeout(st.timer); listener.cancel(); view?.removeEventListener("resize", place); } };
 }
 
 // ======================================================================
 // The forgetting curve card ("Why they come back")
 // ======================================================================
 export function curveSvg(first, gap) {
-  const W = 320, H = 150, L = 6, R = 314, T = 10, B = 124;
-  const x = (d) => L + (d / E.CURVE_SPAN) * (R - L);
-  const y = (m) => T + (1 - m) * (B - T);
-  const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.day).toFixed(1)} ${y(p.memory).toFixed(1)}`).join(" ");
+  // the app's chart: 0 to 100 % up the side, two weeks along the bottom
+  const x = (d) => ((d / E.CURVE_SPAN) * 100).toFixed(2);
+  const y = (m) => (((1.05 - m) / 1.05) * 100).toFixed(2);
+  const path = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.day)} ${y(p.memory)}`).join(" ");
   const withR = E.curveWithReviews(first, gap);
-  const without = E.curveWithoutReviews(first, gap);
-  const dots = withR.filter((p) => p.review).map((p) => `<circle class="dot" cx="${x(p.day).toFixed(1)}" cy="${y(1)}" r="3.5"/>`).join("");
-  return `<svg class="mc-svg ${calm() ? "" : "draw"}" viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true">
-    <line class="axis" x1="${L}" x2="${R}" y1="${B}" y2="${B}"/>
-    <path class="without" d="${path(without)}"/><path class="with" pathLength="1" d="${path(withR)}"/>${dots}
-    <text x="${L}" y="${H - 6}">today</text><text x="${x(7)}" y="${H - 6}" text-anchor="middle">1 week</text><text x="${R}" y="${H - 6}" text-anchor="end">2 weeks</text></svg>`;
+  const line = path(withR);
+  const lines = [0, 0.5, 1].map((m) => `M0 ${y(m)}H100`).join("") + [0, 7, 14].map((d) => `M${x(d)} 0V100`).join("");
+  return `<div class="mc-chart ${calm() ? "" : "curve-in"}" aria-hidden="true">
+    <div class="mc-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="mcfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b59ce3" stop-opacity="0.35"/><stop offset="1" stop-color="#b59ce3" stop-opacity="0"/></linearGradient></defs>
+      <path class="grid" d="${lines}"/><path class="area" d="${line} L${x(withR.at(-1).day)} 100 L0 100 Z"/><path class="without" d="${path(E.curveWithoutReviews(first, gap))}"/><path class="with" d="${line}"/></svg>
+      ${withR.filter((p) => p.review).map((p) => `<i style="left:${x(p.day)}%;top:${y(p.memory)}%"></i>`).join("")}</div>
+    <span class="mc-y">${[1, 0.5, 0].map((m) => `<small style="top:${y(m)}%">${m * 100}%</small>`).join("")}</span>
+    <span class="mc-x"><small>Today</small><small>1 week</small><small>2 weeks</small></span></div>`;
 }
 
 export function memoryCurveCard(first, gap) {
@@ -340,12 +363,8 @@ function pile(due) {
 }
 
 /** seven days, a column each: how many cards come back on which day */
-function weekCard(week) {
-  const most = Math.max(1, ...week.map((d) => d.count));
-  const spoken = week.filter((d) => d.count).map((d) => `${reviewDay(d.day)} ${cardCount(d.count)}`).join(", ");
-  return `<article class="acard rv-week" role="img" aria-label="Coming back this week: ${esc(spoken || "nothing")}"><p class="rv-caps">Coming back this week</p>
-    <div class="rv-days">${week.map((d) => `<span class="${d.isToday ? "today" : ""} ${d.count ? "" : "none"}"><b>${d.count}</b><i style="height:${d.count ? Math.max(14, Math.round((58 * d.count) / most)) : 6}px"></i><small>${d.isToday ? "Now" : D.weekdayShort(d.day)}</small></span>`).join("")}</div></article>`;
-}
+const weekCard = (week) => weekColumns("Coming back this week", week.map((d) => ({ ...d, label: D.weekdayShort(d.day) })),
+  { spoken: week.filter((d) => d.count).map((d) => `${reviewDay(d.day)} ${cardCount(d.count)}`).join(", ") });
 
 function subjectPiles(deck) {
   return `<article class="acard rv-subs"><p class="rv-caps">By subject</p>${deck.subjects.map((x) => {
@@ -358,6 +377,9 @@ function subjectPiles(deck) {
 }
 
 /** @param startsNow the student already said "start": straight to the first card */
+/** How a card went, as the summary draws it: "firstTry", "afterMiss" or "missed". */
+export const outcomeIcon = (outcome) => (outcome === "missed" ? ICON.backFill : outcome === "firstTry" ? ICON.okFill : ICON.okRing);
+
 export function openReview({ subject = null, startsNow = false } = {}) {
   let stage = "overview";
   let round = null;
@@ -381,22 +403,23 @@ export function openReview({ subject = null, startsNow = false } = {}) {
       : due.length || !next ? `${timeFor(due.length)}. Your browser checks what you write.`
       : `Next review ${reviewDay(next.day)} · ${cardCount(next.count)}.`;
     const soonest = d.cards.slice().sort((a, b) => a.due.localeCompare(b.due))[0];
-    const head = `<div class="rv-head"><h2 class="big-title" tabindex="-1">${esc(title)}</h2><p class="muted lead">${esc(subtitle)}</p></div>`;
+    const head = `<div class="rv-head"><p class="rv-name">Review${subject ? ` · ${esc(subject)}` : ""}</p><h2 class="big-title" tabindex="-1">${esc(title)}</h2><p class="muted lead">${esc(subtitle)}</p></div>`;
     if (!d.cards.length) {
-      body.innerHTML = `<div class="ap-wrap rv-wrap">${head}<div class="rv-empty">${ICON.stack}</div>
-        <button class="btn primary wide" type="button" data-rv="write">${ICON.plus}<span>Write a card</span></button></div>`;
+      body.innerHTML = `<div class="ap-wrap wide rv-wrap">${head}<div class="acard px-empty fills rv-none"><div class="rv-empty">${ICON.stack}</div>
+        <button class="btn primary wide" type="button" data-rv="write">${ICON.plus}<span>Write a card</span></button></div></div>`;
       return;
     }
+    const curve = `<div style="order:7">${memoryCurveCard(due.length ? 0 : D.daysBetween(D.today(), soonest.due), Math.max(1, soonest.interval || 1))}</div>`;
     body.innerHTML = `<div class="ap-wrap wide rv-wrap"><div class="cols"><div class="cl">
         <div style="order:1">${head}</div>
-        <div style="order:2">${pile(due)}</div>
+        <div style="order:2" class="${subject ? "rv-grow" : ""}">${pile(due)}</div>
         <div style="order:3" class="rv-go">${due.length
           ? `<button class="btn primary wide" type="button" data-rv="start" aria-label="Start with ${cardCount(Math.min(due.length, ROUND_LIMIT))}">${ICON.play}<span>Start</span></button>`
           : `<button class="btn glass wide" type="button" data-rv="practice">${ICON.run}<span>Practise ${cardCount(d.practice().length)}</span></button><p class="muted small center">Practice doesn’t move your schedule.</p>`}</div>
-        <div style="order:7">${memoryCurveCard(due.length ? 0 : D.daysBetween(D.today(), soonest.due), Math.max(1, soonest.interval || 1))}</div>
+        ${subject ? "" : curve}
       </div><div class="cr">
-        <div style="order:4">${weekCard(d.week)}</div>
-        ${subject ? "" : `<div style="order:5">${subjectPiles(d)}</div>`}
+        <div style="order:4" class="${subject ? "" : "rv-grow"}">${weekCard(d.week)}</div>
+        ${subject ? curve : `<div style="order:5" class="rv-grow">${subjectPiles(d)}</div>`}
         <button style="order:6" class="acard rv-all" type="button" data-rv="all" aria-label="All cards, ${cardCount(d.cards.length)}, ${d.strongCount} strong. Look through your cards, change or delete them">
           <span class="rv-ico">${ICON.stack}</span><span><b>All cards</b><small>${cardCount(d.cards.length)} · ${d.strongCount} strong</small></span>${ICON.chev}</button>
       </div></div></div>`;
@@ -415,17 +438,18 @@ export function openReview({ subject = null, startsNow = false } = {}) {
     const rows = finished.map(({ card, outcome }) => {
       const parts = [outcome === "afterMiss" ? "second try" : null, practice ? null : `back ${reviewDay(saved.get(card.id)?.due || card.due)}`].filter(Boolean);
       const sym = outcome === "firstTry" ? "ok" : outcome === "afterMiss" ? "after" : "missed";
-      return `<li class="rs-row ${sym}"><i aria-hidden="true">${outcome === "missed" ? "↺" : "✓"}</i><div>
+      return `<li class="rs-row ${sym}">${outcomeIcon(outcome)}<div>
         <p>${hasGap(card.question) ? filled(card) : esc(card.question)}</p>${parts.length ? `<small>${esc(capFirst(parts.join(" · ")))}</small>` : ""}</div></li>`;
     }).join("");
     const share = finished.length ? remembered / finished.length : 0;
-    const around = 2 * Math.PI * 67.5;
+    const around = 2 * Math.PI * 74;
     const tile = (n, label, color) => `<span class="rs-tile" style="--c:${n ? color : "rgba(255,255,255,0.35)"}"><b>${n}</b><small>${label}</small></span>`;
-    body.innerHTML = `<div class="ap-wrap wide rv-wrap"><div class="cols"><div class="cl">
+    body.innerHTML = `<div class="ap-wrap wide rv-wrap rs-wrap"><div class="cols"><div class="cl">
         <div style="order:1" class="rs-top">
-          <div class="rs-ring ${allOk ? "ok" : ""}" aria-hidden="true"><svg viewBox="0 0 148 148"><circle class="t" cx="74" cy="74" r="67.5"/><circle class="v" cx="74" cy="74" r="67.5" style="--from:${around.toFixed(1)};stroke-dasharray:${around.toFixed(1)};stroke-dashoffset:${(around * (1 - share)).toFixed(1)}"/></svg><p><b>${remembered}/${finished.length}</b><small>remembered</small></p></div>
+          <div class="rs-ring ${allOk ? "ok" : ""}" aria-hidden="true"><svg viewBox="0 0 148 148"><circle class="t" cx="74" cy="74" r="74"/><circle class="v" cx="74" cy="74" r="74" style="--from:${around.toFixed(1)};stroke-dasharray:${around.toFixed(1)};stroke-dashoffset:${(around * (1 - share)).toFixed(1)}"/></svg><p><b>${remembered}/${finished.length}</b><small>remembered</small></p></div>
           <h2 class="big-title center" tabindex="-1">${esc(title)}</h2><p class="muted lead center">${esc(subtitle)}</p>
-          <div class="rs-tiles">${tile(firstTry, "first try", "var(--mint)")}${tile(remembered - firstTry, "second try", "var(--amber)")}${tile(finished.length - remembered, practice ? "not yet" : "back tomorrow", "var(--sys-orange)")}</div></div>
+          <div class="rs-tiles">${tile(firstTry, "first try", "var(--mint)")}${tile(remembered - firstTry, "second try", "var(--amber)")}${tile(finished.length - remembered, practice ? "not yet" : "back tomorrow", "#ffb85c")}</div></div>
+        ${practice ? "" : `<div style="order:1" class="rs-streak">${streakMoment()}</div>`}
         <div style="order:3" class="rs-btns"><button class="btn primary wide" type="button" data-rv="done">${ICON.check}<span>Done</span></button>
           <button class="btn link" type="button" data-rv="overview">Back to Review</button></div>
       </div><div class="cr"><ul style="order:2" class="acard rs-list">${rows}</ul></div></div></div>`;
@@ -515,6 +539,7 @@ export function openCardLibrary(subject = null) {
     action: { label: "New card", icon: ICON.plus, run: () => openCardComposer(subject, () => page.rerender()) },
     render(body) {
       body.innerHTML = `<div class="ap-wrap cl-wrap"><label class="ios-search">${ICON.search}<input type="search" id="cl-q" value="${esc(search)}" placeholder="Search your cards" autocomplete="off" enterkeyhint="search"></label>
+        <h2 class="wide-title" tabindex="-1">All cards</h2>
         <div class="cl-chips" role="group" aria-label="Which cards">${chips()}</div><div class="cl-results">${results()}</div></div>`;
     },
   });
@@ -559,7 +584,7 @@ export function openCardComposer(subject, onSaved, card = null) {
     render(body) {
       const gap = hasGap(st.q);
       body.innerHTML = `<form class="ap-wrap form" onsubmit="return false">
-        <div class="fg"><label class="fg-row"><span>Subject</span><select data-k="s">${names.map((n) => `<option ${n === st.s ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
+        <div class="fg">${subjectRow('data-k="s"', st.s, { names })}</div>
         <p class="fg-h">Question</p>
         <div class="fg"><textarea class="fg-input" data-k="q" rows="1" placeholder="What do you want to remember?" aria-label="Question">${esc(st.q)}</textarea>
           <button class="fg-act" type="button" data-cc="gap" ${gap ? "hidden" : ""}>${ICON.gap}<span>Add a gap</span></button></div>

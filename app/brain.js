@@ -357,8 +357,18 @@ class Library {
       if (hit.ownCoverage > 0.55 && hit.passage !== index) scores.set(hit.passage, (scores.get(hit.passage) || 0) + (passages[hit.passage].file === own.file ? 1.1 : 1.4));
     }
     const lead = this.lead(index);
-    return [...scores].filter(([i, score]) => score >= 0.8 && i !== index && i !== lead && folded(passages[i].text) !== folded(own.text))
-      .sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit).map(([i]) => i).sort((a, b) => a - b);
+    const fitting = [...scores].filter(([i, score]) => score >= 0.8 && i !== index && i !== lead && !own.flat.includes(passages[i].flat))
+      .sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([i]) => i);
+    const lines = [];
+    for (const i of fitting) if (lines.length < limit && !lines.some((l) => passages[l].flat.includes(passages[i].flat))) lines.push(i);
+    return lines.sort((a, b) => a - b);
+  }
+
+  /** A title that a fuller sentence repeats, or the same sentence in a second
+      note, says nothing new. */
+  withoutCopies(found) {
+    const first = found.slice(0, 40), flats = first.map((h) => this.passages[h.passage].flat);
+    return first.filter((_, i) => !first.some((h, o) => o !== i && h.coverage > 0.55 && flats[o].includes(flats[i]) && (flats[o] !== flats[i] || o < i)));
   }
 
   /** Words worth asking about, from the open notes first. */
@@ -486,7 +496,8 @@ const CHECK = "Want to check you’ve got it? Tap **Quiz me**.";
 const joined = (names, word = "and") => (names.length < 2 ? names[0] || "" : `${names.slice(0, -1).join(", ")} ${word} ${names.at(-1)}`);
 const from = (passages, library) => `From ${joined([...new Set(passages.map((i) => library.files[library.passages[i].file].name))].map((n) => `*${n}*`))}.`;
 
-function fromNotes(ask, found, library, known) {
+function fromNotes(ask, hits, library, known) {
+  const found = library.withoutCopies(hits);
   const isSaid = (i) => ask.said.includes(library.passages[i].text);
   const quote = (i) => `• ${library.passages[i].text}`;
   const good = found.filter((h) => h.coverage > 0.55);

@@ -4,7 +4,7 @@
 // tests), and an editor for the icon and colour.
 import { isHandwritten, removeInk } from "./ink.js";
 import * as D from "./data.js";
-import { esc, plural, haptic, openPage, glassAlert, glassDialog } from "./ui.js";
+import { esc, plural, haptic, openPage, glassAlert, glassDialog, holdMenus, addTile, SF } from "./ui.js";
 import { SELECTABLE, symbolSvg, subjectStyle, setSubjectStyle, suggestIcon, isBuiltIn } from "./look.js";
 import { openReview, openCardComposer } from "./review.js";
 import { openTaskComposer, openPlanner, toggleTask, focusOn, taskKind } from "./planner.js";
@@ -16,27 +16,31 @@ import { openCards } from "./pages.js";
 const ICON = {
   // SF Symbols' square.and.pencil, note.text and pencil.tip
   compose: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 4.5H6.8a2.3 2.3 0 0 0-2.3 2.3v10.4a2.3 2.3 0 0 0 2.3 2.3h10.4a2.3 2.3 0 0 0 2.3-2.3v-4.7"/><path d="M17.7 3.7a1.9 1.9 0 0 1 2.7 2.7l-7.9 7.9-3.5.8.8-3.5z"/></svg>',
-  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" fill-rule="evenodd" d="M5.7 3.6h12.6a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H5.7a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3zM5.6 8.4a.7.7 0 0 0-.7.7v8.3a.8.8 0 0 0 .8.8h12.6a.8.8 0 0 0 .8-.8V9.1a.7.7 0 0 0-.7-.7zM7.9 10.9h8.3a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5zm0 3.6h5.4a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5z"/></svg>',
   nib: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 7.4 20.5M12 3.2l4.6 17.3M9 14.6c1.9 1.3 4.1 1.3 6 0"/><path class="f" d="M12 2.6 10.6 8h2.8z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  docPlus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21H11"/><path d="M14 3l5 5h-5z"/><path d="M17 14v7M13.5 17.5h7"/></svg>',
+  docPlus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 21.2H17a2.7 2.7 0 0 0 2.7-2.7V9.3L13 2.5H9.4A2.7 2.7 0 0 0 6.7 5.2v7.3M13 2.7v4.5c0 1.2.9 2.1 2.1 2.1h4.4"/><circle class="f" cx="6.4" cy="18" r="4.7"/><path class="cut" style="stroke-width:1.5" d="M6.4 15.6v4.8M4 18h4.8"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.4-1.2-1.6-1.2-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.4 17 3 12 3z"/><g class="cut"><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="14.5" cy="7" r="1.2"/></g></svg>',
   chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
-  checklist: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5l1.5 1.5 2.5-3"/></svg>',
-  cards: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="13" height="14" rx="2.5" transform="rotate(-8 9.5 14)"/><rect x="8" y="3" width="13" height="14" rx="2.5"/></svg>',
-  checked: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6.5h9M11 12h9M11 17.5h9"/><rect x="3" y="4.5" width="4.5" height="4.5" rx="1"/><rect x="3" y="10" width="4.5" height="4.5" rx="1"/><rect x="3" y="15.5" width="4.5" height="4.5" rx="1"/></svg>',
-  timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9.5 2.5h5"/></svg>',
-  folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>',
-  sparkles: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M10 3l1.6 5.4L17 10l-5.4 1.6L10 17l-1.6-5.4L3 10l5.4-1.6z"/><path class="f" d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z"/></svg>',
-  scope: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/></svg>',
+  checklist: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="5.4" cy="7" r="4"/><path class="cut" style="stroke-width:1.5" d="m3.7 7.2 1.2 1.2 2.2-2.7"/><circle cx="5.4" cy="17.4" r="3.2" style="stroke-width:1.6"/><path style="stroke-width:1.9" d="M12.8 7h9M12.8 17.4h9"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="6.8" width="15.4" height="13" rx="2.6" transform="rotate(4 14.7 13.3)"/><path d="M4.5 16.4 1.9 8.3a2.3 2.3 0 0 1 1.5-2.9l9.8-3a2.3 2.3 0 0 1 2.7 1.2"/></svg>',
+  checked: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="5.4" cy="7" r="4"/><path class="cut" style="stroke-width:1.5" d="m3.7 7.2 1.2 1.2 2.2-2.7"/><circle class="f" cx="5.4" cy="17.4" r="4"/><path class="cut" style="stroke-width:1.5" d="m3.7 17.6 1.2 1.2 2.2-2.7"/><path style="stroke-width:1.9" d="M12.8 7h9M12.8 17.4h9"/></svg>',
+  timer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.4V2.8a9.2 9.2 0 1 1-6.7 2.9"/><path class="f" d="M7.7 8.2c.2-.3.5-.3.8-.1l4.5 2.7a1.7 1.7 0 1 1-2.3 2.3L7.8 8.9c-.2-.3-.3-.5-.1-.7Z"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M2.3 6.4A2.6 2.6 0 0 1 4.9 3.8h3.8c.7 0 1.3.2 1.9.7l.8.6c.5.4 1 .6 1.7.6h6a2.6 2.6 0 0 1 2.6 2.6v9.4a2.6 2.6 0 0 1-2.6 2.6H4.9a2.6 2.6 0 0 1-2.6-2.6Z"/><path class="cut" style="stroke-width:1.3" d="M4 8.6h16"/></svg>',
+  sparkles: SF.sparkles,
+  scope: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.4"/><path d="M12 2v5.400M12 16.600V22M2 12h5.400M16.600 12H22"/></svg>',
   plusCircle: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="10"/><path class="cut" d="M12 7.5v9M7.5 12h9"/></svg>',
-  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M8 5.5v13l10.5-6.5z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4.2 4.1v15.8c0 1.6 1.7 2.6 3.1 1.8l13.6-7.9c1.4-.8 1.4-2.8 0-3.6L7.3 2.3c-1.4-.8-3.1.2-3.1 1.8Z"/></svg>',
   circle: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>',
   doc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 16.5h5"/></svg>',
   exam: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21H11"/><path d="M14 3l5 5h-5z"/><circle cx="16" cy="16" r="3.5"/><path d="m18.5 18.5 2.5 2.5"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>',
+  docFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 2.5h7.5L19 8v11.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z"/><path class="cut" d="M8 12.5h7M8 16h7M8 9h3"/></svg>',
+  clip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11.500-8 8a5 5 0 0 1-7-7l8.500-8.500a3.300 3.300 0 0 1 4.700 4.700L9.700 17.200a1.700 1.700 0 0 1-2.400-2.400l7.800-7.800"/></svg>',
+  tick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.500 12.500 4 4 9-9.500"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
-  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8zM14 3v5h5M12 17.5v-6M9.5 13.5l2.5-2.5 2.5 2.5"/></svg>',
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.3 21.2H7.7A2.7 2.7 0 0 1 5 18.5V5.2a2.7 2.7 0 0 1 2.7-2.7H12l7 6.8v9.2a2.7 2.7 0 0 1-2.7 2.7ZM12 2.7v4.5c0 1.2.9 2.1 2.1 2.1h4.7M12 17.8v-5.3M9.7 14.6l2.3-2.3 2.3 2.3"/></svg>',
+  examFind: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 10.5V5.5A2.5 2.5 0 0 0 16 3H7a2.5 2.5 0 0 0-2.500 2.500v13A2.500 2.500 0 0 0 7 21h4.500M8.200 7.500h6.600M8.200 11h3.800"/><circle cx="15.500" cy="15.800" r="3.300"/><path d="m18 18.300 2.700 2.700"/></svg>',
   trayDown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2.5-6h2M21 13l-2.5-6h-2M3 13v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5h-5l-1 2.5H9L8 13zM12 3v8M9 8.2l3 3 3-3"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>',
 };
@@ -142,9 +146,9 @@ export function openSubjectWorkspace(name) {
       const materials = materialsOf(name);
       const notes = notesOf(name);
       const exams = practiceExams(name);
-      const focused = Math.round(D.log.all().filter((e) => same(e.subject, name)).reduce((s, e) => s + (e.seconds || 0), 0) / 60);
+      const focused = D.sumMinutes(D.log.all().filter((e) => same(e.subject, name)));
       const next = tasks[0];
-      const when = (t) => `${D.toDate(t.due).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${t.time || "18:00"}`;
+      const dueAt = (t) => `${D.toDate(t.due).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${t.time || "18:00"}`;
 
       const best = due.length
         ? `<article class="acard sw-best" data-col="r"><p class="caps-mist">${ICON.sparkles}<span>Best next action</span></p>
@@ -153,13 +157,13 @@ export function openSubjectWorkspace(name) {
             <button class="btn grad wide" type="button" data-sw="review">${ICON.play}<span>Start review</span></button></article>`
         : next
           ? `<article class="acard sw-best" data-col="r"><p class="caps-mist">${ICON.scope}<span>Best next action</span></p>
-              <h3>${esc(next.title)}</h3><p class="muted">${next.minutes || 25} minutes · due ${esc(when(next))}</p>
+              <h3>${esc(next.title)}</h3><p class="muted">${next.minutes || 25} minutes · due ${esc(dueAt(next))}</p>
               <button class="btn grad wide" type="button" data-sw-focus="${next.id}">${ICON.timer}<span>Focus on this</span></button></article>`
           : `<article class="acard sw-best" data-col="r"><p class="caps-mist">${ICON.plusCircle}<span>Ready for a new step</span></p>
               <h3>Nothing is waiting in ${esc(name)}</h3><p class="muted">Add one small, specific task so SESSION can guide your next focus block.</p>
               <button class="btn grad wide" type="button" data-sw="task">${ICON.plus}<span>Add a next step</span></button></article>`;
 
-      body.innerHTML = `<div class="ap-wrap sw" data-cols style="--c:${color}">
+      body.innerHTML = `<div class="ap-wrap sw sw-page" data-cols="level" style="--c:${color}">
         <div class="sw-head"><span class="wsp-ico">${symbolSvg(icon)}</span>
           <div><p class="caps-mist"><span>Subject workspace</span></p><h2>${esc(name)}</h2><p class="muted small">Tasks, recall and materials in one place</p></div></div>
         <div class="sw-grid">
@@ -174,24 +178,24 @@ export function openSubjectWorkspace(name) {
             : `<p class="muted">Nothing here yet. Notes you save to ${esc(name)} are kept here.</p>`}</article>
         <article class="acard sw-mat" data-col="l"><div class="sw-h"><h3>Materials${materials.length ? `<em>${materials.length}</em>` : ""}</h3>
             <button class="sw-link" type="button" data-sw="upload">${ICON.docPlus}<span>Upload</span></button></div>
-          ${materials.length ? materials.slice(0, 4).map((m) => `<button class="sw-file" type="button" data-sw-note="${m.id}">${ICON.doc}<span><b>${esc(m.title)}</b><small>${esc(D.niceDate(m.updated || m.created || D.today()))}${m.summary ? ` · ${esc(m.summary)}` : ""}</small></span>${ICON.chev}</button>`).join("")
+          ${materials.length ? materials.slice(0, 4).map(materialRow).join("")
             + (materials.length > 4 ? `<button class="sw-link" type="button" data-sw="materials">See all ${materials.length}</button>` : "")
             : `<p class="muted">Nothing here yet. Upload notes, PDFs or photos for ${esc(name)} and they’ll stay here, ready for the Coach and your warm-ups.</p>`}</article>
         ${best}
-        <h3 class="sw-sec" data-col="r">Quick actions</h3>
-        <div class="sw-actions" data-col="r">
+        <section class="sw-quick" data-col="r"><h3 class="sw-sec">Quick actions</h3>
+        <div class="sw-actions">
           <button type="button" data-sw="task">${ICON.checklist}<span>Add task</span></button>
           <button type="button" data-sw="card" class="a-lav">${ICON.cards}<span>New card</span></button>
           <button type="button" data-sw="upload" class="a-mist">${ICON.docPlus}<span>Upload</span></button>
           <button type="button" data-sw="materials">${ICON.folder}<span>All materials</span></button>
-          <button type="button" data-sw="exams" class="a-mist">${ICON.checked}<span>Practice tests</span></button></div>
-        ${tasks.length ? `<article class="acard sw-work" data-col="l"><div class="sw-h"><h3>Current work</h3><button class="sw-link" type="button" data-sw="planner">Open planner</button></div>
+          <button type="button" data-sw="exams" class="a-mist">${ICON.checked}<span>Practice tests</span></button></div></section>
+        ${tasks.length ? `<article class="acard sw-work" data-col="l"><div class="sw-h"><h3>Current work</h3><button class="sw-link tiny" type="button" data-sw="planner">Open planner</button></div>
           ${tasks.slice(0, 4).map((t) => `<div class="sw-task"><button class="sw-tick" type="button" data-sw-toggle="${t.id}" aria-label="Mark complete">${ICON.circle}</button>
-            <span><b>${esc(t.title)}</b><small>${t.minutes || 25} min · ${esc(when(t))}</small></span>
+            <span><b>${esc(t.title)}</b><small>${t.minutes || 25} min · ${esc(dueAt(t))}</small></span>
             <button class="sw-play" type="button" data-sw-focus="${t.id}" aria-label="Focus on ${esc(t.title)}">${ICON.play}</button></div>`).join("")}</article>` : ""}
         ${exams.length ? `<article class="acard sw-work" data-col="r"><div class="sw-h"><div><h3>Practice tests</h3><p class="muted small">Created by Study Coach from your materials</p></div>
-            <button class="sw-link" type="button" data-sw="exams">See all</button></div>
-          ${exams.slice(0, 2).map((x) => `<button class="sw-file" type="button" data-sw-exam="${x.id}">${ICON.exam}<span><b>${esc(x.title)}</b><small>${esc(new Date(x.created).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }))}</small></span>${ICON.chev}</button>`).join("")}</article>` : ""}
+            <button class="sw-link tiny" type="button" data-sw="exams">See all</button></div>
+          ${exams.slice(0, 2).map((x) => `<button class="sw-file" type="button" data-sw-exam="${x.id}">${ICON.exam}<span><b>${esc(x.title)}</b><small>${esc(when(x.created, "short"))}</small></span>${ICON.chev}</button>`).join("")}</article>` : ""}
       </div>`;
     },
   });
@@ -203,6 +207,7 @@ export function openSubjectWorkspace(name) {
     if (d.swFocus) { const task = D.tasks.all().find((x) => x.id === d.swFocus); if (task) focusOn(task); return; }
     if (d.swToggle) { toggleTask(d.swToggle); page.rerender(); return; }
     if (d.swNote) { openNoteEditor(d.swNote); return; }
+    if (materialTap(d, () => page.rerender())) return;
     if (d.swExam) { openSavedExam(d.swExam); return; }
     switch (d.sw) {
       case "review": openReview({ subject: name, startsNow: true }); break;
@@ -219,6 +224,20 @@ export function openSubjectWorkspace(name) {
   return page;
 }
 
+// MaterialRow: the file opens it, the arrow shares it, the bin deletes it
+const materialRow = (m) => `<div class="acard mt2-row"><button class="mt2-open" type="button" data-mt-open="${m.id}"><span class="mt2-ico">${ICON.docFill}</span>
+  <span><b>${esc(m.title)}</b><small>${esc(m.createdAt ? when(m.createdAt, "short") : D.toDate(m.created || D.today()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</small></span></button>
+  <button class="mt2-act" type="button" data-mt-share="${m.id}" aria-label="Open or share material">${ICON.share}</button>
+  <button class="mt2-act red" type="button" data-mt-del="${m.id}" aria-label="Delete material">${ICON.trash}</button></div>`;
+/** Handles a tap on a material's row. True when it was one. */
+function materialTap(d, redraw) {
+  if (d.mtOpen) openNoteEditor(d.mtOpen);
+  else if (d.mtShare) saveNoteFile(D.library.all().find((n) => n.id === d.mtShare));
+  else if (d.mtDel) { D.library.remove(d.mtDel); removeInk(d.mtDel); haptic(); redraw(); }
+  else return false;
+  return true;
+}
+
 // Materials (SubjectMaterialsView): everything saved for a subject, and its cards
 export function openMaterials(name, searchText = "") {
   const { color } = subjectStyle(name);
@@ -233,22 +252,21 @@ export function openMaterials(name, searchText = "") {
         <header class="px-bighead"><div><h2 tabindex="-1">${esc(name)}</h2><p>Upload notes, PDFs, images, links or lesson files.</p></div>
           <button class="px-round" type="button" data-mt="upload" aria-label="Upload material">${ICON.docPlus}</button></header>
         <button class="mt2-cards" type="button" data-mt="cards">${ICON.cards}<span>Memory Cards</span></button>
-        <div class="px-list" id="mt-out"></div></div>`;
+        <div class="px-list" id="mt-out"></div><div id="mt-more" style="display:contents"></div></div>`;
       draw(body);
     },
   });
   function draw(body = page.body) {
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const items = all();
-    const shown = items.filter((m) => !q || m.title.toLowerCase().includes(q));
+    const shown = items.filter((m) => !q || D.matches(m.title, q));
     body.querySelector("#mt-out").innerHTML = !items.length
-      ? `<article class="acard px-empty mt2-none">${ICON.trayDown}<b>No materials yet</b>
+      ? `<article class="acard px-empty mt2-none fills"><span class="mt2-tray">${ICON.trayDown}</span><b>No materials yet</b>
+          <p>Whatever you upload for ${esc(name)} stays here, ready for the Coach and your warm-ups.</p>
           <button class="px-btn" type="button" data-mt="upload">${ICON.plus}<span>Upload Material</span></button></article>`
       : !shown.length ? '<p class="px-lead mt2-no">No material matches your search.</p>'
-      : shown.map((m) => `<div class="acard mt2-row"><button class="mt2-open" type="button" data-mt-open="${m.id}"><span class="mt2-ico">${ICON.doc}</span>
-          <span><b>${esc(m.title)}</b><small>${D.toDate(m.created || D.today()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</small></span></button>
-          <button class="mt2-act" type="button" data-mt-share="${m.id}" aria-label="Share ${esc(m.title)}">${ICON.share}</button>
-          <button class="mt2-act red" type="button" data-mt-del="${m.id}" aria-label="Delete ${esc(m.title)}">${ICON.trash}</button></div>`).join("");
+      : shown.map(materialRow).join("");
+    body.querySelector("#mt-more").innerHTML = !shown.length || q ? "" : addTile({ icon: ICON.trayDown, title: `Add more to ${name}`, detail: "Everything here is ready for the Coach and your warm-ups.", attrs: 'data-mt="upload"', color: subjectStyle(name).color });
   }
   page.page.addEventListener("page-refresh", () => page.rerender());
   page.body.addEventListener("input", (e) => { if (e.target.id === "mt-q") { query = e.target.value; draw(); } });
@@ -258,30 +276,37 @@ export function openMaterials(name, searchText = "") {
     const d = t.dataset;
     if (d.mt === "upload") addMaterial(name);
     if (d.mt === "cards") openCards(name);
-    if (d.mtOpen) openNoteEditor(d.mtOpen);
-    if (d.mtShare) saveNoteFile(D.library.all().find((n) => n.id === d.mtShare));
-    if (d.mtDel) { D.library.remove(d.mtDel); removeInk(d.mtDel); haptic(); draw(); }
+    materialTap(d, () => draw());
   });
   return page;
 }
 
+// "Dec 25, 2026 at 21:30", like formatted(date:time:) in the app
+const when = (iso, month) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("en-US", { month, day: "numeric", year: "numeric" })} at ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
 function openExamLibrary(name) {
-  const { color, icon } = subjectStyle(name);
+  const { color } = subjectStyle(name);
   const page = openPage({
     title: "Practice Tests",
     back: name,
     render(body) {
       const exams = practiceExams(name);
-      body.innerHTML = `<div class="ap-wrap sw" style="--c:${color}">
+      body.innerHTML = `<div class="ap-wrap sw ex-page" style="--c:${color}">
         <div class="ap-head"><p class="caps-mist">${ICON.checked}<span>Practice library</span></p><h2 class="big-title sm">${esc(name)} Practice Tests</h2>
           <p class="muted">Every practice test created by Study Coach is saved here automatically.</p></div>
-        ${exams.length ? exams.map((x) => `<div class="sw-filerow card"><button class="sw-file" type="button" data-ex-open="${x.id}">${ICON.exam}<span><b>${esc(x.title)}</b><small>${esc(new Date(x.created).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }))}</small></span></button>
-            <button class="sw-del" type="button" data-ex-del="${x.id}" aria-label="Delete test">${ICON.trash}</button></div>`).join("")
-          : `<article class="acard sw-empty"><span class="wsp-ico">${symbolSvg(icon)}</span><b>No practice tests yet</b>
-              <p class="muted small">Open Study Coach, choose a ${esc(name)} material, and ask for a practice exam.</p></article>`}</div>`;
+        ${exams.length ? `<div class="px-list">${exams.map((x) => `<div class="px-row" data-hold><button class="acard px-test" type="button" data-ex-open="${x.id}">
+            <span><i>${ICON.docFill}</i><span><b>${esc(x.title)}</b><small>${esc(when(x.created, "short"))}</small></span>${ICON.chev}</span>
+            ${x.source ? `<p class="px-clip">${ICON.clip}<span>${esc(x.source)}</span></p>` : ""}</button>
+            <div class="nt-menu" hidden><button type="button" class="danger" data-ex-del="${x.id}">${ICON.trash}<span>Delete test</span></button></div></div>`).join("")}</div>`
+          : `<article class="acard px-empty subj fills">${ICON.examFind}<b>No practice tests yet</b>
+              <p>Open Study Coach, choose a ${esc(name)} material, and ask for a practice exam.</p></article>`}</div>`;
     },
   });
   page.page.addEventListener("page-refresh", () => page.rerender());
+  holdMenus(page.body);
   page.body.addEventListener("click", async (e) => {
     const t = e.target.closest("button");
     if (!t) return;
@@ -298,15 +323,21 @@ function openSavedExam(id) {
   if (!exam) return;
   const { color, icon } = subjectStyle(exam.subject);
   const page = openPage({
-    title: "Practice Test",
+    title: "Practice Test", className: "readable",
     back: "Back",
-    action: { label: "Copy", run: async (api) => { try { await navigator.clipboard.writeText(exam.content); api.page.querySelector("[data-page-action]").textContent = "Copied"; haptic(15); } catch { /* not allowed */ } } },
+    action: { label: "Copy practice test", icon: ICON.copy, run: async (api) => {
+      try { await navigator.clipboard.writeText(exam.content); } catch { return; /* not allowed */ }
+      const b = api.page.querySelector("[data-page-action]");
+      b.innerHTML = ICON.tick;
+      b.setAttribute("aria-label", "Copied");
+      haptic(15);
+    } },
     render(body) {
       body.innerHTML = `<div class="ap-wrap sw" style="--c:${color}">
         <div class="ap-head"><p class="caps-subject">${symbolSvg(icon)}<span>${esc((exam.subject || "General").toUpperCase())}</span></p>
           <h2 class="big-title sm">${esc(exam.title)}</h2>
-          <p class="muted small">Created ${esc(new Date(exam.created).toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }))}</p>
-          ${exam.source ? `<p class="muted small">📎 ${esc(exam.source)}</p>` : ""}</div>
+          <p class="muted small">Created ${esc(when(exam.created, "long"))}</p>
+          ${exam.source ? `<p class="px-clip">${ICON.clip}<span>${esc(exam.source)}</span></p>` : ""}</div>
         <article class="acard sw-exam">${esc(exam.content).replace(/\n/g, "<br>")}</article></div>`;
     },
   });
@@ -316,7 +347,7 @@ function openSavedExam(id) {
 // ======================================================================
 // Add or customize a subject
 // ======================================================================
-const SWATCHES = ["#0a84ff", "#bf5af2", "#ff9f0a", "#30d158", "#ff375f", "#1fc29e", "#f2b829", "#5775ff", "#fa7366", "#b59ce3", "#64d2ff", "#ffd60a"];
+const SWATCHES = ["#0091ff", "#db34f2", "#ff9230", "#30d158", "#ff375f", "#1fc29e", "#f2b829", "#5775ff", "#fa7366", "#b59ce3", "#3cd3fe", "#ffd600"];
 
 export function openSubjectEditor(name) {
   const builtIn = name ? isBuiltIn(name) : false;
