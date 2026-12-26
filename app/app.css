@@ -3072,6 +3072,8 @@ body.has-page .sheet-backdrop { z-index: 60; }
    Home as widgets (HomeWidgets.swift): one look, a few fixed sizes, one grid
    ====================================================================== */
 #view-home { --hw-gap: 14px; gap: var(--hw-gap); }
+/* the streak pill is taller than its row: the page starts a little higher, because Safari cuts off what sticks out of it */
+#view-home { margin-top: -16px; padding-top: 16px; }
 .hw, .acard.hw, .acard.lum.hw { --lr: 26px; border-radius: 26px; padding: 16px; }
 button.hw { width: 100%; border: 0; color: #fff; font: inherit; text-align: left; cursor: pointer; transition: transform 0.24s var(--spring, ease); }
 button.hw:active { transform: scale(0.975); }
