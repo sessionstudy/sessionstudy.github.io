@@ -5,25 +5,32 @@
 import { LEANS, SMALL, SMALL_HUNGARIAN, words, flat as flatOf, has as hasWords, stem, same, isTypo, isHungarian, folded } from "./coachtext.js";
 import { concepts, conceptIn, conceptsIn, differenceBetween, isKnown, otherNames } from "./facts.js";
 import { formulaFor, unitFor } from "./maths.js";
+import { isRequest } from "./request.js";
+import { termsIn } from "./cardmaker.js";
+import { adviceFor, conceptAt, isExampleLine } from "./study.js";
 import { unwrapped } from "./office.js";
 
 const set = (text) => new Set(text.split(" "));
+const NAMED = /^(?:Newton|Ohm|Pythagoras|French|First World|Second World|Industrial|Cold War|Solar System)/;
 const overlaps = (a, b) => { for (const x of a) if (b.has(x)) return true; return false; };
 const upperStart = (t) => t.slice(0, 1).toUpperCase() + t.slice(1);
 /** "Kinetic energy" in the middle of a sentence; "DNA" stays as it is */
-const lowerStart = (t) => (/^.\p{Ll}/u.test(t) ? t.slice(0, 1).toLowerCase() + t.slice(1) : t);
+const lowerStart = (t) => (/^.\p{Ll}/u.test(t) && !NAMED.test(t) ? t.slice(0, 1).toLowerCase() + t.slice(1) : t);
 
 // ---------- the answer ----------
 /** `earlier`: [{text, me}], `sources`: [{id, name, subject, text, isOpen}]. null when nothing says anything about it. */
-export function answer(question, earlier, sources) {
+export function answer(question, earlier, sources, isHalf = false) {
   const ask = asking(question, earlier);
   const library = libraryOf(sources);
   // "Is gravity a force?" names two ideas: the one that covers the question
   const known = conceptsIn(ask.about).find((c) => isCovered(ask, c.concept, c.stems))?.concept || null;
 
   if (ask.kind === "difference") { const text = difference(ask, library); if (text) return text; }
-  const tip = advice(ask, question);
-  if (tip) return fromMemory(ask, tip);
+  const halves = isHalf ? null : inHalves(question, earlier, sources);
+  if (halves?.isWhole) return halves.text;
+  // "How do I study for a test?" is about studying, not about a line with "test" in it
+  const tip = adviceFor(ask.about);
+  if (tip) return fromMemory(ask, tip, true);
   if (!ask.terms.length) return null;
   if (ask.kind === "list") { const text = list(ask, library); if (text) return text; }
 
@@ -32,6 +39,8 @@ export function answer(question, earlier, sources) {
   if (best && best.coverage > 0.55) return fromNotes(ask, found, library, known);
   if (known) return fromMemory(ask, known);
   if (ask.kind === "formula") { const formula = formulaFor(ask.about); if (formula) return `${formula}\n\n${NOT_FROM_NOTES}`; }
+  if (isHalf) return null;
+  if (halves) return halves.text;
   // something close is better than nothing, as long as it says so
   if (best && best.coverage >= 0.3 && !ask.terms.some((t) => t.isName && !library.matches(t, ask.hungarian).size)) {
     const passage = library.passages[best.passage];
@@ -40,39 +49,77 @@ export function answer(question, earlier, sources) {
   return null;
 }
 
-/** "How do I study for a test?" is about studying, not about a line with "test" in it */
-const ADVICE = new Set(["How to study", "Remembering things", "Exam nerves", "Taking good notes"]);
-function advice(ask, question) {
-  const [found] = conceptsIn(question);
-  if (!found || !ADVICE.has(found.concept.title)) return null;
-  const around = [...found.stems, "test", "exam", "quiz", "class", "lesson", "dolgozat", "vizsga", "ora"];
-  return ask.terms.every((t) => around.some((w) => same(t.stem, w, ask.hungarian))) ? found.concept : null;
+const TWO_QUESTIONS = /^(.{6,}?),?\s+(?:and|és|es|meg)\s+((?:why|how|what|when|where|who|miért|miert|hogyan|mikor|mire|mik|mi|hol|ki|mennyi|hány|hany|melyik|milyen)\s.+)$/iu;
+
+/** "What is friction and why does it matter?": each question gets its own answer, and what the notes leave out is said. */
+function inHalves(question, earlier, sources) {
+  const [, first, second] = question.trim().replace(/[?!.\s]+$/, "").match(TWO_QUESTIONS) || [];
+  if (!second) return null;
+  const one = answer(first, earlier, sources, true), two = answer(second, [...earlier, { text: first, me: true }], sources, true);
+  if (!one && !two) return null;
+  const parts = (text) => text.split("\n\n");
+  if (one && two && parts(one)[0].replaceAll("*", "") !== parts(two)[0].replaceAll("*", "")) {
+    // where it's from and what to do next are said once, at the end
+    const start = parts(one), end = parts(two).at(-1);
+    if (start.length > 1 && start.at(-1) === end) start.pop();
+    return { isWhole: true, text: `${start.join("\n\n").replace(` ${CHECK}`, "")}\n\n${two}` };
+  }
+  return { isWhole: false, text: `${one || two}\n\nAs for “${one ? second : first}”: your notes don’t say, and I’d only be guessing.` };
 }
+
+/** What the notes can be asked about, as they write it. */
+export const topicsOf = (sources, count) => libraryOf(sources).topics(count);
 
 /** What to say when there's no answer: what was missing, and what works. */
 export function honest(question, earlier, sources, openQuestions) {
   const ask = asking(question, earlier);
   if (!ask.terms.length) return "I’m not sure which part you mean. Write the word or the question you’re stuck on, and I’ll look for it in your notes.";
-  const missing = `**${ask.terms.slice(0, 4).map((t) => t.surface).join(" ")}**`;
-  const good = libraryOf(sources).goodWords(3).map((w) => `**${w}**`);
-  const start = sources.length ? `I couldn’t find ${missing} in your notes, and I don’t want to guess.` : `You have no notes here yet, and I don’t want to guess about ${missing}.`;
-  const tips = ["Open the notes, file or photo it’s in with **+**, and I’ll look there."];
+  const missing = `**${wordsAsked(ask)}**`;
+  const good = libraryOf(sources).topics(3).map((w) => `**${w}**`);
+  // said once already: no need for the whole list again
+  if (ask.said.includes("What works:")) return `I can’t find ${missing} in your notes either. ${good.length ? `Ask me about ${joined(good, "or")}, or open` : "Open"} the page it’s in with **+**.`;
+  const start = sources.length ? `Your notes don’t say anything about ${missing}, and I don’t know enough about it to answer without guessing.` : `I don’t know enough about ${missing} to answer without guessing, and you have no notes here yet.`;
+  const tips = ["Open the notes, file or photo it’s in with **+**, and I’ll answer from there."];
   if (good.length) tips.push(`Ask about something your notes do cover, like ${joined(good, "or")}.`);
   tips.push(openQuestions);
   return `${start}\n\nWhat works:\n${tips.map((t) => `- ${t}`).join("\n")}`;
 }
+/** The part of the question that says what it's about, in its own words: "dog in Spanish" */
+function wordsAsked(ask) {
+  const own = ask.terms.filter((t) => t.end !== undefined);
+  // the question itself reads best: "who painted the Mona Lisa", "how volcanoes form", "how to say dog in Spanish"
+  const asked = ask.question.trim().replace(/[?!.\s]+$/, "");
+  if (own.length === ask.terms.length && words(asked).length <= 9) {
+    if (/^who (?!is |are |was |were )[a-z]+ /i.test(asked)) return `who${asked.slice(3)}`;
+    const [, how, rest] = asked.match(/^(how|why) do (.+)$/i) || [];
+    if (rest) return /^how$/i.test(how) && /^(?:you|i|we) /i.test(rest) ? `how to ${rest.replace(/^\S+ /, "")}` : `${how.toLowerCase()} ${rest}`;
+  }
+  if (own.length > 1 && own.length === ask.terms.length) {
+    const whole = ask.question.slice(Math.min(...own.map((t) => t.start)), Math.max(...own.map((t) => t.end)));
+    if (words(whole).length <= 6) return whole;
+  }
+  return ask.terms.slice(0, 4).map((t) => t.surface).join(" ");
+}
+
+/** A sentence that opens an idea of its own: "Friction is…", "Newton's third law says…", "Inertia: …" */
+function startsIdea(p) {
+  if (p.label > 0) return true;
+  if (LEANS.has(p.words[0].plain) || isExampleLine(p.text)) return false;
+  return p.words.slice(1, 7).some((w) => DEFINING.has(w.plain)) || conceptAt(p.text) !== null;
+}
+const DEFINING = set("is are means says states equals called refers describes");
 
 /** An example from the open files that wasn't shown yet, and the idea it belongs to. */
 export function exampleFrom(sources, said) {
   const { passages, files } = libraryOf(sources);
-  const isExample = (i) => hasWords(EXAMPLES, passages[i].flat);
+  const isExample = (i) => isExampleLine(passages[i].text);
   const all = [];
   let rule = -1;
   passages.forEach((passage, i) => {
     if (!files[passage.file].isOpen) return;
     if (rule >= 0 && passages[rule].file !== passage.file) rule = -1;
-    if (passage.label > 0) rule = i;
-    else if (rule >= 0 && (i === rule + 1 || isExample(i))) all.push({ example: i, idea: rule });
+    if (startsIdea(passage)) rule = i;
+    else if (rule >= 0 && !LEANS.has(passage.words[0].plain) && ((passages[rule].label > 0 && i === rule + 1) || isExample(i))) all.push({ example: i, idea: rule });
   });
   // the ones that call themselves an example come first
   const found = [...all.filter((f) => isExample(f.example)), ...all.filter((f) => !isExample(f.example))];
@@ -87,6 +134,8 @@ const SIMPLER = ["simpler", "simply", "simplify", "easier", "shorter", "briefly"
 const MORE = ["tell me more", "more about", "go on", "continue", "anything else", "what else", "more detail", "more details", "tovabb", "folytasd", "meselj meg", "tobbet"];
 const LIST = ["list", "types of", "kinds of", "name the", "name all", "causes of", "stages of", "steps of", "parts of", "effects of", "sorold", "fajtai", "tipusai", "okai", "lepesei"];
 const WHICH = ["what are the", "which are the", "mik a", "melyek a", "mi a", "mondd el a"];
+const HOW_MANY = { two: 2, three: 3, four: 4, five: 5, six: 6, ket: 2, harom: 3, negy: 4, ot: 5, hat: 6 };
+const countOf = (flat) => { for (const w of flat.trim().split(" ")) { const n = HOW_MANY[w] || (/^[2-9]$/.test(w) ? Number(w) : 0); if (n) return n; } return null; };
 const COUNTS = "two three four five six 2 3 4 5 6 ket harom negy ot hat".split(" ");
 
 export function kindOf(flat) {
@@ -131,16 +180,18 @@ export function contentOf(question, kind) {
   const terms = [];
   words(question).forEach((word, place) => {
     const isNumber = /^\p{N}+$/u.test(word.plain);
+    // the "ban" of "1918-ban" is only an ending
+    if (/[\p{N}][-–]$/u.test(question.slice(0, word.start)) && !isNumber) return;
     if ((word.plain.length < 2 && !isNumber) || SMALL.has(word.plain) || (hungarian && SMALL_HUNGARIAN.has(word.plain))
       || ASKS_FOR[kind]?.has(word.plain) || terms.some((t) => t.stem === word.stem)) return;
     const surface = question.slice(word.start, word.end);
-    terms.push({ stem: word.stem, surface, weight: isNumber ? 0.6 : 1, isName: place > 0 && /^\p{Lu}/u.test(surface) });
+    terms.push({ stem: word.stem, surface, weight: isNumber ? 0.6 : 1, isName: place > 0 && /^\p{Lu}/u.test(surface), start: word.start, end: word.end });
   });
   const own = terms.filter((t) => !BACKGROUND.has(t.stem));
   return own.length ? own : terms;
 }
 
-const POINTING = "it its they them their that this these those ez ezt ennek azt annak ezek azok".split(" ");
+const POINTING = "it its they them their that this these those ez ezt ennek azt annak ezek azok belole ebbol abbol errol arrol rola".split(" ");
 const GOING_ON = [" what about ", " how about ", " and ", " es a ", " es az ", " mi a helyzet "];
 /** Does the message name something, or does it only go on from the last one ("simpler", "why?")? */
 export function hasOwnContent(text, besides = []) {
@@ -163,16 +214,16 @@ function asking(asked, earlier) {
   let about = question;
 
   // "Why?", "How is it measured?", "And friction?": the question before says what it's about
-  const before = earlier.filter((t) => t.me).map((t) => spelled(t.text)).filter((t) => contentOf(t, kindOf(flatOf(t))).length).pop();
+  const before = earlier.filter((t) => t.me).map((t) => spelled(t.text)).filter((t) => contentOf(t, kindOf(flatOf(t))).length && !isRequest(t)).pop();
   if (before !== undefined) {
     const was = kindOf(flatOf(before));
     const carried = contentOf(before, was);
     if (!terms.length && !conceptIn(question)) {
-      terms = carried;
+      terms = carried.map((t) => ({ ...t, end: undefined }));
       about = before;
     } else if (terms.length <= 2 && hasWords(POINTING, flat)) {
       const own = new Set(terms.map((t) => t.stem));
-      terms = [...terms, ...carried.filter((t) => !own.has(t.stem)).map((t) => ({ ...t, weight: t.weight * 0.6 }))];
+      terms = [...terms, ...carried.filter((t) => !own.has(t.stem)).map((t) => ({ ...t, weight: t.weight * 0.6, end: undefined }))];
       about = `${question} ${before}`;
     }
     if ((kind === "general" || kind === "definition") && GOING_ON.some((s) => flat.startsWith(s)) && was !== "difference" && was !== "more") kind = was;
@@ -183,11 +234,12 @@ function asking(asked, earlier) {
     if (known) terms = words(known.concept.title).map((w) => ({ stem: w.stem, surface: w.plain, weight: 1, isName: false }));
   }
   return {
-    kind, terms, about,
+    question, kind, terms, about,
     hungarian: isHungarian(question),
     // what the Coach has said already
     said: earlier.filter((t) => !t.me).map((t) => t.text).join("\n").replaceAll("**", ""),
     // "causes", "types": what a list is of
+    count: countOf(flat),
     listWords: new Set(words(question).filter((w) => LISTED.has(w.plain)).map((w) => w.stem)),
   };
 }
@@ -320,6 +372,16 @@ class Library {
     return above.file === own.file && above.heading === own.heading && above.isItem === own.isItem ? index - 1 : null;
   }
 
+  /** "Bethlen István was the prime minister", and not just his name in a line about something else */
+  saysWho(hit, ask) {
+    const passage = this.passages[hit.passage], run = this.run(passage, ask);
+    if (!run) return true;
+    if (passage.label > 0 && run[0] < passage.label) return true;
+    const after = passage.text.slice(passage.words[run[1] - 1].end, passage.words[run[1]]?.start);
+    const next = passage.words[run[1]]?.plain || "";
+    return /^\s*(?:[(,–—-]|:)/.test(after) || (run[0] <= 1 && WAS.has(next)) || passage.words.slice(Math.max(0, run[0] - 4), run[0]).some((w) => WAS.has(w.plain));
+  }
+
   /** Does the sentence start with what was asked, or only mention it? */
   isAbout(hit, ask) {
     const run = this.run(this.passages[hit.passage], ask);
@@ -331,27 +393,27 @@ class Library {
     const lines = [], own = this.passages[rule];
     for (const index of [rule + 1, rule + 2]) {
       const next = this.passages[index];
-      if (!next || next.label !== 0 || next.file !== own.file || next.heading !== own.heading) break;
-      lines.push(index);
+      if (!next || startsIdea(next) || next.file !== own.file || next.heading !== own.heading) break;
+      if (!LEANS.has(next.words[0].plain)) lines.push(index);
     }
     return lines;
   }
 
   /** What belongs with a sentence: the rule it's an example of, the examples after it, and other places that say something about it. */
   related(index, found, limit = 2) {
-    const passages = this.passages, own = passages[index];
+    const passages = this.passages, own = passages[index], isIdea = startsIdea(own);
     const scores = new Map();
     for (let distance = 1; distance <= 3; distance += 1) {
       const next = passages[index + distance];
       if (!next || next.file !== own.file || next.heading !== own.heading) break;
-      if (next.label > 0 && (own.label > 0 || distance > 1)) break;     // the next rule begins
+      if (startsIdea(next) && (isIdea || isExampleLine(own.text) || distance > 1)) break;     // the next idea begins
       scores.set(index + distance, 1.6 - distance * 0.4);
     }
-    for (let distance = 1; distance <= 3 && own.label === 0; distance += 1) {
+    for (let distance = 1; distance <= 3 && !isIdea; distance += 1) {
       const above = passages[index - distance];
       if (!above || above.file !== own.file || above.heading !== own.heading) break;
-      scores.set(index - distance, above.label > 0 ? 1.7 : 0.9 - distance * 0.3);
-      if (above.label > 0) break;
+      scores.set(index - distance, startsIdea(above) ? 1.7 : 0.9 - distance * 0.3);
+      if (startsIdea(above)) break;
     }
     for (const hit of found.slice(1, 7)) {
       if (hit.ownCoverage > 0.55 && hit.passage !== index) scores.set(hit.passage, (scores.get(hit.passage) || 0) + (passages[hit.passage].file === own.file ? 1.1 : 1.4));
@@ -371,17 +433,28 @@ class Library {
     return first.filter((_, i) => !first.some((h, o) => o !== i && h.coverage > 0.55 && flats[o].includes(flats[i]) && (flats[o] !== flats[i] || o < i)));
   }
 
-  /** Words worth asking about, from the open notes first. */
-  goodWords(count) {
-    const seen = new Map();
-    this.passages.slice(0, 200).forEach((passage, index) => {
-      for (const w of passage.words) {
-        if (w.plain.length < 5 || SMALL.has(w.plain) || SMALL_HUNGARIAN.has(w.plain) || /\p{N}/u.test(w.plain)) continue;
-        if (!seen.has(w.stem)) seen.set(w.stem, { word: w.plain, count: 0, first: index });
-        seen.get(w.stem).count += isKnown(w.stem) ? 3 : 1;
-      }
-    });
-    return [...seen.values()].sort((a, b) => b.count - a.count || a.first - b.first || (a.word < b.word ? -1 : 1)).slice(0, count).map((s) => s.word);
+  /** What can be asked about, as the notes write it, from the open ones first: terms, headings, ideas it knows, then words that come back often. */
+  topics(count) {
+    const isOpen = this.files.some((f) => f.isOpen);
+    const own = this.passages.filter((p) => !isOpen || this.files[p.file].isOpen).slice(0, 200);
+    const found = [];
+    const add = (name) => {
+      const flat = flatOf(name);
+      if (flat.trim() && !found.some((f) => flatOf(f).includes(flat) || flat.includes(flatOf(f)))) found.push(name.trim());
+    };
+    for (const p of own) if (p.label > 0 && p.label <= 4) add(p.text.slice(p.words[0].start, p.words[p.label - 1].end));
+    for (const p of own) if (p.isFirst && p.heading && p.heading !== own[0].heading && p.headingStems.size <= 5) add(p.heading);
+    for (const p of own) { const known = conceptAt(p.text); if (known) add(lowerStart(known.title)); }
+    if (found.length < count) {
+      const seen = new Map();
+      own.forEach((p) => p.words.forEach((w) => {
+        if (w.plain.length < 5 || SMALL.has(w.plain) || SMALL_HUNGARIAN.has(w.plain) || /\p{N}/u.test(w.plain)) return;
+        if (!seen.has(w.stem)) seen.set(w.stem, { word: p.text.slice(w.start, w.end), count: 0, first: seen.size });
+        seen.get(w.stem).count += 1;
+      }));
+      for (const { word } of [...seen.values()].sort((x, y) => y.count - x.count || x.first - y.first)) if (found.length < count) add(word);
+    }
+    return found.slice(0, count);
   }
 }
 
@@ -395,7 +468,10 @@ const SYMBOLS = { F: "force", m: "mass", a: "acceleration", v: "speed", s: "dist
 function passagesOf(text, file) {
   const result = [];
   let heading = "", headingStems = new Set(), isFirst = true;
-  for (const raw of unwrapped(text).split(/\r\n|\r|\n/)) {
+  const lines = unwrapped(text).split(/\r\n|\r|\n/);
+  // on a page of terms "Term – meaning" is a label too, so its neighbours aren't taken for its details
+  const isTerms = termsIn(lines).length > 0;
+  for (const raw of lines) {
     let line = raw.replaceAll("**", "").trim();
     let isItem = false, isMarked = false;
     while (line && (line[0] === "#" || (BULLETS.has(line[0]) && /\s/.test(line[1] || "")))) {
@@ -425,9 +501,9 @@ function passagesOf(text, file) {
           if (letters.length <= 3 && letters.every((l) => SYMBOLS[l])) for (const l of letters) stems.add(stem(SYMBOLS[l]));
         }
       }
-      const colon = sentence.indexOf(":");
+      const colon = isTerms ? sentence.search(/:|\s[–—-]\s/) : sentence.indexOf(":");
       const label = colon < 0 ? 0 : own.filter((w) => w.end <= colon).length;
-      result.push(passage(file, sentence, own, stems, heading, headingStems, label <= 4 && label < own.length ? label : 0, isItem, isFirst));
+      result.push(passage(file, sentence, own, stems, heading, headingStems, label <= (isTerms ? 8 : 4) && label < own.length ? label : 0, isItem, isFirst));
       isFirst = false;
     }
   }
@@ -467,6 +543,27 @@ const CAUSES = ["because", "so", "since", "due to", "therefore", "causes", "caus
 const EXAMPLES = ["for example", "example", "for instance", "e g", "such as", "peldaul", "pelda", "pl"];
 const MONTHS = "january february march april june july august september october november december januar februar marcius aprilis majus junius julius augusztus szeptember oktober november december".split(" ");
 
+const WAS = set("is was were are became volt lett vagyis azaz born invented discovered wrote led founded ruled");
+const MONTH = `(?:${MONTHS.join("|")})`;
+const YEAR = "\\d{3,4}";
+const DATES = [
+  new RegExp(`${YEAR}\\.?\\s+${MONTH}\\p{L}*(?:\\s+\\d{1,2}(?:\\s?[–-]\\s?\\d{1,2})?)?`, "giu"),
+  new RegExp(`\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH},?\\s+${YEAR}`, "giu"),
+  new RegExp(`${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+${YEAR}`, "giu"),
+  new RegExp(`${MONTH}\\s+${YEAR}`, "giu"),
+  new RegExp(`(?<![\\p{L}\\p{N}.,])(?:1\\d{3}|20\\d{2})(?:\\s?[–-]\\s?(?:1\\d{3}|20\\d{2}))?(?![\\p{N}])`, "gu"),
+];
+/** The one date in a sentence; null when there's none, or when it could be another one */
+export function dateIn(text) {
+  const plain = [...text].map((c) => folded(c).slice(0, 1) || c).join("");
+  for (const pattern of DATES) {
+    const found = [...plain.matchAll(pattern)];
+    if (found.length > 1) return null;
+    if (found.length) return [...text].slice([...plain.slice(0, found[0].index)].length).slice(0, [...found[0][0]].length).join("");
+  }
+  return null;
+}
+
 function fit(p, kind, firstWord) {
   const has = (list) => hasWords(list, p.flat);
   // only its heading has the word: the first line under it says the most
@@ -502,7 +599,9 @@ function fromNotes(ask, hits, library, known) {
   const quote = (i) => `• ${library.passages[i].text}`;
   const good = found.filter((h) => h.coverage > 0.55);
   const [best] = good;
-  const { key, text } = library.bold(best, ask);
+  const { key: asked, text } = library.bold(best, ask);
+  // "ma" of "F = ma" says less than the law it stands for
+  const key = asked.length < 4 && known ? lowerStart(known.title) : asked;
 
   if (ask.kind === "more") {
     const lines = [];
@@ -533,8 +632,19 @@ function fromNotes(ask, hits, library, known) {
     return `${known.definition}\n\n**In simple words:** ${known.simple}\n\nYour notes mention it here:\n\n“${text}”\n\nThe explanation is from me, the line ${lowerStart(from([best.passage], library))} ${CHECK}`;
   }
 
+  // a name in the line isn't yet who it was
+  if (ask.kind === "who" && !library.saysWho(best, ask)) {
+    const line = `Your notes don’t say who **${upperStart(key)}** was, but they mention the name here:\n\n“${text}”`;
+    return known ? `${known.definition}\n\n${line}\n\n${from([best.passage], library)}` : `${line}\n\n${from([best.passage], library)} Open more notes with **+** and I’ll look there too.`;
+  }
+  if (ask.kind === "when") {
+    const day = dateIn(library.passages[best.passage].text);
+    if (day) return `**${day}**\n\nYour notes say:\n\n“${text}”\n\n${from([best.passage], library)} ${CHECK}`;
+  }
+
   const reasons = ask.kind === "why" && hasWords(CAUSES, library.passages[best.passage].flat);
-  let reply = reasons ? `Here’s the reason your notes give:\n\n“${text}”` : `Here’s what your notes say about **${key}**:\n\n“${text}”`;
+  let reply = reasons ? `Here’s the reason your notes give:\n\n“${text}”`
+    : ask.kind === "why" && !known ? `Your notes don’t say why, but this is what they say about **${key}**:\n\n“${text}”` : `Here’s what your notes say about **${key}**:\n\n“${text}”`;
   const related = library.related(best.passage, found);
   if (related.length) reply += `\n\nIt goes together with:\n${related.map(quote).join("\n")}`;
   if (ask.kind === "units" && !hasWords(MEASURES, library.passages[best.passage].flat)) { const unit = unitFor(ask.about); if (unit) reply += `\n\n${unit}`; }
@@ -546,9 +656,9 @@ function fromNotes(ask, hits, library, known) {
   return `${reply}\n\n${from([best.passage, ...related], library)} ${CHECK}`;
 }
 
-function fromMemory(ask, known) {
+function fromMemory(ask, known, isAdvice = false) {
   const isSaid = ask.said.includes(known.definition);
-  if (isSaid && [known.extra, known.example, known.simple].every((t) => ask.said.includes(t)) && ask.kind !== "formula") {
+  if (!isAdvice && isSaid && [known.extra, known.example, known.simple].every((t) => ask.said.includes(t)) && ask.kind !== "formula") {
     return `That’s all I know about **${lowerStart(known.title)}** by myself. Open some notes about it with **+**, and we’ll go on from there.`;
   }
   const worth = `**Worth knowing:** ${known.extra}`;
@@ -561,9 +671,10 @@ function fromMemory(ask, known) {
   else if (isSaid) body = worth;
   else if (ask.kind === "why" || ask.kind === "how") body = `${known.definition}\n\n**For example:** ${known.example}\n\n${worth}`;
   else body = `${known.definition}\n\n**In simple words:** ${known.simple}\n\n**For example:** ${known.example}`;
-  return `${body}\n\n${NOT_FROM_NOTES}`;
+  return isAdvice ? body : `${body}\n\n${NOT_FROM_NOTES}`;
 }
 
+const COUNT_NAMES = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six" };
 /** "What are the three laws?": the items under a heading, or the lines that begin with it. */
 function list(ask, library) {
   const passages = library.passages;
@@ -577,6 +688,15 @@ function list(ask, library) {
     const file = [...library.files[p.file].stems];
     return ask.terms.every((t, i) => overlaps(stems[i], p.headingStems) || file.some((s) => same(s, t.stem, ask.hungarian)));
   };
+
+  // "the three laws": three lines that each start with one
+  if (ask.count && ask.listWords.size) {
+    const named = passages.map((_, i) => i).filter((i) => passages[i].words.slice(0, 5).some((w) => ask.listWords.has(w.stem)) && startsIdea(passages[i]));
+    const own = named.filter((i) => passages[i].file === passages[named[0]].file);
+    if (own.length === ask.count) {
+      return `Your notes have all ${COUNT_NAMES[ask.count] || ask.count}:\n\n${own.map((i, n) => `${n + 1}. ${passages[i].text}`).join("\n")}\n\n${from(own, library)} Cover them and say them out loud, then tap **Quiz me**.`;
+    }
+  }
 
   const labelled = passages.map((_, i) => i).filter((i) => passages[i].label > 0 && isAbout(new Set(passages[i].words.slice(0, passages[i].label).map((w) => w.stem))));
   let items = [];

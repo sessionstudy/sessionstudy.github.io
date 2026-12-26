@@ -63,6 +63,8 @@ export function currentPlan() {
 function topicTitle(point, keyWord, index) {
   const colon = point.indexOf(":");
   if (colon > 0) { const prefix = point.slice(0, colon).trim(); if (prefix.length >= 3 && prefix.length <= 52) return prefix; }
+  const named = point.match(/^(?:this|that|it) is (?:called|named|known as) (.{3,40}?)[.!]?$/i);
+  if (named) return named[1].charAt(0).toUpperCase() + named[1].slice(1);
   // without the app's word tagger: the sentence's subject makes the best title ("Newton's first law says…" → "Newton's first law")
   const subject = point.match(/^(.{3,40}?)\s+(?:says|say|is|are|was|were|means|links|states|describes|shows|explains|acts|needs|has|have|pushes|causes|makes|keeps|began|became|happens|took)\b/i);
   if (subject) {
@@ -82,7 +84,7 @@ export const withoutBullet = (line) => {
 };
 
 export function topicsFrom(text, sourceTitle, limit = 6) {
-  const count = Math.min(Math.max(limit, 3), 8);
+  const count = Math.min(Math.max(limit, 3), 24);
   const lines = String(text).slice(0, 15000).split(/\r?\n/).map(withoutBullet);
   const d = E.distill(lines, count);
   const topics = d.ideas.map((idea, i) => {

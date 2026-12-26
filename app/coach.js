@@ -7,11 +7,12 @@ import * as K from "./coachkit.js";
 import { makePdf, shareFile } from "./pdf.js";
 import { readFiles, uploadMessage, addingFiles, combining } from "./files.js";
 import { pickFiles } from "./pagetext.js";
-import { $, esc, plural, haptic, calm, openPage, popMenu, glassAlert, glassDialog, swipeToDelete, listener, canListen, cardColumns, inColumn, breakLines, SF } from "./ui.js";
+import { $, esc, plural, haptic, calm, openPage, popMenu, glassAlert, glassDialog, askFirst, swipeToDelete, listener, canListen, cardColumns, inColumn, breakLines, SF } from "./ui.js";
 import { subjectRow } from "./look.js";
 import { a11yButton } from "./a11y.js";
 import { openBuddy, guessTermLanguage } from "./buddy.js";
 import { openReadToMe } from "./notes.js";
+import { openReview } from "./review.js";
 
 const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 const ICON = {
@@ -60,6 +61,7 @@ const ICON = {
   cpu: svg('<rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/>'),
   pdf: svg('<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 13h7M8.5 16.5h7"/><rect class="f" x="8.5" y="6.5" width="4" height="3.5" rx=".6"/>'),
   refresh: svg('<path d="M19 12a7 7 0 1 1-2-4.9M17.5 3v4.3h-4.3"/>'),
+  trash: svg('<path style="stroke-width:1.8" d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/>'),
   bubbles: svg('<path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h9A2.5 2.5 0 0 1 17 6.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3A2.5 2.5 0 0 1 3 11.5v-5Z"/><path d="M20 9.5c.6.4 1 1.2 1 2v4.5a2.3 2.3 0 0 1-1.5 2.2V21l-3-2.7H12"/>'),
 };
 // what kind of file it is, seen at a glance
@@ -101,9 +103,47 @@ function persist() {
   if (!first) return;
   const title = first.text.trim().slice(0, 52) || "Study conversation";
   c.id ||= D.uid();
-  const entry = { id: c.id, title, at: new Date().toISOString(), messages: c.messages.slice(-80) };
-  D.store.set(HISTORY, [entry, ...history().filter((h) => h.id !== c.id)].slice(0, 20));
+  const entry = { id: c.id, title, at: new Date().toISOString(), messages: c.messages.slice(-80), subject: c.subject, files: c.files.map((f) => (f.stored ? { id: f.id, title: f.title, stored: true } : f)) };
+  keepHistory([entry, ...history().filter((h) => h.id !== c.id)]);
 }
+// The files stay with their conversation. A saved one is only named; the text of an
+// upload is kept for the latest few, so the browser's room is never used up.
+const TEXTS_KEPT = 5;
+function keepHistory(all) {
+  const onlySaved = (h) => ({ ...h, files: (h.files || []).filter((f) => f.stored) });
+  const list = all.slice(0, 20).map((h, i) => (i < TEXTS_KEPT ? h : onlySaved(h)));
+  try { localStorage.setItem(HISTORY, JSON.stringify(list)); } catch { D.store.set(HISTORY, list.map(onlySaved)); }
+}
+/** What a conversation worked from, without the notes that were deleted since */
+const filesIn = (h) => (h.files || []).map((f) => (f.stored ? K.documents().find((d) => d.id === f.id) : f)).filter(Boolean);
+/** The conversation from a moment ago, when it had notes open: easy to go back to. */
+const BACK_FOR = 3 * 3600e3;
+function justNow() {
+  const h = history()[0];
+  if (!h || h.id === c.id || Date.now() - new Date(h.at) > BACK_FOR) return null;
+  const files = filesIn(h);
+  return files.length ? { h, files } : null;
+}
+/** Uploads from the last conversations that weren't saved to the notes */
+const recentUploads = () => {
+  // the same file given twice is one file
+  const same = (f) => `${f.title}\n${f.text}`, seen = new Set(c.files.map(same));
+  return history().flatMap((h) => (h.files || []).filter((f) => !f.stored)).filter((f) => !seen.has(same(f)) && seen.add(same(f))).slice(0, 3);
+};
+function openConversation(h) {
+  cancelReply();
+  persist();
+  Object.assign(c, fresh(), { id: h.id, messages: h.messages, draft: "", pending: null, talksAfter: false, uploads: c.uploads + 1 });
+  setFiles(filesIn(h));
+  if (h.subject && !c.notes?.subject) c.subject = h.subject;
+  renderCoach({ scroll: true });
+}
+function deleteConversation(id) {
+  keepHistory(history().filter((h) => h.id !== id));
+  if (c.id === id) { cancelReply(); Object.assign(c, fresh(), { draft: "", uploads: c.uploads + 1 }); renderCoach(); window.scrollTo(0, 0); }
+  haptic(20);
+}
+const meansDelete = () => askFirst("Delete this conversation?", "The cards and notes you made from it stay.");
 // a chat left open by the version before this one goes to the history too
 (function keepOldChat() {
   const old = D.store.get("session.coachChat", []);
@@ -132,8 +172,13 @@ addEventListener("scroll", () => document.querySelector("#view-coach .coach-head
 
 const tile = (attr, icon, title, detail, color) => `<button class="cs-tile" type="button" ${attr} style="--tc:${color}"><span class="cs-ico">${icon}</span><span class="cs-tt"><b>${title}</b><small>${detail}</small></span></button>`;
 
-// the one most useful thing to do now: a test that's close, cards that are back, or the latest notes
+// the one most useful thing to do now: what was open a moment ago, a test that's close, cards that are back, or the latest notes
 function pick() {
+  const last = !c.notes && justNow();
+  if (last) {
+    const one = last.files.length === 1;
+    return { kind: "back", color: "#b59ce3", icon: ICON.history, title: `Carry on with ${one ? `“${last.files[0].title}”` : `your ${last.files.length} files`}`, detail: `Your last conversation, with its file${one ? "" : "s"} still open.`, button: "Carry on" };
+  }
   const test = K.upcomingTests().find((t) => D.daysBetween(D.today(), t.date) <= 14);
   if (test) return { kind: "test", color: "#ff9230", icon: ICON.calClock, title: `${test.title} is ${K.whenIs(test.date)}`, detail: "A few short sessions before it, so nothing piles up.", button: "Plan for it" };
   const due = K.dueCount();
@@ -208,6 +253,10 @@ function followUps() {
   const asked = c.messages.filter((m) => m.me).pop();
   const inner = K.smallTalk(asked.text)
     ? K.suggestions(c.notes).map((s) => chip(`data-coach-tool="${s.tool}" data-straight`, ICON[s.icon], s.title)).join("")
+    : K.offersReview(last.text)
+    ? chip('data-coach="review"', ICON.stack, "Review them now")
+      + (last.text.includes("_____") ? chip('data-coach-say="Make the cards ask for the whole answer, not just one word."', ICON.text, "Whole answers") : "")
+      + chip('data-coach-say="Quiz me on this."', ICON.quiz, "Quiz me")
     : chip('data-coach-say="Make it simpler."', ICON.wand, "Simpler")
       + chip('data-coach-say="Give me one concrete example."', ICON.bulb, "An example")
       + chip('data-coach-say="Quiz me on this."', ICON.quiz, "Quiz me")
@@ -217,14 +266,16 @@ function followUps() {
 }
 
 function actionBar() {
-  if (!started()) return "";
+  // on the start page as soon as a file is there: what it is, and what can be done with it
+  if (!started() && !c.reading && !c.notes) return "";
   const chip = (attr, icon, label, on = "") => `<button class="cchip ${on}" type="button" ${attr}>${icon}<span>${label}</span></button>`;
   return `<div class="coach-chips" role="group" aria-label="Study tools">
     ${c.reading ? `<span class="cchip on" role="status">${SPIN}<span>${c.reading.total === 1 ? "Reading…" : `Reading ${c.reading.n} of ${c.reading.total}…`}</span></span>`
       : c.files.length > 1 ? chip('data-coach="files" aria-haspopup="menu"', ICON.files, `${c.files.length} files`, "on")
       : chip('data-coach="notes"', c.notes ? fileIcon(c.notes) : ICON.docPlus, c.notes ? esc(c.notes.title) : "Choose notes", c.notes ? "on" : "")}
     ${c.quiz ? chip('data-coach="skip"', ICON.skip, "Skip") + chip('data-coach="stop-quiz"', ICON.stop, "Stop quiz")
-      : chip('data-coach-tool="quiz"', ICON.quiz, "Quiz me") + chip('data-coach-tool="explain"', ICON.bulb, "Explain") + chip('data-coach-tool="outline"', ICON.outline, "Outline") + chip('data-coach="tools"', ICON.dots, "More")}</div>`;
+      : c.reading && !started() ? ""
+      : chip('data-coach-tool="quiz"', ICON.quiz, "Quiz me") + chip('data-coach-tool="flashcards"', ICON.stack, "Flashcards") + chip('data-coach-tool="explain"', ICON.bulb, "Explain") + chip('data-coach-tool="outline"', ICON.outline, "Outline") + chip('data-coach="tools"', ICON.dots, "More")}</div>`;
 }
 
 export function renderCoach({ scroll = false } = {}) {
@@ -248,7 +299,7 @@ export function renderCoach({ scroll = false } = {}) {
       <form class="ask2" id="ask-form" autocomplete="off">
         <button class="round-btn glassy ask-add" type="button" data-coach="add" ${c.thinking || c.reading ? "disabled" : ""} aria-haspopup="menu" aria-label="Add files, photos or notes">${ICON.plus}</button>
         <label class="sr-only" for="ask-input">Ask your Study Coach</label>
-        <textarea id="ask-input" rows="1" maxlength="1200" enterkeyhint="send" placeholder="${c.quiz ? "Your answer…" : on ? "Ask about your notes…" : "Or ask anything…"}">${esc(c.draft)}</textarea>
+        <textarea id="ask-input" rows="1" maxlength="1200" enterkeyhint="send" placeholder="${c.quiz ? "Your answer…" : on || c.notes ? "Ask anything…" : "Or ask anything…"}">${esc(c.draft)}</textarea>
         <button class="round-btn glassy ask-mic ${c.listening ? "live" : ""}" type="button" data-coach="mic" ${c.thinking ? "disabled" : ""} aria-label="${c.listening ? "Stop listening" : "Say it instead of typing"}">${c.listening ? ICON.stop : ICON.mic}</button>
         <button class="round-btn glassy send2 ${canSend ? "ready" : ""}" type="submit" ${canSend ? "" : "disabled"} aria-label="${c.thinking ? "Stop the answer" : "Send message"}">${c.thinking ? ICON.stop : ICON.up}</button>
       </form></div>`;
@@ -266,7 +317,7 @@ function grow() {
   const f = $("#ask-input");
   if (!f) return;
   f.style.height = "auto";
-  if (f.scrollHeight) f.style.height = `${Math.min(f.scrollHeight, 128)}px`;
+  if (f.value && f.scrollHeight) f.style.height = `${Math.min(f.scrollHeight, 128)}px`;
 }
 
 // ---------- the chat ----------
@@ -289,6 +340,19 @@ function send(text, tool = null) {
   c.draft = "";
   c.quiz = tool ? null : c.quiz;
   add(true, prompt);
+  if (!c.notes) {
+    // something made of a page needs one: the one the words mean, or else it asks
+    const { wanted, page } = K.pageFor(c.messages, tool);
+    if (wanted && !page) {
+      add(false, "Which notes should I use? Pick them and I’ll start.");
+      done();
+      c.talksAfter = false;
+      chooseNotes(wanted);
+      return;
+    }
+    // cards are made of one page, and the next question is about it too
+    if (wanted === "flashcards") setFiles([page]);
+  }
   c.thinking = true;
   done();
   // the answer is found at once; a moment of the dots shows that it's on its way
@@ -313,7 +377,7 @@ function startQuiz(prompt) {
     chooseNotes("quiz");
     return;
   }
-  const quiz = K.makeQuiz(source, source.id === c.lastSource?.id ? c.asked : new Set());
+  const quiz = K.makeQuiz(source, source.id === c.lastSource?.id ? c.asked : new Set(), 5, K.quizTopic(prompt));
   if (!quiz) { add(false, "These notes are too short for a quiz. Add a longer page and try again."); done(); return; }
   if (source.id !== c.lastSource?.id) c.asked = new Set();
   c.quiz = quiz;
@@ -341,11 +405,15 @@ function stopQuiz() {
 
 // ---------- the notes it works with ----------
 // everything it works from is set here, so the list and the combined text never differ
-function openNotes(files) {
+function setFiles(files) {
   c.files = files;
   c.notes = combining(files);
   if (c.notes?.subject) c.subject = c.notes.subject;
+}
+function openNotes(files) {
+  setFiles(files);
   if (files.length) haptic();
+  persist();
 }
 const removeFile = (id) => { openNotes(c.files.filter((f) => f.id !== id)); renderCoach(); };
 const forgetPending = () => { c.pending = null; c.talksAfter = false; };
@@ -359,7 +427,7 @@ async function chooseNotes(tool = null) {
   c.pending = tool;
   const docs = K.documents();
   const { title, transcript } = E.SAMPLE;
-  const options = docs.slice(0, 6).map((d) => ({ label: d.title, run: () => { openNotes([d]); runPending(); } }));
+  const options = [...recentUploads(), ...docs].slice(0, 6).map((d) => ({ label: d.title, run: () => { openNotes([d]); runPending(); } }));
   options.push({ label: "Choose photos", run: () => pickFiles("image/*", (files) => upload(files, false)) }, { label: "Open files", run: () => pickFiles("", (files) => upload(files, false)) });
   if (!docs.some((d) => d.title.startsWith(title))) options.push({ label: `Sample notes: ${title}`, run: () => { openNotes([{ id: "sample", subject: "Physics", title, text: transcript.join("\n"), stored: false }]); runPending(); } });
   const i = await glassDialog({ title: "Which notes?", className: "from-add", buttons: options.map((o) => o.label) });
@@ -387,7 +455,7 @@ async function upload(picked, adding) {
 }
 // the + next to the field: files, photos and notes, all of them together
 function addMenu(anchor) {
-  const notes = K.documents().filter((d) => !c.files.some((f) => f.id === d.id)).slice(0, 12);
+  const notes = [...recentUploads(), ...K.documents().filter((d) => !c.files.some((f) => f.id === d.id))].slice(0, 12);
   forgetPending();
   popMenu(anchor, [
     { label: "Files", icon: ICON.folder, on: () => pickFiles("", (files) => upload(files, true)) },
@@ -488,25 +556,20 @@ function openHistory() {
         ? `<div class="ch-list">${items.map((h) => `<div class="ch-row" data-row="${h.id}"><button class="ch-open" type="button" data-open="${h.id}">
             <b><span>${esc(h.title)}</span>${h.id === c.id ? "<em>OPEN</em>" : ""}</b>
             <small>${esc(preview(h))}</small>
-            <i>${new Date(h.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${new Date(h.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</i></button></div>`).join("")}</div>`
+            <i>${new Date(h.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at ${new Date(h.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</i></button>
+            <button class="ch-del" type="button" data-del="${h.id}" aria-label="Delete “${esc(h.title)}”">${ICON.trash}</button></div>`).join("")}</div>`
         : `<div class="ch-none">${ICON.bubbles}<b>No conversations yet</b><p>Your Study Coach conversations will be saved privately on this device.</p></div>`;
     },
   });
-  const remove = (id) => {
-    D.store.set(HISTORY, history().filter((h) => h.id !== id));
-    if (c.id === id) { cancelReply(); Object.assign(c, fresh()); renderCoach(); }
-    page.rerender();
-  };
+  const remove = (id) => { deleteConversation(id); page.rerender(); };
   swipeToDelete(page.body, ".ch-row", (row) => remove(row.dataset.row));
-  page.body.addEventListener("click", (e) => {
-    const id = e.target.closest("[data-open]")?.dataset.open;
-    const h = id && history().find((x) => x.id === id);
+  page.body.addEventListener("click", async (e) => {
+    const { del, open } = e.target.closest("[data-del], [data-open]")?.dataset || {};
+    if (del) { if (await meansDelete()) remove(del); return; }
+    const h = open && history().find((x) => x.id === open);
     if (!h) return;
-    cancelReply();
-    persist();
-    Object.assign(c, fresh(), { id: h.id, messages: h.messages, draft: "" });
     page.close();
-    renderCoach({ scroll: true });
+    openConversation(h);
   });
 }
 
@@ -612,7 +675,8 @@ function typed() {
 
 // ---------- one listener for every tap ----------
 const toolMenu = (anchor, withTalk) => popMenu(anchor, [
-  ...MORE.map((t) => ({ label: K.TOOLS[t].title, icon: TOOL_ICON[t], on: () => runTool(t) })),
+  // the row over the field has its own Flashcards button
+  ...MORE.filter((t) => t !== "flashcards" || !(started() || c.notes)).map((t) => ({ label: K.TOOLS[t].title, icon: TOOL_ICON[t], on: () => runTool(t) })),
   ...(withTalk ? [{ label: "Talk it through", icon: ICON.talk, on: talkItThrough }] : []),
 ], { width: 240, align: withTalk ? "right" : "center" });
 
@@ -623,6 +687,7 @@ const TAPS = {
     { label: "Save last answer to my notes", icon: ICON.save, on: saveToSubject },
     { label: "Export last answer as PDF", icon: ICON.pdf, on: exportAnswer },
     { label: "Refresh my study library", icon: ICON.refresh, on: () => { haptic(); renderCoach(); } },
+    ...(started() ? [{ line: true }, { label: "Delete this conversation", icon: ICON.trash, danger: true, on: async () => { if (await meansDelete()) deleteConversation(c.id); } }] : []),
   ]),
   notes() { haptic(); c.talksAfter = false; chooseNotes(); },
   add: addMenu,
@@ -633,12 +698,14 @@ const TAPS = {
   talk: talkItThrough,
   pick(t) {
     haptic();
-    if (t.dataset.kind === "test") hooks.planWeek();
+    if (t.dataset.kind === "back") { const last = justNow(); if (last) openConversation(last.h); }
+    else if (t.dataset.kind === "test") hooks.planWeek();
     else if (t.dataset.kind === "cards") talkAboutCards();
     else { const latest = K.documents()[0]; if (latest) { openNotes([latest]); runTool("explain"); } }
   },
   skip() { answerQuiz("skip"); },
   "stop-quiz": stopQuiz,
+  review() { haptic(); openReview({ subject: c.notes?.subject || subject(), startsNow: true }); },
   read() { haptic(); readAnswer(); },
   save: saveAnswer,
   mic: toggleMic,

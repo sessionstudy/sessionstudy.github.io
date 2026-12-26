@@ -84,11 +84,9 @@ export function subjectsCardHtml() {
       const { color, icon } = subjectStyle(s.name);
       const n = counts(s.name);
       const active = n.tasks + n.due;
-      const files = materialsOf(s.name).slice(0, 2).map((x) => x.title);
-      // only what's there, never a row of zeros; files alone show their names
+      // only what's there, never a row of zeros
       const has = [[n.tasks, "task"], [n.due, "review"], [n.exams, "test"], [n.notes, "note"], [n.files, "file"]].filter(([count]) => count);
-      const line = active + n.exams + n.notes ? has.map(([count, what]) => plural(count, what)).join(" · ")
-        : files.length ? files.join(" · ") : "Ready for your first material";
+      const line = has.map(([count, what]) => plural(count, what)).join(" · ") || "Ready for your first material";
       return `<div class="sj-row" style="--c:${color}">
         <i class="sj-bar"></i>
         <button class="sj-open" type="button" data-sj-open="${esc(s.name)}">

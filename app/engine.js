@@ -87,7 +87,7 @@ const COMMON_VERBS = new Set([
   "work", "grow", "split", "join", "break", "build", "connect", "depend", "describe", "explain",
   "occur", "result", "provide", "require", "control", "protect", "store", "transport",
   // a few more that show up in school notes
-  "push", "pull", "equal", "measure", "kick", "brake", "slide", "speed", "stay", "act", "found", "add", "raise", "say",
+  "push", "pull", "link", "equal", "measure", "kick", "brake", "slide", "speed", "stay", "act", "found", "add", "raise", "say",
   // irregular past forms, so "It _____ in Britain" isn't asked
   "began", "became", "made", "took", "went", "grew", "gave", "led", "came", "built", "brought", "fought",
   "won", "lost", "wrote", "spoke", "rose", "fell", "held", "kept", "left", "meant", "ran", "sent", "spread",

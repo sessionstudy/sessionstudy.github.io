@@ -4,8 +4,11 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { topicsFrom, withoutBullet } from "./autopilot.js";
-import { LEANS, flat as flatOf, has as hasWords, words as coachWords } from "./coachtext.js";
-import { answer as brainAnswer, honest, exampleFrom, hasOwnContent, goesOn, kindOf } from "./brain.js";
+import { MAX_CARDS, cardsAbout, cardsFrom, isWhole } from "./cardmaker.js";
+import { isRequest, lastMade, read as readRequest, styleSaid } from "./request.js";
+import { LEANS, flat as flatOf, has as hasWords, words as coachWords, same as sameStem } from "./coachtext.js";
+import { answer as brainAnswer, honest, topicsOf as topicsIn, exampleFrom, hasOwnContent, goesOn, kindOf } from "./brain.js";
+import { ideasOn, studyHelp } from "./study.js";
 import { mathsAnswer } from "./maths.js";
 
 // eye.fill, and eye.slash.fill once the answers are open
@@ -48,7 +51,9 @@ export function inferTool(text) {
     && has(["build", "create", "generate", "make", "prepare", "write", "give me", "csinalj", "keszits", "irj", "adj"])) return "practiceExam";
   if (has(["outline", "outlines", "vazlat", "vazlatot", "vazlata"])) return "outline";
   if (has(["summarize", "summarise", "summary", "sum up", "key ideas", "essential ideas", "osszefoglalo", "osszefoglalot", "osszefoglalas", "osszefoglalast", "foglald ossze", "osszefoglalnad", "osszegezd"])) return "summary";
-  if (has(["flashcard", "flashcards", "flash card", "flash cards", "memory card", "memory cards", "tanulokartya", "tanulokartyak", "tanulokartyakat", "szokartyak", "szokartyakat", "kartyakat"])) return "flashcards";
+  if (has(["flashcard", "flashcards", "flash card", "flash cards", "memory card", "memory cards", "tanulokartya", "tanulokartyak", "tanulokartyakat", "szokartyak", "szokartyakat", "kartyakat",
+    "fogalomkartya", "fogalomkartyat", "fogalomkartyak", "fogalomkartyakat", "fogalom kartya", "fogalom kartyat", "fogalom kartyak", "fogalom kartyakat", "tanulokartyat", "szokartya", "szokartyat",
+    "concept card", "concept cards", "study card", "study cards", "make cards", "create cards", "cards from", "cards of", "csinalj kartyat", "keszits kartyat", "kerdes valasz kartya", "kerdes valasz kartyak"])) return "flashcards";
   if (has(["key term", "key terms", "key word", "key words", "keywords", "vocabulary", "definitions", "kulcsszavak", "kulcsszavakat", "kulcsfogalmak", "kulcsfogalmakat", "fogalmak", "fogalmakat"])) return "keyTerms";
   if (has(["quiz", "quizzes", "test me", "ask me", "recall question", "recall questions", "kviz", "kvizt", "kvizzel", "kerdezz", "kikerdez", "kikerdeznel", "kikerdezel", "tesztelj"])) return "quiz";
   if (has(["explain", "teach me", "simplify", "magyarazd", "magyarazz", "elmagyarazod", "elmagyaraznad"])) return "explain";
@@ -167,7 +172,6 @@ export function suggestions(attachment) {
 }
 
 // ---------- what a message means after the ones before it ----------
-const HEADS = [["PRACTICE EXAM", "practiceExam"], ["SMART OUTLINE", "outline"], ["ESSENTIAL SUMMARY", "summary"], ["ACTIVE-RECALL QUIZ", "quiz"], ["FLASHCARDS", "flashcards"], ["KEY TERMS", "keyTerms"]];
 
 /** "Yes please" to what the Coach offered at the end of its answer */
 const AGREEING = ["yes", "yeah", "yep", "sure", "please", "do it", "let s go", "igen", "persze", "kerlek", "johet", "mehet"];
@@ -189,25 +193,30 @@ const CHANGING = ["harder", "easier", "simpler", "shorter", "longer", "another",
 function previousTool(text, messages) {
   const flat = flatOf(text);
   if (!hasWords(CHANGING, flat) || hasWords(["example", "examples", "pelda", "peldat"], flat) || hasOwnContent(text, [...CHANGING, "cards", "terms", "card"])) return null;
-  for (const m of messages.slice(0, -1).reverse()) {
-    if (m.me) continue;
-    const own = m.text.trim().replace(/#/g, "").trim();
-    const head = HEADS.find(([h]) => own.startsWith(h));
-    if (head) return head[1];
-  }
-  return null;
+  return lastMade(messages.slice(0, -1));
 }
 
+/** What the last message wants, read together with the ones before it. */
+const requestIn = (messages) => readRequest(messages, inferTool(messages.filter((m) => m.me).pop()?.text || ""));
 export function resolvedTool(messages, tool = null) {
   if (tool) return tool;
   const latest = messages.filter((m) => m.me).pop()?.text || "";
-  return inferTool(latest) || acceptedOffer(latest, messages) || previousTool(latest, messages);
+  return requestIn(messages).tool || acceptedOffer(latest, messages) || previousTool(latest, messages);
+}
+const MADE_OF_A_PAGE = ["outline", "summary", "flashcards", "keyTerms", "practiceExam"];
+/** With no notes open: what's asked to be made of a page, and the page the words mean, if any */
+export function pageFor(messages, tool = null) {
+  const wanted = resolvedTool(messages, tool);
+  if (!MADE_OF_A_PAGE.includes(wanted) || (!tool && smallTalk(messages[messages.length - 1].text))) return { wanted: null, page: null };
+  return { wanted, page: relevantDocuments(effectivePrompt(messages))[0] || null };
 }
 function effectivePrompt(messages) {
   const mine = messages.filter((m) => m.me).map((m) => m.text.trim()).filter(Boolean);
   const latest = mine[mine.length - 1] || "";
   if (mine.length < 2 || !goesOn(latest)) return latest;
-  return `Previous topic: ${mine[mine.length - 2].slice(-1200)}\nCurrent follow-up: ${latest.slice(0, 800)}`;
+  // "make cards of it" isn't a topic: what it was about stands before it
+  const topic = mine.slice(0, -1).reverse().find((t) => hasOwnContent(t) && !isRequest(t)) || mine[mine.length - 2];
+  return `Previous topic: ${topic.slice(-1200)}\nCurrent follow-up: ${latest.slice(0, 800)}`;
 }
 
 // ---------- the notes as main ideas with their details ----------
@@ -263,7 +272,19 @@ const numbered = (list, gap = "\n") => list.map((t, i) => `${i + 1}. ${t}`).join
 
 const summary = (doc) => `ESSENTIAL SUMMARY — ${doc.title}\n\n${numbered(topicsFrom(doc.text, doc.title, 4).map((t) => t.keyPoint))}\n\nMemory check: which two ideas are easiest to confuse, and how are they different?`;
 
-const flashcards = (doc) => `FLASHCARDS — ${doc.title}\n\n${topicsFrom(doc.text, doc.title, 6).map((t, i) => `CARD ${i + 1}\nQ: ${t.recallQuestion}\nA: ${t.keyPoint}`).join("\n\n")}`;
+/** The cards the messages ask for: how they should ask, how many, what about, and only new ones for "more". */
+function cardsWanted(doc, messages) {
+  const { count, more, topic } = requestIn(messages);
+  const style = styleSaid(messages);
+  if (!more) return cardsAbout(cardsFrom(doc, style, topic.length ? MAX_CARDS : count), topic).slice(0, count || MAX_CARDS);
+  const had = new Set(cardsShown(messages));
+  return cardsAbout(cardsFrom(doc, style, MAX_CARDS), topic).filter((c) => !had.has(questionKey(c.question))).slice(0, count || 6);
+}
+const questionKey = (q) => q.replace(/^Fill the gap: /, "").toLowerCase().trim();
+/** The questions of the cards made in this conversation */
+const cardsShown = (messages) => messages.filter((m) => !m.me && m.text.startsWith("FLASHCARDS")).flatMap((m) => [...m.text.matchAll(/^Q: (.+)$/gm)].map((q) => questionKey(q[1])));
+const flashcards = (doc, cards) => `FLASHCARDS — ${doc.title}\n\n${cards.map((c, i) => `CARD ${i + 1}\nQ: ${c.shown.q}\nA: ${c.shown.a}`).join("\n\n")}`;
+const NO_MORE_CARDS = "That’s every card this page has: each idea in it has one already. Open more notes with **+**, and I’ll go on with those.";
 
 const keyTerms = (doc) => `KEY TERMS — ${doc.title}\n\n${topicsFrom(doc.text, doc.title, 8).map((t, i) => `${i + 1}. ${t.title}\n   ${t.keyPoint}`).join("\n\n")}\n\nRecall move: hide the definitions and explain each term aloud.`;
 
@@ -328,15 +349,19 @@ function weakSpots() {
 }
 
 function explanation(doc) {
-  const lines = linesOf(doc);
-  const d = E.distill(lines, 3);
-  if (!d.ideas.length) return `SIMPLE EXPLANATION — ${doc.title}\n\nThis material is too short for me to find its main ideas. Add a page of notes or a longer text, then ask again.`;
-  const examples = E.strongestNeighbours(lines, d.ideas);
-  const body = d.ideas.map((idea, i) => `${i + 1}. ${idea.sentence}`
-    + (hasGap(d.prompts[i]) ? `\n   Key word: ${d.prompts[i].answer}` : "")
-    + (examples[idea.id] ? `\n   Connected in your notes: ${examples[idea.id]}` : "")).join("\n\n");
-  const gap = d.prompts.find(hasGap);
-  return `SIMPLE EXPLANATION — ${doc.title}\n\nTopic: ${d.topic}. If you only remember three things, make it these:\n\n${body}\n\nCheck yourself: ${gap ? `Fill the gap: ${gap.question}` : "What is the central idea, in one sentence?"}`;
+  const ideas = ideasOn(doc, 3);
+  if (!ideas.length) return `SIMPLE EXPLANATION — ${doc.title}\n\nThis material is too short for me to find its main ideas. Add a page of notes or a longer text, then ask again.`;
+  const topic = E.topic(linesOf(doc)), used = new Set();
+  const isFresh = (concept) => concept && !used.has(concept) && used.add(concept);
+  const body = ideas.map((idea, i) => {
+    const knows = isFresh(idea.concept), example = idea.example || (knows ? idea.concept.example : null);
+    return `${i + 1}. ${idea.text}${knows ? `\n   In simple words: ${idea.concept.simple}` : ""}${example ? `\n   For example: ${example}` : ""}`;
+  }).join("\n\n");
+  const [first] = ideas;
+  const gap = E.distill(linesOf(doc), 3).prompts.find(hasGap);
+  const check = first.term ? `What does “${first.term}” mean? Say it without looking.` : gap ? `Fill the gap: ${gap.question}` : "What is the central idea, in one sentence?";
+  const about = topic === "your notes" ? "" : `Topic: ${topic}. `;
+  return `SIMPLE EXPLANATION — ${doc.title}\n\n${about}If you only remember ${ideas.length === 1 ? "one thing, make it this" : `${ideas.length === 2 ? "two" : "three"} things, make it these`}:\n\n${body}\n\nCheck yourself: ${check}`;
 }
 
 const MISSING = "Choose a material from your SESSION library, or add your own files or photos first. I will use only that material for this study tool.";
@@ -367,12 +392,16 @@ function questionReply(question, isExplaining, earlier, attachment) {
   const exact = mathsAnswer(question) ?? plans(question);
   if (exact) return exact;
   if (hasWords(OVERVIEW, flat) && !hasOwnContent(question, WHOLE)) return overview(open);
+  const help = isExplaining ? null : studyHelp(question);
+  if (help?.kind === "learn") return !open.length && hasWords(["first", "next", "eloszor"], flat) ? priority() : learnThis(open);
+  if (help?.kind === "onTest") return onTheTest(open);
   // "no", "ok", "got it", "nice": nothing is asked
   if (DECLINING.has(flat.trim())) return "No problem. Ask me the next thing whenever you like.";
   const isNod = flat.length < 40 && !question.includes("?") && kindOf(flat) === "general" && hasWords(ACKNOWLEDGING, flat) && !hasOwnContent(question, ACKNOWLEDGING.flatMap((w) => w.split(" ")));
   if (isNod) return open.length ? "Good. Want to make sure it sticks? Tap **Quiz me**." : "Good. Ask me the next thing whenever you like.";
   const answer = brainAnswer(question, earlier, sources);
-  if (answer) return answer;
+  // advice ends with where to begin right now
+  if (answer) return help?.kind === "advice" && (attachment || testSoon()) ? `${answer}\n\n${nudge(attachment)}` : answer;
   if (hasWords(PLANNING, flat) && !hasOwnContent(question, PLANNING_WORDS)) return priority();
   if (!hasOwnContent(question)) {
     const whole = fromWholePage(kindOf(flat), open, sources, earlier);
@@ -471,21 +500,41 @@ function wantsWholePage(question, earlier) {
   return coachWords(question).some((w) => WHOLE.includes(w.plain)) || !earlier.some((t) => t.me && hasOwnContent(t.text));
 }
 
+/** The main ideas as they're shown in an answer */
+const pointsOf = (doc, count) => ideasOn(doc, count).map((i) => i.text);
 const ideasOf = (doc, count) => E.distill(linesOf(doc), count);
+/** "Help me learn this": what to do with the open page, and in what order */
+function learnThis(open) {
+  const [doc] = open;
+  if (!doc) return "Open the page you want to learn with **+** first. Then I’ll show you what matters most in it, and what to do with it.";
+  const points = pointsOf(doc, 4);
+  if (!points.length) return `*${doc.title}* is too short for me to find its main ideas. Add a page of notes or a longer text, then ask again.`;
+  return `Here’s how to learn **${doc.title}** in about ten minutes.\n\n1. Read what matters most, slowly:\n${points.map((p) => `   • ${p}`).join("\n")}\n2. Cover it, and say each one in your own words.\n3. Tap **Flashcards**. I’ll bring every card back just before you’d forget it.\n4. Tap **Quiz me** and see what stuck.\n\nBegin with the first one only. The rest goes easier once you’ve started.`;
+}
+/** "What will be on the test?" */
+function onTheTest(open) {
+  const [doc] = open, test = testSoon();
+  const when = test ? `Your **${test.title}** is ${whenIs(test.date)}. ` : "";
+  if (!doc) return `${when}I can’t know what your teacher will ask, but I can show you what matters most in your notes. Open them with **+**.`;
+  const points = pointsOf(doc, 5);
+  if (!points.length) return learnThis(open);
+  return `${when}I can’t know what your teacher will ask, but these stand out in **${doc.title}**, so be ready for them:\n\n${numbered(points)}\n\nWant to see if you are? Tap **Quiz me**.`;
+}
 /** "What is this about?" */
 function overview(open) {
   const [first] = open;
   if (!first) return "You have no notes open. Open some with **+**, and I’ll tell you what they’re about and what matters most in them.";
   const end = "Ask me about any of it, or tap **Quiz me**.";
   if (open.length > 1) {
-    return `You have ${open.length} files open. The most important idea in each:\n\n${open.map((f) => `- **${f.title}:** ${ideasOf(f, 1).ideas[0]?.sentence || "too short to say"}`).join("\n")}\n\n${end}`;
+    return `You have ${open.length} files open. The most important idea in each:\n\n${open.map((f) => `- **${f.title}:** ${pointsOf(f, 1)[0] || "too short to say"}`).join("\n")}\n\n${end}`;
   }
-  const found = ideasOf(first, 3);
-  if (!found.ideas.length) return `*${first.title}* is too short for me to find its main ideas. Add a page of notes or a longer text, then ask again.`;
-  const hasTopic = found.topic !== "your notes" && flatOf(found.topic) !== flatOf(first.title);
-  return `${hasTopic ? `*${first.title}* is about **${found.topic}**. What matters most in it:` : `What matters most in **${first.title}**:`}\n\n${numbered(found.ideas.map((i) => i.sentence))}\n\n${end}`;
+  const topic = E.topic(linesOf(first)), points = pointsOf(first, 3);
+  if (!points.length) return `*${first.title}* is too short for me to find its main ideas. Add a page of notes or a longer text, then ask again.`;
+  const hasTopic = topic !== "your notes" && flatOf(topic) !== flatOf(first.title);
+  return `${hasTopic ? `*${first.title}* is about **${topic}**. What matters most in it:` : `What matters most in **${first.title}**:`}\n\n${numbered(points)}\n\n${end}`;
 }
 
+const topicsOf = (open, count) => topicsIn(open.map(asSource(true)), count);
 /** "Give me an example", "simpler", "tell me more" about nothing but the notes */
 function fromWholePage(kind, open, sources, earlier) {
   const said = earlier.filter((t) => !t.me).map((t) => t.text).join("\n").replaceAll("**", "");
@@ -493,26 +542,28 @@ function fromWholePage(kind, open, sources, earlier) {
   if (example) return `Here’s an example from *${example.name}*:\n\n“${example.example}”\n\nIt shows this idea: “${example.idea}”`;
   for (const file of open) {
     if (kind === "example") {
-      const { ideas } = ideasOf(file, 3);
-      const examples = E.strongestNeighbours(linesOf(file), ideas);
-      const shown = ideas.filter((i) => examples[i.id]);
-      // one that wasn't shown yet comes first
-      const idea = shown.find((i) => !said.includes(examples[i.id])) || shown[0];
-      if (idea) return `Here’s an example from *${file.title}*:\n\n“${examples[idea.id]}”\n\nIt shows this idea: “${idea.sentence}”`;
+      const known = ideasOn(file, 3).find((i) => i.concept && !said.includes(i.concept.example));
+      if (known) return `*${file.title}* gives no example of its own, so here’s one from me:\n\n${known.concept.example}\n\nIt shows this idea: “${known.text}”`;
     } else if (kind === "simpler") {
-      const [idea] = ideasOf(file, 1).ideas;
-      if (idea) return `The shortest version of *${file.title}*:\n\n“${idea.sentence}”\n\nIf you remember one thing from it, make it this.`;
+      const [idea] = ideasOn(file, 1);
+      // asked again: the three ideas one by one, with an example each
+      if (idea && said.includes(idea.text.replaceAll("**", ""))) return explanation(file);
+      if (idea) return `The shortest version of *${file.title}*:\n\n“${idea.text}”${idea.concept ? `\n\n**In simple words:** ${idea.concept.simple}` : ""}\n\nIf you remember one thing from it, make it this. Still unclear? Say **simpler**, or write the word you’re stuck on.`;
     } else if (kind === "more") {
       const left = ideasOf(file, 12).ideas.map((i) => i.sentence).filter((t) => !said.includes(t)).slice(0, 3);
       if (left.length) return `There’s more in *${file.title}*:\n\n${left.map((t) => `• ${t}`).join("\n")}\n\nAsk me about any of it, or tap **Quiz me**.`;
     } else return null;
   }
+  if (kind === "example" && open.length) {
+    const names = topicsOf(open, 3);
+    return `There’s no example on this page: it only says what things are.${names.length ? ` Ask me about one of them, like ${names.map((n) => `**${n}**`).join(", ").replace(/, (?=[^,]*$)/, " or ")},` : " Ask me about any of it,"} or tap **Quiz me** and learn it that way.`;
+  }
   return kind === "more" && open.length ? "That’s everything that matters in the open notes. Want to check you’ve got it? Tap **Quiz me**." : null;
 }
 
-function offlineReply(prompt, attachment, tool, messages) {
+function offlineReply(prompt, attachment, tool, messages, cards = null) {
   const question = messages.filter((m) => m.me).pop()?.text ?? prompt;
-  let selected = tool || inferTool(question);
+  let selected = tool;
   // "make it simpler" after an outline or a summary: the three ideas that matter
   if (["outline", "summary", "keyTerms"].includes(selected) && question !== TOOLS[selected].prompt && !inferTool(question) && kindOf(flatOf(question)) === "simpler") {
     if (attachment) return explanation(attachment);
@@ -522,7 +573,9 @@ function offlineReply(prompt, attachment, tool, messages) {
   if (MAKERS[selected]) {
     const primary = attachment || combined(relevantDocuments(prompt, attachment));
     if (!primary) return MISSING;
-    const text = MAKERS[selected](primary);
+    if (selected === "flashcards" && !cards) cards = cardsWanted(primary, messages);
+    if (cards && !cards.length) return NO_MORE_CARDS;
+    const text = MAKERS[selected](primary, cards);
     const hide = ["do not show the answer", "don't show the answer", "hide the answer", "without answer", "questions only", "not show answers", "answers later"].some((p) => prompt.toLowerCase().includes(p));
     const at = text.indexOf("\n\nMARKING GUIDE");
     return hide && at > 0 ? `${text.slice(0, at)}\n\nAnswers are hidden for now. Ask me to reveal and mark them when you finish.` : text;
@@ -537,21 +590,41 @@ function offlineReply(prompt, attachment, tool, messages) {
 // ---------- what it makes on the way ----------
 const subjectFor = (doc, chosen) => doc.subject || chosen || D.allSubjects()[0].name;
 
-function saveFlashcards(doc, subject) {
-  const items = D.cards.all();
-  const same = (c) => (c.subject || "") === subject;
-  const seen = new Set(items.filter(same).map((c) => c.question.toLowerCase().trim()));
+function saveFlashcards(doc, subject, made, shown = []) {
+  const key = questionKey;
+  // the same page's cards of the other kind go, if they weren't answered yet
+  const whole = isWhole(made);
+  const other = new Set([...cardsFrom(doc, whole ? "gap" : "whole").map((c) => key(c.question)), ...shown.filter((q) => q.includes(BLANK) === whole)]);
+  made.forEach((c) => other.delete(key(c.question)));
+  const inSubject = (c) => (c.subject || "") === subject;
+  const before = D.cards.all();
+  const items = before.filter((c) => !(inSubject(c) && !c.reviewCount && !c.interval && !c.autopilot && other.has(key(c.question))));
+  const seen = new Set(items.filter(inSubject).map((c) => key(c.question)));
   let added = 0;
-  for (const t of topicsFrom(doc.text, doc.title, 6)) {
-    const question = t.recallQuestion.replace(/^Fill the gap: /, "");
-    if (seen.has(question.toLowerCase().trim())) continue;
-    seen.add(question.toLowerCase().trim());
-    items.push({ id: D.uid(), question, answer: t.answer, context: t.keyPoint, topic: doc.title, subject, due: D.today(), interval: 0 });
+  for (const { question, answer, context } of made) {
+    if (seen.has(key(question))) continue;
+    seen.add(key(question));
+    items.push({ id: D.uid(), question, answer, context, topic: doc.title, subject, due: D.today(), interval: 0 });
     added += 1;
   }
   D.cards.save(items);
-  return added;
+  return { added, replaced: before.length - (items.length - added), whole };
 }
+function cardsNote({ added, replaced, whole }, to) {
+  if (!added) return `Those cards are already in ${to}. They’re waiting in Review.`;
+  return `Saved ${added} new card${s1(added)} to ${to}. They’re in Review now${whole ? ", and ask for the whole answer" : ""}.${replaced ? ` They took the place of the ${replaced} from before.` : ""}`;
+}
+
+function cardsWait(subject) {
+  const own = (c) => (c.subject || "") === subject;
+  if (!D.cards.all().some(own)) return `There are no ${subject} cards yet. Open a page with **+** and say **make cards**: they go straight into Review.${D.cards.all().length ? " The cards of your other subjects are in **Review**, on Home." : ""}`;
+  const n = D.dueCards().filter(own).length;
+  return n ? `They’re in Review already: **${n} card${s1(n)}** from ${subject} ${s1(n, "is", "are")} waiting there. Tap **Review them now** to start.`
+    : `Your ${subject} cards are in Review, and none of them is due today. Tap **Review them now** to go through them anyway.`;
+}
+/** An answer the cards can be started from */
+export const quizTopic = (prompt) => requestIn([{ me: true, text: prompt }]).topic;
+export const offersReview = (text) => text.startsWith("FLASHCARDS") || text.includes("**Review them now**");
 
 // messages: [{me, text}], the last one is the question. Gives back the answer's text.
 export function coachReply(messages, { attachment = null, tool = null, subject = "" } = {}) {
@@ -560,14 +633,16 @@ export function coachReply(messages, { attachment = null, tool = null, subject =
   if (talk) return smallTalkReply(talk, attachment);
   const effective = effectivePrompt(messages);
   const resolved = resolvedTool(messages, tool);
+  if (!resolved && requestIn(messages).toReview) return cardsWait(attachment?.subject || subject);
   const sources = relevantDocuments(effective, attachment);
   const made = [];
+  let cards = null;
   if (resolved === "flashcards" && sources[0]) {
-    const to = subjectFor(sources[0], subject);
-    const n = saveFlashcards(sources[0], to);
-    made.push(n ? `Saved ${n} new adaptive card${s1(n)} to ${to}.` : `Those cards are already in ${to}.`);
+    cards = cardsWanted(attachment || combined(sources), messages);
+    const to = subjectFor(sources[0], subject), { count } = requestIn(messages);
+    if (cards.length) made.push(cardsNote(saveFlashcards(sources[0], to, cards, cardsShown(messages)), to) + (count > cards.length ? ` That’s as many as this page has.` : ""));
   }
-  const answer = offlineReply(effective, attachment, resolved, messages);
+  const answer = offlineReply(effective, attachment, resolved, messages, cards);
   if (resolved === "practiceExam" && answer.startsWith("PRACTICE EXAM") && sources[0]) {
     const to = subjectFor(sources[0], subject);
     D.store.set("session.exams", [{ id: D.uid(), subject: to, title: `Practice Test — ${sources[0].title}`, source: sources[0].title, content: answer, created: new Date().toISOString() }, ...D.store.get("session.exams", [])].slice(0, 60));
@@ -591,7 +666,8 @@ function inContext(question, sentence, answer, sentences) {
   if (!before || !LEANS.has(coachWords(sentence)[0]?.plain) || flatOf(before).includes(flatOf(answer))) return question;
   return `${before} ${question}`;
 }
-export function makeQuiz(doc, asked = new Set(), count = 5) {
+/** `topic`: words the questions should be about ("quiz me on friction"); those come first */
+export function makeQuiz(doc, asked = new Set(), count = 5, topic = []) {
   const lines = linesOf(doc);
   const sentences = E.sentenceUnits(lines).map((u) => u.text);
   const gaps = (size) => {
@@ -600,8 +676,13 @@ export function makeQuiz(doc, asked = new Set(), count = 5) {
       .map(([idea, p]) => ({ prompt: inContext(p.question, idea.sentence, p.answer, sentences), answer: p.answer, sentence: idea.sentence, isGap: true, language: p.language }));
   };
   const core = gaps(3);
-  const all = [...core, ...gaps(asked.size ? count * 3 : count + 1).filter((q) => !core.some((c) => c.sentence === q.sentence))];
+  const all = [...core, ...gaps(asked.size || topic.length ? count * 3 : count + 1).filter((q) => !core.some((c) => c.sentence === q.sentence))];
   let questions = [...all.filter((q) => !asked.has(q.prompt)), ...all.filter((q) => asked.has(q.prompt))];
+  if (topic.length) {
+    const isAbout = (q) => coachWords(q.sentence).some((w) => topic.some((t) => sameStem(w.plain, t, true)));
+    const about = questions.filter(isAbout);
+    questions = about.length >= 3 ? about : [...about, ...questions.filter((q) => !isAbout(q))];
+  }
   if (questions.length < 2) {
     questions = topicsFrom(doc.text, doc.title, count).map((t) => ({ prompt: t.recallQuestion.replace(/^Fill the gap: /, ""), answer: t.answer, sentence: t.keyPoint, isGap: t.recallQuestion.includes(BLANK) }));
   }

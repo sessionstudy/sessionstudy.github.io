@@ -17,6 +17,8 @@ import { hasWriting, inkFile, inkParts, inkPreview, isHandwritten, loadInk, remo
 import { openInkPage } from "./inkpage.js";
 
 const MIN_LINES = 3;
+/** What a page of handwriting is called until it gets a title */
+const UNTITLED = "Handwritten note";
 const LANGUAGE_NAMES = { es: "Spanish", en: "English", de: "German", fr: "French", hu: "Hungarian" };
 const linesOf = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 // lists, like in Notes: a box or a dot at the start of a line
@@ -274,7 +276,7 @@ export function openNotesPage(notebook = null) {
     const notes = allNotes().sort((a, b) => stamp(b).localeCompare(stamp(a)))
       .filter((n) => !notebook || n.subject === notebook)
       .filter((n) => !q || D.matches(`${n.title} ${n.text}`, q));
-    if (!notes.length) return q ? `<p class="muted center nt-none">No notes with “${esc(query)}”.</p>` : "";
+    if (!notes.length) return q ? `<p class="muted center nt-none">No notes with “${esc(query)}”.</p>` : emptyHtml();
     return GROUPS.map((g) => {
       const members = notes.filter((n) => groupOf(n) === g);
       return members.length ? `<section class="nt-sec"><p class="nt-group ${g === "Pinned" ? "pinned" : ""}">${g === "Pinned" ? ICON.pinFill : ICON.calendar}<span>${g}</span></p>${members.map(rowHtml).join("")}</section>` : "";
@@ -290,6 +292,19 @@ export function openNotesPage(notebook = null) {
   }
 
   const newNote = () => { haptic(); openNoteEditor(null, notebook ? { title: "", body: "", subject: notebook } : null); };
+  // a page with no notes yet: every way to start one
+  function emptyHtml() {
+    const way = (attributes, icon, color, title, text) => `<button class="nt-way" type="button" ${attributes} style="--c:${color}"><i>${icon}</i><span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+    return `<article class="acard lum nt-empty" style="--acc:#ff9f0a">
+      <span class="nt-empty-ico">${ICON.note}</span>
+      <h3>${notebook ? `Your first ${esc(notebook)} note` : "Your first note"}</h3>
+      <p>Give it a title and it’s easy to find again: by its title, its subject, or any word in it.</p>
+      <div class="nt-ways">
+        ${isPad() ? way('data-nt="draw"', ICON.nibCircle, "#b59ce3", "Write by hand", "With Apple Pencil, or your finger.") : ""}
+        ${way('data-nt="snap"', ICON.textScan, "#5ac8fa", "Snap a page", "SESSION reads the text from it.")}
+        ${EXAMPLES.map((x) => way(`data-nt-ex="${x.key}"`, x.icon, x.color, x.title, x.key === "spanish" ? "An example word list." : "An example, to see what happens.")).join("")}
+      </div></article>`;
+  }
   const page = openPage({
     title: "Notes", className: "rounded", large: true,
     back: "Home",
@@ -372,6 +387,7 @@ export function openNotesPage(notebook = null) {
     if (d.ntHelp !== undefined) { haptic(); showHelp(help.hidden); return; }
     showHelp(false);
     if (d.nt === "new") { newNote(); return; }
+    if (d.nt) { haptic(); openNoteEditor(null, { title: "", body: "", subject: notebook || "", begin: d.nt }); return; }
     if (d.ntBook !== undefined) { haptic(); notebook = d.ntBook || null; redraw(); return; }
     if (d.ntPin) {
       const n = D.library.all().find((x) => x.id === d.ntPin);
@@ -415,6 +431,7 @@ export const noteLine = (note) => [relative(note), note.summary].filter(Boolean)
 export function openNoteEditor(noteId, template = null) {
   let note = noteId ? D.library.all().find((n) => n.id === noteId) : null;
   const start = note ? split(note) : { title: template?.title || "", body: linesOf(template?.body) };
+  if (start.title === UNTITLED) start.title = "";
   let subject = note ? note.subject || "" : template?.subject || "";
   let ink = loadInk(note);
   let inkImage = "";   // the handwriting as it shows on its card
@@ -468,13 +485,16 @@ export function openNoteEditor(noteId, template = null) {
     inkImage = ink ? await inkPreview(ink).catch(() => "") : "";
     spot.innerHTML = handCard();
   }
-  function keepInk(next, body) {
+  function keepInk(next, body, title) {
     ink = hasWriting(next) ? next : null;
+    // the title above the page is the note's title
+    const field = body.querySelector("#ne-title");
+    if (title && title !== field.value.trim()) { field.value = title; follow(body); }
     save(body);
     const now = { ink: !!ink, drawing: undefined, updated: D.today(), updatedAt: new Date().toISOString() };
     const before = note && { ink: note.ink, drawing: note.drawing };
     if (note) note = D.library.update(note.id, now);
-    else if (ink) note = D.library.add({ id: D.uid(), title: "Handwritten note", text: "Handwritten note", subject: subject || null, created: D.today(), ...now });
+    else if (ink) note = D.library.add({ id: D.uid(), title: UNTITLED, text: UNTITLED, subject: subject || null, created: D.today(), ...now });
     if (!note) return;
     page.setActionEnabled(true);
     if (saveInk(note.id, next)) return;
@@ -524,7 +544,7 @@ export function openNoteEditor(noteId, template = null) {
       const test = findTest([start.title, ...start.body]);
       lastInsight = JSON.stringify([insight, test]);
       body.innerHTML = `<div class="ap-wrap ne" data-cols>
-        <input id="ne-title" class="ne-title" type="text" placeholder="Title" value="${esc(start.title)}" enterkeyhint="next" aria-label="Title">
+        <label class="ne-name"><span>Title</span><input id="ne-title" class="ne-title" type="text" placeholder="What is it about?" value="${esc(start.title)}" enterkeyhint="next" autocomplete="off" aria-label="Title"></label>
         <div class="ne-subject">${notebookPill()}</div>
         <div class="ne-box" data-col="l"><textarea id="ne-body" rows="10" placeholder="One idea per line.&#10;For a word list: el perro – the dog&#10;Lists and checklists: the buttons above the keyboard" aria-label="Note">${esc(start.body.join("\n"))}</textarea></div>
         <div class="ne-hand-spot" data-col="r">${handCard()}</div>
@@ -552,11 +572,13 @@ export function openNoteEditor(noteId, template = null) {
       area.addEventListener("click", () => { if (tickBox(area)) haptic(); });
       body.querySelector("#ne-title").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); area.focus(); } });
       // straight to writing: the title can wait
-      if (!start.title && !start.body.length) setTimeout(() => area.focus(), 400);
+      if (!start.title && !start.body.length && !template?.begin) setTimeout(() => area.focus(), 400);
     },
   });
   page.setActionEnabled(!!note || !!start.body.length);
   if (ink) showInk(page.body);
+  // chosen on the empty Notes page: straight to the page to write on, or to the camera
+  if (template?.begin) setTimeout(() => page.body.querySelector(`[data-ne="${template.begin}"]`)?.click(), 420);
   const stopFollowing = keyboardBar(page);
   page.onClose = () => { clearTimeout(insightTimer); stopFollowing(); save(page.body); };
   page.page.addEventListener("click", async (e) => {
@@ -575,7 +597,7 @@ export function openNoteEditor(noteId, template = null) {
     if (action === "draw") {
       document.activeElement?.blur();
       const title = read(page.body).title.trim();
-      openInkPage({ title, ink, onPause: (next) => keepInk(next, page.body), onDone: (next) => { keepInk(next, page.body); showInk(page.body); } });
+      openInkPage({ title, ink, onPause: (next, name) => keepInk(next, page.body, name), onDone: (next, name) => { keepInk(next, page.body, name); showInk(page.body); } });
       return;
     }
     if (action === "snap") {

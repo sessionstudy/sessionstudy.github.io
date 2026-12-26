@@ -76,10 +76,23 @@ export const subjectInfo = (name) => allSubjects().find((s) => s.name.toLowerCas
 // guesses a page's subject from its words, like the app does after The First Two Minutes
 export const guessSubject = (text) => wordsSay(text)[0];
 
+// Hungarian puts its endings on the word, so these are looked for at its start
+const HUNGARIAN_STEMS = {
+  Math: "egyenlet függvény háromszög szögfüggv kerület törtszám többszörös gyökvon koordinát mértan hatvány",
+  Physics: "sebesség gyorsulás tehetetlenség energi áramerősség feszültség lendület súrlód gravitáci munkavégz",
+  History: "forradalom forradalm háború szerződés kormány miniszterelnök király birodalom birodalm trianon szovjet kommunist parlament csata csatá honfoglal történel század császár jobbágy szabadságharc diktatúr",
+  Biology: "sejtek sejtmag fehérj szövet enzim fotoszint élőlény kromoszóm baktérium",
+  Literature: "költő költemény regény novell elbeszél verssor versszak ballad drám",
+  Geography: "éghajlat kontinens népesség hegység domborzat csapadék tengerpart földrész lemeztekton",
+  Chemistry: "molekul vegyület kémiai oldat elektron reakció savas lúgos periódusos",
+  "Computer Science": "algoritmus programoz adatbázis",
+};
+
 // the subject a text is about, and how many of its words say so
 function wordsSay(text, own = []) {
   const t = text.toLowerCase();
   const found = new Set(t.split(/[^\p{L}]+/u));
+  const all = [...found];
   const keywords = [
     ["Math", ["equation", "algebra", "function", "theorem", "integral", "derivative", "triangle", "angle", "math", "maths", "matematika", "matek", "egyenlet", "háromszög"]],
     ["Physics", ["force", "energy", "velocity", "newton", "gravity", "inertia", "physics", "fizika", "erő", "sebesség"]],
@@ -96,7 +109,8 @@ function wordsSay(text, own = []) {
   for (const [name, words] of keywords) {
     if (own.length && !own.includes(name)) continue;
     // whole words: "making" isn't about a king
-    const hits = words.filter((w) => found.has(w) || found.has(`${w}s`)).length + (name === "Languages" && / [–-] the /.test(t) ? 1 : 0);
+    const hits = words.filter((w) => found.has(w) || found.has(`${w}s`)).length + (name === "Languages" && / [–-] the /.test(t) ? 1 : 0)
+      + (HUNGARIAN_STEMS[name] || "").split(" ").filter((s) => s && !words.includes(s) && all.some((w) => w.startsWith(s))).length;
     if (hits > best[1]) best = [name, hits];
   }
   return best;

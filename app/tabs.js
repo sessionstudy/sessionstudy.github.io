@@ -263,12 +263,6 @@ function renderHome() {
       </div>
     </header>
 
-    ${canInstall ? `
-    <button class="acard get-app" type="button" data-act="get-app">
-      <img src="icons/icon-192.png" alt="" width="44" height="44">
-      <span><b>Put Session on your Home Screen</b><small>Then it opens like an app and keeps your work safe.</small></span>${I.chev}
-    </button>` : ""}
-
     <button class="acard lum hw hw-tour" data-col="r" type="button" data-act="tour">
       <span class="hw-tico">${I.map}</span><span class="hw-ttext"><b>See everything SESSION can do</b><small>A one-minute tour</small></span>${I.chev}
     </button>
@@ -989,6 +983,7 @@ function openSettings() {
           <button class="set-row" type="button" data-act="reminders"><span class="tile orange">${I.bellBadge}</span><b>Reminders</b>${I.chev}</button>
           <button class="set-row" type="button" data-act="privacy"><span class="tile green">${I.hand}</span><b>Privacy & data</b>${I.chev}</button>
           ${sampleWeekRow()}
+          ${canInstall ? `<button class="set-row" type="button" data-act="get-app"><span class="tile get-app"><img src="icons/icon-192.png" alt="" width="30" height="30"></span><b>Put Session on your Home Screen</b>${I.chev}</button>` : ""}
         </article>
         <article class="acard" data-col="r">
           <h2 class="ch tiled" style="--tile:#00d2e0">${I.access}<span>Accessibility</span></h2>

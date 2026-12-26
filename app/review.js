@@ -8,6 +8,7 @@ import * as D from "./data.js";
 import { reviewDeck, strength, timeFor, STRENGTHS, STRENGTH_COLOR, ROUND_LIMIT } from "./deck.js";
 import { subjectStyle, subjectSymbol, subjectRow } from "./look.js";
 import { streakMoment } from "./streak.js";
+import { checkWhole, verdict } from "./cardmaker.js";
 import { esc, plural, capFirst, haptic, highlight, calm, openPage, askFirst, sayWord, hearButton, listener, canListen, listenProblemText, SPEAKER, weekColumns, SF } from "./ui.js";
 
 const ICON = {
@@ -68,7 +69,8 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     missedOnce: new Set(),
     finished: [],
     answers: [],       // how every answer so far went, for the bar at the top
-    shown: null,       // {kind: correct|incorrect|unreadable|revealed|selfCheck, attempt}
+    shown: null,       // {kind: correct|incorrect|unreadable|revealed|selfCheck|written, attempt, found}
+    draft: "",         // the whole answer while it's being written
     answeredBy: "type",
     step: 0,
     start: cards.length,
@@ -83,6 +85,8 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
   };
   const card = () => st.queue[0];
   const canCheck = () => card() && E.canCheck(card());
+  // a card that asks for more than a word: the whole answer can be written
+  const canWrite = () => card() && !intro && !byEar && !card().language && !canCheck();
 
   const comesBack = () => {
     if (!st.missedOnce.has(card().id)) return "It comes back in a moment.";
@@ -111,18 +115,20 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       unreadable: ["miss", SF.questionFill, `I couldn’t hear that one. ${comesBack()}`],
       revealed: ["miss", SF.undoFill, `Here it is. ${comesBack()}`],
       selfCheck: ["ask", SF.brain, "Did you have it?"],
+      written: shown.found?.isGood ? ["good", ICON.okFill, verdict(shown.found)] : ["miss", SF.undoFill, shown.found && verdict(shown.found)],
     };
     const [kind, icon, text] = map[shown.kind];
     return `<div class="rr-banner ${kind}" role="status">${icon}<span>${text}</span></div>`;
   }
 
   function actions(shown) {
-    if (shown.kind === "selfCheck") {
-      // each button says when the card is back
+    if (shown.kind === "selfCheck" || shown.kind === "written") {
+      // each button says when the card is back; what was written only suggests one
+      const [no, yes] = shown.found && !shown.found.isGood ? ["primary", "glass"] : ["glass", "primary"];
       const missed = st.missedOnce.has(card().id);
       const small = (text) => (intro ? "" : `<small>${esc(text)}</small>`);
-      return `<div class="rr-row ${intro ? "" : "tall"}"><button class="btn glass" type="button" data-rr="no"><span class="rr-two"><span>${ICON.undo}Not yet</span>${small(!missed ? "in a moment" : isPractice ? "keep at it" : "tomorrow")}</span></button>
-        <button class="btn primary" type="button" data-rr="yes"><span class="rr-two"><span>${ICON.check}Got it</span>${small(isPractice ? "well done" : backAfter(missed ? "afterMiss" : "firstTry"))}</span></button></div>`;
+      return `<div class="rr-row ${intro ? "" : "tall"}"><button class="btn ${no}" type="button" data-rr="no"><span class="rr-two"><span>${ICON.undo}Not yet</span>${small(!missed ? "in a moment" : isPractice ? "keep at it" : "tomorrow")}</span></button>
+        <button class="btn ${yes}" type="button" data-rr="yes"><span class="rr-two"><span>${ICON.check}Got it</span>${small(isPractice ? "well done" : backAfter(missed ? "afterMiss" : "firstTry"))}</span></button></div>`;
     }
     const misheard = st.answeredBy === "say" && (shown.kind === "unreadable" || shown.kind === "incorrect");
     return `<button class="btn primary" type="button" data-rr="next">${ICON.arrow}<span>Next</span></button>
@@ -151,6 +157,15 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       <button class="btn link" type="button" data-rr="reveal">Show me the answer</button>`;
   }
 
+  // one button: it turns the card, and checks what was written if there's something
+  const writeButton = () => (st.draft.trim() ? `${ICON.check}<span>Check</span>` : `${ICON.cycle}<span>Show answer</span>`);
+  const writer = () => `<form class="rr-write" data-rr-form>
+      <textarea id="rr-whole" rows="4" maxlength="1200" placeholder="Write the whole answer" aria-label="Your answer">${esc(st.draft)}</textarea>
+      <button class="btn primary" type="submit">${writeButton()}</button></form>
+    <p class="rr-hint">Or say it in your head, then turn the card.</p>`;
+  // the answer with the student's words in color, and the missing ones underlined
+  const answerHtml = (c, shown) => (shown?.found ? shown.found.parts.map((p) => (p.state ? `<span class="rr-${p.state}">${esc(p.text)}</span>` : esc(p.text))).join("") : esc(c.answer));
+
   // what the first two minutes say above the card
   function subtitle() {
     if (!st.shown && st.lastMissed) return "No problem — you’ll see that one again.";
@@ -175,13 +190,13 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     host.innerHTML = `<div class="rr ${intro ? "intro" : ""}">
       ${intro ? `<p class="rr-count">${count}</p>` : `<div class="rr-top"><div class="rr-head"><span class="rr-title">${esc(title || (isPractice ? "PRACTICE" : "REVIEW"))}</span><span class="rr-count">${count}</span></div>
         <div class="rr-prog ${total > 14 ? "many" : ""}" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < st.answers.length ? (st.answers[i] ? "ok" : "no") : i === st.answers.length ? "here" : ""}"></i>`).join("")}</div></div>`}
-      <div class="rr-card ${shown && !turning ? "flipped" : ""} ${fresh ? "fresh" : ""} ${canCheck() ? "" : "tall"} ${c.language ? "word" : ""}" style="--tint:${tint}">
+      <div class="rr-card ${shown && !turning ? "flipped" : ""} ${fresh ? "fresh" : ""} ${canCheck() || canWrite() ? "" : "tall"} ${c.language ? "word" : ""}" style="--tint:${tint}">
         <div class="rr-inner">
           <div class="rr-face front" ${shown ? 'aria-hidden="true"' : ""}>${intro ? `<p class="rr-idea">Idea ${c.id + 1}</p>` : chip(c)}${byEar
             ? `<button class="rr-hear" type="button" data-hear="${esc(c.answer)}" data-hear-lang="${esc(c.language || "en")}" aria-label="Hear the word again" ${shown ? "disabled" : ""}>${SPEAKER}</button><p class="rr-q">Hear it, then write it.</p>`
             : `<p class="rr-q">${questionHtml(c)}</p>`}</div>
           <div class="rr-face back" ${shown ? "" : 'aria-hidden="true"'}>
-            ${intro ? "" : chip(c)}<p class="rr-a ${hasGap(c.question) ? "" : "long"}">${esc(c.answer)}</p>
+            ${intro ? "" : chip(c)}<p class="rr-a ${hasGap(c.question) ? "" : "long"} ${c.answer.length > 150 ? "text" : ""} ${shown?.found ? "marked" : ""}">${answerHtml(c, shown)}</p>${shown?.found ? `<p class="rr-mine"><small>You wrote</small>${esc(shown.attempt)}</p>` : ""}
             ${intro ? `<p class="rr-filled">${context(c)}</p>` : hasGap(c.question) ? `<p class="rr-filled">${filled(c)}</p>` : ""}
           </div>
         </div>
@@ -189,6 +204,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       <div class="rr-below">
         ${shown ? `${banner(shown)}${c.language ? hearButton(c.answer, c.language) : ""}${actions(shown)}`
           : canCheck() ? pad()
+          : canWrite() ? writer()
           : `${intro ? "" : '<p class="rr-hint">Say the answer in your head, then turn the card over.</p>'}<button class="btn primary" type="button" data-rr="flip">${ICON.cycle}<span>Show answer</span></button>`}
       </div></div>`;
     if (turning) {
@@ -201,6 +217,16 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       const submit = host.querySelector("[data-rr-form] button");
       input.addEventListener("input", () => (submit.disabled = !input.value.trim()));
       if (matchMedia("(pointer: fine)").matches || st.step > 0) setTimeout(() => input.focus({ preventScroll: true }), 250);
+    }
+    const whole = host.querySelector("#rr-whole");
+    if (whole) {
+      const submit = host.querySelector("[data-rr-form] button");
+      whole.addEventListener("input", () => {
+        const had = Boolean(st.draft.trim());
+        st.draft = whole.value;
+        if (had !== Boolean(st.draft.trim())) submit.innerHTML = writeButton();
+      });
+      if (matchMedia("(pointer: fine)").matches) setTimeout(() => whole.focus({ preventScroll: true }), 250);
     }
     // a word by ear says itself, once for each card
     if (byEar && !shown && st.said !== st.step) {
@@ -219,7 +245,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     if (result.kind === "correct") {
       haptic(18);
       st.timer = setTimeout(() => { if (st.shown === result) next(true); }, intro ? 1600 : 1400);
-    } else if (result.kind !== "selfCheck") haptic(8);
+    } else if (result.kind !== "selfCheck") haptic(result.found?.isGood ? 18 : 8);
   }
 
   function next(remembered) {
@@ -237,6 +263,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     st.lastMissed = !remembered;
     st.answeredBy = "type";
     st.hearing = "";
+    st.draft = "";
     st.problem = "";
     st.listening = false;
     st.step += 1;
@@ -254,6 +281,11 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     if (!typed) return;
     st.answeredBy = "type";
     reveal({ kind: E.isCorrect(typed, card().answer) ? "correct" : "incorrect", attempt: typed });
+  }
+
+  function checkWritten() {
+    const attempt = st.draft.trim();
+    reveal(attempt ? { kind: "written", attempt, found: checkWhole(attempt, card().answer) } : { kind: "selfCheck" });
   }
 
   function startListening() {
@@ -283,7 +315,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     }
     const b = e.target.closest("[data-rr]");
     // a card without a gap turns over with a tap on it too
-    if (!b && !st.shown && !canCheck() && e.target.closest(".rr-card")) { reveal({ kind: "selfCheck" }); return; }
+    if (!b && !st.shown && !canCheck() && e.target.closest(".rr-card")) { if (canWrite()) checkWritten(); else reveal({ kind: "selfCheck" }); return; }
     if (!b) return;
     switch (b.dataset.rr) {
       case "reveal": listener.cancel(); st.answeredBy = mode(); reveal({ kind: "revealed" }); break;
@@ -298,6 +330,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
   host.onsubmit = (e) => {
     if (!e.target.matches("[data-rr-form]")) return;
     e.preventDefault();
+    if (canWrite()) { host.querySelector("#rr-whole").blur(); checkWritten(); return; }
     const input = host.querySelector("#rr-input");
     input.blur();
     check(input.value);
@@ -598,7 +631,7 @@ export function openCardComposer(subject, onSaved, card = null) {
   function hints(body = page.body) {
     const gap = hasGap(st.q);
     body.querySelector('[data-cc="gap"]').hidden = gap;
-    body.querySelector("[data-foot]").textContent = gap ? "The answer goes in the gap. SESSION checks what you write." : "With a gap, SESSION checks your answer. Without one, you turn the card over.";
+    body.querySelector("[data-foot]").textContent = gap ? "The answer goes in the gap. SESSION checks what you write." : "With a gap, SESSION checks the missing word. Without one, you write the whole answer.";
     body.querySelector('[data-k="a"]').placeholder = gap ? "The missing word" : "Write the answer in your own words";
   }
   page.setActionEnabled(ready());

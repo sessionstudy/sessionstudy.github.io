@@ -23,6 +23,7 @@ let clip = null;          // strokes that were cut or copied
 let rounded = true;       // the browser gives the pen's place in whole points only (until it proves otherwise)
 let feels = false;        // this pen says how hard it's pressed
 
+/** `onPause` and `onDone` get the page and the title that was typed above it. */
 export function openInkPage({ title = "", ink, onPause, onDone }) {
   const kit = I.loadKit();
   let paper = ink ? { ...ink.paper } : I.lastPaper();
@@ -40,7 +41,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     render(body) {
       body.innerHTML = `
         <header class="ap-bar"><button class="ap-back text ink-clear" type="button" data-ink="clear">Clear</button>
-          <h1 class="ap-title">${esc(title || "Write by hand")}</h1>
+          <label class="ink-title"><input type="text" value="${esc(title)}" placeholder="Add a title" maxlength="120" enterkeyhint="done" autocomplete="off" aria-label="Title of the note">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 17.2 6.8"/><path class="f" d="m18.3 4.2 1.5 1.5a.9.9 0 0 1 0 1.2l-.6.6-2.7-2.7.6-.6a.9.9 0 0 1 1.2 0zM4 20l1-2.8L6.8 19z"/></svg></label>
           <span class="ap-right"><button class="ap-action" type="button" data-ink="done">Done</button></span></header>
         <div class="ink-stage" role="img" aria-label="Page to write on. Write with Apple Pencil or your finger.">
           <canvas class="ink-base"></canvas><canvas class="ink-live"></canvas><i class="ink-tip" hidden></i></div>
@@ -49,6 +51,9 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     },
   });
   const $ = (selector) => page.body.querySelector(selector);
+  const name = $(".ink-title input");
+  const typed = () => name.value.trim();
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); name.blur(); } });
   const stage = $(".ink-stage"), base = $(".ink-base"), live = $(".ink-live"), tip = $(".ink-tip"), dock = $(".ink-dock");
   const g = base.getContext("2d", { alpha: false });
   const l = live.getContext("2d", { desynchronized: true });
@@ -309,6 +314,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       } else if (moved) { selection.dx = selection.dy = 0; paint(true); }
       else if (!cancelled) menu();
     }
+    showChosen();
     paint();
   }
 
@@ -365,24 +371,37 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       box: { x0: Math.min(...boxes.map((b) => b.x0)) - 10, y0: Math.min(...boxes.map((b) => b.y0)) - 10, x1: Math.max(...boxes.map((b) => b.x1)) + 10, y1: Math.max(...boxes.map((b) => b.y1)) + 10 },
     };
   }
-  const inside = (p) => p.x > selection.box.x0 && p.x < selection.box.x1 && p.y > selection.box.y0 && p.y < selection.box.y1;
+  // a single word is small under a finger: there's room around it to take hold of
+  const inside = (p) => {
+    const { x0, x1, y0, y1 } = selection.box, room = (from, to) => Math.max(6, (56 / view.z - (to - from)) / 2);
+    const x = room(x0, x1), y = room(y0, y1);
+    return p.x > x0 - x && p.x < x1 + x && p.y > y0 - y && p.y < y1 + y;
+  };
   // copies land a little to the side, so both can be seen
   const copyOf = (list, dx, dy) => list.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })) }));
   function add(list) { change([...strokes, ...list]); select(list); paint(true); }
   function drop() { change(strokes.filter((s) => !selection.strokes.has(s))); selection = null; paint(true); }
+  // `at` is where to paste: where the page was tapped, or the middle of what's on the screen
+  function act(what, at) {
+    const chosen = selection ? strokes.filter((s) => selection.strokes.has(s)) : [];
+    if (what === "Copy" || what === "Cut") clip = chosen;
+    if (what === "Cut" || what === "Delete") drop();
+    if (what === "Duplicate") add(copyOf(chosen, 24, 24));
+    if (what === "Copy") { selection = null; paint(); }
+    if (what === "Paste") {
+      const s = clip.map(I.shapeOf), x0 = Math.min(...s.map((x) => x.x0)), y0 = Math.min(...s.map((x) => x.y0));
+      const to = at || toPage(Math.max(24, (W - (Math.max(...s.map((x) => x.x1)) - x0) * view.z) / 2), H * 0.3);
+      add(copyOf(clip, to.x - x0, to.y - y0));
+    }
+    showChosen();
+  }
   function menu(at) {
     const box = selection ? selection.box : { x0: at.x, x1: at.x, y0: at.y, y1: at.y };
     const anchor = document.createElement("i");
     anchor.className = "ink-anchor";
     anchor.style.cssText = `left:${((box.x0 + box.x1) / 2) * view.z - view.x}px;top:${box.y0 * view.z - view.y}px;height:${(box.y1 - box.y0) * view.z}px`;
     stage.append(anchor);
-    const chosen = selection ? strokes.filter((s) => selection.strokes.has(s)) : [];
-    popMenu(anchor, selection ? [
-      { label: "Cut", on: () => { clip = chosen; drop(); } },
-      { label: "Copy", on: () => { clip = chosen; } },
-      { label: "Duplicate", on: () => add(copyOf(chosen, 24, 24)) },
-      { label: "Delete", danger: true, on: drop },
-    ] : [{ label: "Paste", on: () => { const s = clip.map(I.shapeOf); add(copyOf(clip, at.x - Math.min(...s.map((x) => x.x0)), at.y - Math.min(...s.map((x) => x.y0)))); } }], { width: 200, align: "center" });
+    popMenu(anchor, (selection ? ["Cut", "Copy", "Duplicate", "Delete"] : ["Paste"]).map((label) => ({ label, danger: label === "Delete", on: () => act(label, at) })), { width: 200, align: "center" });
     anchor.remove();
   }
 
@@ -435,6 +454,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     e.preventDefault();
     corner = stage.getBoundingClientRect();
     tip.hidden = true;
+    if (document.activeElement === name) name.blur();
     try { stage.setPointerCapture(e.pointerId); } catch { /* fine */ }
     if (e.pointerType === "touch") {
       // a hand resting on the page while the pen writes
@@ -448,7 +468,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
         return;
       }
       if (fingers.size > 2) return;
-      if (!fingerDraws) { speed = { x: 0, y: 0, t: e.timeStamp, from: spot(e) }; return; }
+      // with the lasso in hand a finger circles and drags too; two fingers still move the page
+      if (!fingerDraws && kit.tool !== "lasso") { speed = { x: 0, y: 0, t: e.timeStamp, from: spot(e) }; return; }
     }
     if (e.pointerType === "pen") {
       penAt = e.timeStamp;
@@ -601,14 +622,25 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     bar.querySelector('[data-ink="undo"]').disabled = !past.length;
     bar.querySelector('[data-ink="redo"]').disabled = !future.length;
     $(".ink-clear").disabled = !strokes.length && !image;
+    showChosen();
+  }
+  // what can be done with the writing that's circled, always in sight; before that, how to start
+  const lassoOptions = () => (selection
+    ? ["Cut", "Copy", "Duplicate", "Delete"].map((what) => `<button type="button" class="ink-choice ${what === "Delete" ? "danger" : ""}" data-chosen="${what}">${what}</button>`).join("")
+    : `<p>Circle your writing, then drag it.</p>${clip ? '<button type="button" class="ink-choice short" data-chosen="Paste">Paste</button>' : ""}`);
+  function showChosen() {
+    if (kit.tool !== "lasso") return;
+    const next = lassoOptions();
+    if (next !== options.lasso) { options.innerHTML = next; options.lasso = next; }
   }
   function drawBar(keepScroll = true) {
+    options.lasso = null;
     const button = (key, name) => `<button type="button" data-ink="${key}" aria-label="${name}" ${key === "paper" ? `aria-expanded="${panel === "paper"}"` : ""}>${ICON[key]}</button>`;
     bar.innerHTML = `${button("undo", "Undo")}${button("redo", "Redo")}<s></s>${I.TOOLS.map((tool) => `<button type="button" class="ink-tool" data-tool="${tool}" aria-label="${NAMES[tool]}" aria-pressed="${kit.tool === tool}">${ICON[tool]}<i style="background:${I.writes(tool) ? I.shownColor(kit[tool].color, paper) : "none"}" ${I.writes(tool) ? "" : "hidden"}></i></button>`).join("")}<s></s>${button("paper", "Paper")}`;
     const x = keepScroll ? options.querySelector(".ink-swatches")?.scrollLeft : null;
     if (I.writes(kit.tool)) options.innerHTML = `<div class="ink-swatches" role="group" aria-label="Color">${swatches()}</div>${sizeButton()}`;
     else if (kit.tool === "eraser") options.innerHTML = `<button type="button" class="ink-choice" data-precise="1" aria-pressed="${kit.eraser.precise}">Precise</button><button type="button" class="ink-choice" data-precise="" aria-pressed="${!kit.eraser.precise}">Whole stroke</button>${kit.eraser.precise ? sizeButton() : ""}`;
-    else options.innerHTML = "<p>Circle your writing, then drag it. Tap it to copy or delete.</p>";
+    else options.innerHTML = lassoOptions();
     const row = options.querySelector(".ink-swatches"), on = row?.querySelector('[aria-pressed="true"]');
     if (row) row.scrollLeft = x ?? on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
     refresh();
@@ -666,11 +698,12 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   $(".ink-dock").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    const { ink: act, tool, color, precise, paper: kind, value } = b.dataset;
-    if (act === "undo") return undo();
-    if (act === "redo") return redo();
+    const { ink, tool, color, precise, paper: kind, value, chosen } = b.dataset;
+    if (ink === "undo") return undo();
+    if (ink === "redo") return redo();
     haptic();
-    if (act) return openPanel(panel === act ? null : act);
+    if (chosen) return act(chosen);
+    if (ink) return openPanel(panel === ink ? null : ink);
     if (tool) {
       selection = null;
       if (kit.tool === tool) return openPanel(panel === "style" || tool === "lasso" ? null : "style");
@@ -706,15 +739,16 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     const act = e.target.closest("[data-ink]")?.dataset.ink;
     // a clean page; undo brings the writing back
     if (act === "clear") { haptic(20); selection = null; change([], null); settle(); paint(true); }
-    if (act === "done") { cleanup(); page.close(); onDone(current()); }
+    if (act === "done") { cleanup(); page.onClose = null; page.close(); onDone(current(), typed()); }
   });
   const keys = (e) => {
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || document.activeElement === name) return;
     e.preventDefault();
     if (e.shiftKey) redo(); else undo();
   };
   // kept when the app goes to the background too
-  const pause = () => { if (document.hidden && past.length) onPause(current()); };
+  const isChanged = () => past.length > 0 || typed() !== title.trim();
+  const pause = () => { if (document.hidden && isChanged()) onPause(current(), typed()); };
   const sizes = new ResizeObserver(fit);
   sizes.observe(stage);
   document.addEventListener("keydown", keys);
@@ -725,7 +759,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     document.removeEventListener("visibilitychange", pause);
   };
   // closed some other way: nothing that was written is lost
-  page.onClose = () => { cleanup(); if (past.length) onPause(current()); };
+  page.onClose = () => { cleanup(); if (isChanged()) onPause(current(), typed()); };
 
   drawBar(false);
   fit();
