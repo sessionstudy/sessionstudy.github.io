@@ -313,11 +313,10 @@ function renderHome() {
           <span class="hw-title">${todayTasks.length ? `${doneToday} of ${todayTasks.length} done` : "Nothing planned"}${I.chev}${overdue.length ? `<small class="tp-overdue">${overdue.length} to replan</small>` : ""}</span>
         </button>
         <div class="tp-tools">${todayTasks.length ? planRing(doneToday, todayTasks.length) : ""}
-          <button class="tp-add" type="button" data-act="plan-menu" aria-label="Add study task">${I.plus}</button></div>
+          <button class="tp-add" type="button" data-act="${todayTasks.length ? "plan-menu" : "add-item"}" aria-label="Add study task">${I.plus}</button></div>
       </div>
-      ${!todayTasks.length ? `<p class="muted small">Plan the whole week at once, or add one task.</p>
-        <div class="tp-empty-btns"><button class="btn purple" type="button" data-plan-week>${I.calClock}<span>Plan my week</span></button>
-          <button class="round-btn glassy tp-one" type="button" data-act="add-item" aria-label="Add one task">${I.plus}</button></div>`
+      ${!todayTasks.length ? `<p class="muted small">Plan the whole week at once, or tap + for one task.</p>
+        <div class="tp-empty-btns"><button class="btn purple" type="button" data-plan-week>${I.calClock}<span>Plan my week</span></button></div>`
         : doneToday === todayTasks.length ? `<p class="tp-alldone">${I.check}<span>All done for today</span></p><ul class="tw-list"></ul>`
         : `<ul class="tw-list">${shownTasks.map((t) => widgetTaskRow(t)).join("")}</ul>`}
     </article>
@@ -1281,7 +1280,7 @@ function openTour() {
         ${stop(TOUR_ICONS.wave, "#6d7cff", "Ask Siri when you’re stuck", "Say “I can’t get started with SESSION” and the first two minutes open. It’s in Spotlight, Shortcuts and Control Center too.", iphone)}
         ${stop(TOUR_ICONS.grid, "#b59ce3", "On your Home Screen", "Your next step and your streak as widgets, on the Home Screen and the Lock Screen. One tap and you’ve begun.", iphone)}
         ${section("More in SESSION")}
-        ${stop(TOUR_ICONS.cards, "#7ab8e6", "Cards that come back", "They return just before you’d forget them. Write or type the missing word and it’s checked on this device — missed ones come back tomorrow.", go("data-tour-do=review", "Open"))}
+        ${stop(TOUR_ICONS.cards, "#7ab8e6", "Cards that come back", "They return just before you’d forget them. Turn a card over, or write the answer and it’s checked on this device. Missed ones come back tomorrow.", go("data-tour-do=review", "Open"))}
         ${stop(TOUR_ICONS.table, "#00d2e0", "Timetable from a photo", "Snap your timetable once. SESSION shows what’s on now and what’s next.", iphone)}
         ${stop(I.bolt, "#ffd600", "Warm up before class", "Two minutes before Physics: two questions, then the three ideas from your own Physics notes. Shows up with today’s classes on Schedule once your timetable is in.", go('data-tour-tab="schedule"', "See it on Schedule"))}
         ${stop(TOUR_ICONS.people, "#ff9230", "Teach it back", "Explain a topic as if to a 12-year-old. SESSION shows what your explanation is missing.", go("data-tour-do=teach", "Try it"))}

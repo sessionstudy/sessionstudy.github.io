@@ -3627,7 +3627,6 @@ body.easy { --ez: 4px; }
 .tp-empty-btns { display: flex; align-items: center; align-self: end; gap: 8px; }
 .tp-card.hw-medium:has(> .tp-empty-btns) { grid-template-rows: auto auto 1fr; align-content: stretch; }
 .tp-empty-btns .btn { --tile: #7f5ab4; }
-.tp-empty-btns .tp-one { width: 40px; height: 40px; }
 
 /* ---------- the level check and the path in stages (PlacementTestView) ---------- */
 .btn.coral { background: #fa7366; color: #120f3a; }
@@ -5018,6 +5017,7 @@ body.calm .cv-dots i, body.calm .cv-face.works, body.calm .cv-bubble.fresh > * {
   .rr:not(.intro) .rr-card:not(.flipped):has(+ .rr-below > .rr-write) .rr-inner { min-height: clamp(180px, calc(var(--rr-room) - 258px), 560px); }
   .rr:not(.intro) .flipped .rr-inner { min-height: clamp(180px, calc(var(--rr-room) - 188px), 616px); }
   .rr:not(.intro) .flipped.word .rr-inner { min-height: clamp(180px, calc(var(--rr-room) - 246px), 558px); }
+  .rr.flips:not(.intro) .rr-card .rr-inner { min-height: clamp(180px, calc(var(--rr-room) - 122px), 616px); }
   .rr:not(.intro) .rr-a:not(.long) { font-size: 44px; }
   .rr:not(.intro) .flipped + .rr-below { gap: 18px; }
   .rr:not(.intro) .rr-below > .btn.link { margin-top: -6px; }
@@ -5046,6 +5046,16 @@ body.calm .cv-dots i, body.calm .cv-face.works, body.calm .cv-bubble.fresh > * {
 .rr-hear:active { transform: scale(0.94); }
 .app-page .rr-hear svg { width: 38px; height: 38px; }
 .rr-row.tall .btn { min-height: 62px; }
+/* cards that turn over: the card has the whole screen, and the finger sorts it */
+.rr.flips .rr-card { position: relative; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: transform 0.45s var(--spring); }
+.rr.flips .rr-card.held { transition: none; }
+.rr.flips .rr-card.goes { transition: transform 0.22s ease-in; }
+.rr.flips .rr-below { min-height: 104px; align-content: start; }
+.rr-sorts { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; border-radius: 30px; pointer-events: none; opacity: var(--yes, 0); transition: opacity 0.2s;
+  font: 800 34px/1.2 var(--round); color: #fff; background: color-mix(in srgb, #30d158 42%, rgba(18, 14, 30, 0.97)); box-shadow: inset 0 0 0 2px #30d158; }
+.rr-sorts.no { opacity: var(--no, 0); background: color-mix(in srgb, #ff9230 42%, rgba(18, 14, 30, 0.97)); box-shadow: inset 0 0 0 2px #ff9230; }
+.held .rr-sorts { transition: none; }
+body.calm .rr.flips .rr-card { transition: none; }
 .rr-two { display: grid; gap: 3px; justify-items: center; }
 .rr-two > span { display: inline-flex; align-items: center; gap: 7px; }
 .rr-two svg { width: 18px; height: 18px; stroke-width: 2.6; }

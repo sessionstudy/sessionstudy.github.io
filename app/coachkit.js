@@ -4,7 +4,7 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { topicsFrom, withoutBullet } from "./autopilot.js";
-import { MAX_CARDS, cardsAbout, cardsFrom, isWhole } from "./cardmaker.js";
+import { ALL_CARDS, MAX_CARDS, cardsAbout, cardsFrom, isWhole, termCount } from "./cardmaker.js";
 import { isRequest, lastMade, read as readRequest, styleSaid } from "./request.js";
 import { LEANS, flat as flatOf, has as hasWords, words as coachWords, same as sameStem } from "./coachtext.js";
 import { answer as brainAnswer, honest, topicsOf as topicsIn, exampleFrom, hasOwnContent, goesOn, kindOf } from "./brain.js";
@@ -276,14 +276,21 @@ const summary = (doc) => `ESSENTIAL SUMMARY — ${doc.title}\n\n${numbered(topic
 function cardsWanted(doc, messages) {
   const { count, more, topic } = requestIn(messages);
   const style = styleSaid(messages);
-  if (!more) return cardsAbout(cardsFrom(doc, style, topic.length ? MAX_CARDS : count), topic).slice(0, count || MAX_CARDS);
+  if (!more) return cardsAbout(cardsFrom(doc, style, topic.length ? ALL_CARDS : count), topic).slice(0, count || MAX_CARDS);
   const had = new Set(cardsShown(messages));
-  return cardsAbout(cardsFrom(doc, style, MAX_CARDS), topic).filter((c) => !had.has(questionKey(c.question))).slice(0, count || 6);
+  return cardsAbout(cardsFrom(doc, style, ALL_CARDS), topic).filter((c) => !had.has(questionKey(c.question))).slice(0, count || (termCount(doc) ? MAX_CARDS : 6));
+}
+/** The cards a long page still has after these; only a page of terms or dates knows how many. */
+function cardsLeft(doc, messages, made) {
+  if (!isWhole(made) || requestIn(messages).topic.length || !termCount(doc)) return 0;
+  const had = new Set([...cardsShown(messages), ...made.map((c) => questionKey(c.question))]);
+  return cardsFrom(doc, null, ALL_CARDS).filter((c) => !had.has(questionKey(c.question))).length;
 }
 const questionKey = (q) => q.replace(/^Fill the gap: /, "").toLowerCase().trim();
 /** The questions of the cards made in this conversation */
 const cardsShown = (messages) => messages.filter((m) => !m.me && m.text.startsWith("FLASHCARDS")).flatMap((m) => [...m.text.matchAll(/^Q: (.+)$/gm)].map((q) => questionKey(q[1])));
 const flashcards = (doc, cards) => `FLASHCARDS — ${doc.title}\n\n${cards.map((c, i) => `CARD ${i + 1}\nQ: ${c.shown.q}\nA: ${c.shown.a}`).join("\n\n")}`;
+const NO_CARDS = "There’s too little on this page to make cards from. A few full sentences are enough, or lines like **1920: land reform**.";
 const NO_MORE_CARDS = "That’s every card this page has: each idea in it has one already. Open more notes with **+**, and I’ll go on with those.";
 
 const keyTerms = (doc) => `KEY TERMS — ${doc.title}\n\n${topicsFrom(doc.text, doc.title, 8).map((t, i) => `${i + 1}. ${t.title}\n   ${t.keyPoint}`).join("\n\n")}\n\nRecall move: hide the definitions and explain each term aloud.`;
@@ -574,7 +581,7 @@ function offlineReply(prompt, attachment, tool, messages, cards = null) {
     const primary = attachment || combined(relevantDocuments(prompt, attachment));
     if (!primary) return MISSING;
     if (selected === "flashcards" && !cards) cards = cardsWanted(primary, messages);
-    if (cards && !cards.length) return NO_MORE_CARDS;
+    if (cards && !cards.length) return cardsShown(messages).length ? NO_MORE_CARDS : NO_CARDS;
     const text = MAKERS[selected](primary, cards);
     const hide = ["do not show the answer", "don't show the answer", "hide the answer", "without answer", "questions only", "not show answers", "answers later"].some((p) => prompt.toLowerCase().includes(p));
     const at = text.indexOf("\n\nMARKING GUIDE");
@@ -596,9 +603,14 @@ function saveFlashcards(doc, subject, made, shown = []) {
   const whole = isWhole(made);
   const other = new Set([...cardsFrom(doc, whole ? "gap" : "whole").map((c) => key(c.question)), ...shown.filter((q) => q.includes(BLANK) === whole)]);
   made.forEach((c) => other.delete(key(c.question)));
+  // the way these were asked before
+  if (whole) made.forEach((c) => other.add(key(`Explain “${c.question}” in your own words.`)));
   const inSubject = (c) => (c.subject || "") === subject;
+  // the same question with a better answer
+  const answers = new Map(made.map((c) => [key(c.question), c.answer]).reverse());
+  const isOld = (c) => other.has(key(c.question)) || (answers.has(key(c.question)) && answers.get(key(c.question)) !== c.answer);
   const before = D.cards.all();
-  const items = before.filter((c) => !(inSubject(c) && !c.reviewCount && !c.interval && !c.autopilot && other.has(key(c.question))));
+  const items = before.filter((c) => !(inSubject(c) && !c.reviewCount && !c.interval && !c.autopilot && isOld(c)));
   const seen = new Set(items.filter(inSubject).map((c) => key(c.question)));
   let added = 0;
   for (const { question, answer, context } of made) {
@@ -610,6 +622,7 @@ function saveFlashcards(doc, subject, made, shown = []) {
   D.cards.save(items);
   return { added, replaced: before.length - (items.length - added), whole };
 }
+const moreCards = (left) => (left ? ` ${left} more ${s1(left, "is", "are")} on this page: say **more cards**.` : "");
 function cardsNote({ added, replaced, whole }, to) {
   if (!added) return `Those cards are already in ${to}. They’re waiting in Review.`;
   return `Saved ${added} new card${s1(added)} to ${to}. They’re in Review now${whole ? ", and ask for the whole answer" : ""}.${replaced ? ` They took the place of the ${replaced} from before.` : ""}`;
@@ -638,9 +651,10 @@ export function coachReply(messages, { attachment = null, tool = null, subject =
   const made = [];
   let cards = null;
   if (resolved === "flashcards" && sources[0]) {
-    cards = cardsWanted(attachment || combined(sources), messages);
+    const page = attachment || combined(sources);
+    cards = cardsWanted(page, messages);
     const to = subjectFor(sources[0], subject), { count } = requestIn(messages);
-    if (cards.length) made.push(cardsNote(saveFlashcards(sources[0], to, cards, cardsShown(messages)), to) + (count > cards.length ? ` That’s as many as this page has.` : ""));
+    if (cards.length) made.push(cardsNote(saveFlashcards(sources[0], to, cards, cardsShown(messages)), to) + (count > cards.length ? ` That’s as many as this page has.` : "") + moreCards(cardsLeft(page, messages, cards)));
   }
   const answer = offlineReply(effective, attachment, resolved, messages, cards);
   if (resolved === "practiceExam" && answer.startsWith("PRACTICE EXAM") && sources[0]) {

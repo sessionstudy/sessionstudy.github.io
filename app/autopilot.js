@@ -10,6 +10,7 @@ import { focusNow } from "./planner.js";
 import { openCards } from "./pages.js";
 import { pickFiles } from "./pagetext.js";
 import { readFiles, uploadMessage } from "./files.js";
+import { cardsFrom } from "./cardmaker.js";
 
 const KEY = "session.autopilot";
 const SAMPLE_LESSON = [
@@ -170,9 +171,12 @@ function buildPlan({ subject, note, examTitle, examDate, examTime, minutes }) {
   const tasks = [...topicTasks, practice];
   D.tasks.save([...D.tasks.all(), ...tasks]);
 
-  const cards = topics.map((t, i) => ({
-    id: D.uid(), question: t.recallQuestion.replace(/^Fill the gap: /, ""), answer: t.answer, context: t.keyPoint,
-    topic: examTitle, subject, due: D.dueBefore(D.dayString(Math.min(i, 2)), examDate, true), interval: 0, testDate: examDate, autopilot: id,
+  // the same cards as the Coach's, a third of them on each of the first three days
+  let made = cardsFrom(note);
+  if (!made.length) made = topics.map((t) => ({ question: t.recallQuestion.replace(/^Fill the gap: /, ""), answer: t.answer, context: t.keyPoint }));
+  const cards = made.map(({ question, answer, context }, i) => ({
+    id: D.uid(), question, answer, context,
+    topic: examTitle, subject, due: D.dueBefore(D.dayString(Math.floor((i * 3) / made.length)), examDate, true), interval: 0, testDate: examDate, autopilot: id,
   }));
   D.cards.save([...D.cards.all(), ...cards]);
 

@@ -1,14 +1,14 @@
 // Spaced review, like the app's SpacedReviewView: the pile that's waiting with
 // one button to start, the week ahead, each subject's pile and every card; one
-// round (type or say the missing word, the browser checks it, missed cards
-// come back once), and a summary. The round is also used for the words of a
+// round (turn the card over, or write the answer and the browser checks it;
+// missed cards come back once), and a summary. The round is also used for the words of a
 // language path, and for words by ear.
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import { reviewDeck, strength, timeFor, STRENGTHS, STRENGTH_COLOR, ROUND_LIMIT } from "./deck.js";
 import { subjectStyle, subjectSymbol, subjectRow } from "./look.js";
 import { streakMoment } from "./streak.js";
-import { checkWhole, verdict } from "./cardmaker.js";
+import { checkWhole, goesOn, verdict } from "./cardmaker.js";
 import { esc, plural, capFirst, haptic, highlight, calm, openPage, askFirst, sayWord, hearButton, listener, canListen, listenProblemText, SPEAKER, weekColumns, SF } from "./ui.js";
 
 const ICON = {
@@ -28,6 +28,7 @@ const ICON = {
   bubble: SF.bubbleA,
   stack: SF.stack,
   chev: '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
+  write: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.200L16.200 4.600a2 2 0 0 1 2.800 0l.4.4a2 2 0 0 1 0 2.800L8.200 19 4 20ZM14.500 6.300l3.200 3.200"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
   gap: '<svg viewBox="0 0 28 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="butt"><path d="M2.4 7.6V6a3 3 0 0 1 3-3h1.8M20.8 3h1.8a3 3 0 0 1 3 3v1.6M25.6 16.4V18a3 3 0 0 1-3 3h-1.8M7.2 21H5.4a3 3 0 0 1-3-3v-1.6M10 3h3.2M15.2 3h3.2M10 21h3.2M15.2 21h3.2M2.4 10.4v3.2M25.6 10.4v3.2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><g style="stroke-width:1.8"><path d="M3.6 6.3h16.8M9 6V4.6c0-.9.6-1.5 1.5-1.5h3c.9 0 1.5.6 1.5 1.5V6M5.5 6.5l.8 12.6a2 2 0 0 0 2 1.9h7.4a2 2 0 0 0 2-1.9l.8-12.6"/><path style="stroke-width:1.5" d="m9.2 9.8.3 7.6M12 9.8v7.6M14.8 9.8l-.3 7.6"/></g></svg>',
@@ -37,6 +38,8 @@ const ICON = {
 };
 
 const BLANK = "_____";
+/** "flip" turns the cards over, like paper ones; "write" checks an answer */
+export const flipsCards = () => D.store.get("session.cardStyle", "flip") === "flip";
 const hasGap = (q) => q.includes(BLANK);
 const filled = (card) => esc(card.question).replace(BLANK, `<b class="rr-fill">${esc(card.answer)}</b>`);
 const questionHtml = (card) => esc(card.question).replace(BLANK, '<span class="rr-blank" aria-label="blank">?</span>');
@@ -86,7 +89,10 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
   const card = () => st.queue[0];
   const canCheck = () => card() && E.canCheck(card());
   // a card that asks for more than a word: the whole answer can be written
-  const canWrite = () => card() && !intro && !byEar && !card().language && !canCheck();
+  const canWrite = () => canFlip() && !canCheck();
+  // the words of a language are always written: that's how they're learned
+  const canFlip = () => Boolean(card()) && !intro && !byEar && !card().language;
+  const flips = () => canFlip() && flipsCards();
 
   const comesBack = () => {
     if (!st.missedOnce.has(card().id)) return "It comes back in a moment.";
@@ -135,23 +141,27 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       ${misheard ? '<button class="btn link" type="button" data-rr="count">I said it right — count it</button>' : ""}`;
   }
 
+  /** Turn the card, or answer it: a word is typed or said, a whole answer is written. */
+  function switcher() {
+    const all = [...(canFlip() ? [["flip", ICON.cycle, "Flip"]] : []), ...(canCheck() ? [["type", ICON.keyboard, "Type"], ...(canListen() ? [["say", ICON.mic, "Say"]] : [])] : [["type", ICON.write, "Write"]])];
+    if (all.length < 2) return "";
+    const now = flips() ? "flip" : canCheck() ? mode() : "type";
+    return `<div class="rr-modes" role="group" aria-label="How to answer">${all.map(([id, icon, name]) => `<button type="button" class="${id === now ? "on" : ""}" data-rr-mode="${id}" aria-pressed="${id === now}">${icon}<span>${name}</span></button>`).join("")}</div>`;
+  }
+  const flipper = () => `${switcher()}<button class="btn primary" type="button" data-rr="flip">${ICON.cycle}<span>Show answer</span></button>`;
+
   function pad() {
     const m = mode();
-    const switcher = canListen()
-      ? `<div class="rr-modes" role="group" aria-label="How to answer">
-          <button type="button" class="${m === "type" ? "on" : ""}" data-rr-mode="type" aria-pressed="${m === "type"}">${ICON.keyboard}<span>Type</span></button>
-          <button type="button" class="${m === "say" ? "on" : ""}" data-rr-mode="say" aria-pressed="${m === "say"}">${ICON.mic}<span>Say</span></button></div>`
-      : "";
     if (m === "say") {
       const status = st.problem ? listenProblemText(st.problem)
         : st.listening ? (st.hearing ? `I hear: “${esc(st.hearing)}”` : "Listening… say the missing word.")
         : "Tap the microphone and say the word.";
-      return `${switcher}<div class="rr-say">
+      return `${switcher()}<div class="rr-say">
         <button class="rr-mic ${st.listening ? "on" : ""}" type="button" data-rr="mic" aria-label="${st.listening ? "Stop listening" : "Say the answer"}">${st.listening ? ICON.stop : ICON.mic}</button>
         <p class="rr-status">${status}</p></div>
         <button class="btn link" type="button" data-rr="reveal">Show me the answer</button>`;
     }
-    return `${switcher}<form class="rr-type" data-rr-form>
+    return `${switcher()}<form class="rr-type" data-rr-form>
         <input id="rr-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Missing word" aria-label="The missing word from the card">
         <button class="btn primary" type="submit" disabled>${ICON.check}<span>Check</span></button></form>
       <button class="btn link" type="button" data-rr="reveal">Show me the answer</button>`;
@@ -159,7 +169,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
 
   // one button: it turns the card, and checks what was written if there's something
   const writeButton = () => (st.draft.trim() ? `${ICON.check}<span>Check</span>` : `${ICON.cycle}<span>Show answer</span>`);
-  const writer = () => `<form class="rr-write" data-rr-form>
+  const writer = () => `${switcher()}<form class="rr-write" data-rr-form>
       <textarea id="rr-whole" rows="4" maxlength="1200" placeholder="Write the whole answer" aria-label="Your answer">${esc(st.draft)}</textarea>
       <button class="btn primary" type="submit">${writeButton()}</button></form>
     <p class="rr-hint">Or say it in your head, then turn the card.</p>`;
@@ -187,22 +197,25 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     const fresh = st.drawn !== st.step;
     const turning = !fresh && shown && !!host.querySelector(".rr-card:not(.flipped)");
     st.drawn = st.step;
-    host.innerHTML = `<div class="rr ${intro ? "intro" : ""}">
+    const flip = flips();
+    host.innerHTML = `<div class="rr ${intro ? "intro" : ""} ${flip ? "flips" : ""}">
       ${intro ? `<p class="rr-count">${count}</p>` : `<div class="rr-top"><div class="rr-head"><span class="rr-title">${esc(title || (isPractice ? "PRACTICE" : "REVIEW"))}</span><span class="rr-count">${count}</span></div>
         <div class="rr-prog ${total > 14 ? "many" : ""}" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i class="${i < st.answers.length ? (st.answers[i] ? "ok" : "no") : i === st.answers.length ? "here" : ""}"></i>`).join("")}</div></div>`}
-      <div class="rr-card ${shown && !turning ? "flipped" : ""} ${fresh ? "fresh" : ""} ${canCheck() || canWrite() ? "" : "tall"} ${c.language ? "word" : ""}" style="--tint:${tint}">
+      <div class="rr-card ${shown && !turning ? "flipped" : ""} ${fresh ? "fresh" : ""} ${canCheck() || canWrite() ? "" : "tall"} ${c.language ? "word" : ""}" style="--tint:${tint}" ${flip ? "data-noswipe" : ""}>
         <div class="rr-inner">
           <div class="rr-face front" ${shown ? 'aria-hidden="true"' : ""}>${intro ? `<p class="rr-idea">Idea ${c.id + 1}</p>` : chip(c)}${byEar
             ? `<button class="rr-hear" type="button" data-hear="${esc(c.answer)}" data-hear-lang="${esc(c.language || "en")}" aria-label="Hear the word again" ${shown ? "disabled" : ""}>${SPEAKER}</button><p class="rr-q">Hear it, then write it.</p>`
             : `<p class="rr-q">${questionHtml(c)}</p>`}</div>
           <div class="rr-face back" ${shown ? "" : 'aria-hidden="true"'}>
-            ${intro ? "" : chip(c)}<p class="rr-a ${hasGap(c.question) ? "" : "long"} ${c.answer.length > 150 ? "text" : ""} ${shown?.found ? "marked" : ""}">${answerHtml(c, shown)}</p>${shown?.found ? `<p class="rr-mine"><small>You wrote</small>${esc(shown.attempt)}</p>` : ""}
+            ${intro ? "" : chip(c)}${goesOn(c.question) ? `<p class="rr-filled">${esc(c.question)}</p>` : ""}<p class="rr-a ${hasGap(c.question) ? "" : "long"} ${c.answer.length > 150 ? "text" : ""} ${shown?.found ? "marked" : ""}">${answerHtml(c, shown)}</p>${shown?.found ? `<p class="rr-mine"><small>You wrote</small>${esc(shown.attempt)}</p>` : ""}
             ${intro ? `<p class="rr-filled">${context(c)}</p>` : hasGap(c.question) ? `<p class="rr-filled">${filled(c)}</p>` : ""}
           </div>
-        </div>
+        </div>${flip ? '<span class="rr-sorts yes" aria-hidden="true">Got it</span><span class="rr-sorts no" aria-hidden="true">Not yet</span>' : ""}
       </div>
       <div class="rr-below">
-        ${shown ? `${banner(shown)}${c.language ? hearButton(c.answer, c.language) : ""}${actions(shown)}`
+        ${shown && flip ? `${actions(shown)}<p class="rr-hint">Or swipe the card: right if you had it, left if not.</p>`
+          : shown ? `${banner(shown)}${c.language ? hearButton(c.answer, c.language) : ""}${actions(shown)}`
+          : flip ? flipper()
           : canCheck() ? pad()
           : canWrite() ? writer()
           : `${intro ? "" : '<p class="rr-hint">Say the answer in your head, then turn the card over.</p>'}<button class="btn primary" type="button" data-rr="flip">${ICON.cycle}<span>Show answer</span></button>`}
@@ -212,6 +225,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       cardEl.getBoundingClientRect(); // drawn face up first, so there is something to turn
       cardEl.classList.add("flipped");
     }
+    if (flip) swipes(host.querySelector(".rr-card"));
     const input = host.querySelector("#rr-input");
     if (input) {
       const submit = host.querySelector("[data-rr-form] button");
@@ -233,6 +247,53 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
       st.said = st.step;
       setTimeout(() => { if (card() === c && !st.shown && host.isConnected) sayWord(c.answer, c.language); }, 450);
     }
+  }
+
+  /** The card follows the finger: turned over it goes right (had it) or left (not yet), before that a swipe turns it. */
+  function swipes(el) {
+    let drag = null;
+    const place = (x) => {
+      el.style.transform = x ? `translateX(${x.toFixed(1)}px) rotate(${(x / 24).toFixed(2)}deg)` : "";
+      const share = st.shown ? Math.min(1, Math.abs(x) / 110) : 0;
+      el.style.setProperty("--yes", x > 0 ? share.toFixed(3) : 0);
+      el.style.setProperty("--no", x < 0 ? share.toFixed(3) : 0);
+    };
+    el.addEventListener("pointerdown", (e) => { if (e.isPrimary && !e.button && !el.classList.contains("goes")) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, at: 0, v: 0, t: e.timeStamp, on: false }; });
+    el.addEventListener("pointermove", (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.on) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+        drag.on = true;
+        el.classList.remove("fresh");
+        el.classList.add("held");
+        try { el.setPointerCapture(e.pointerId); } catch { /* fine */ }
+      }
+      drag.v = 0.6 * ((dx - drag.at) / Math.max(1, e.timeStamp - drag.t)) + 0.4 * drag.v;
+      drag.t = e.timeStamp;
+      drag.at = dx;
+      place(st.shown ? dx : dx * 0.3);
+    });
+    const end = (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const { on, at, v } = drag;
+      drag = null;
+      if (!on) return;
+      el.classList.remove("held");
+      // the click that comes after a swipe isn't a tap
+      st.swipedAt = Date.now();
+      const far = at + v * 160;
+      if (e.type === "pointerup" && !st.shown && Math.abs(at) > 40) { place(0); haptic(8); reveal({ kind: "selfCheck" }); return; }
+      if (e.type !== "pointerup" || !st.shown || Math.abs(far) < 110 || far * at < 0) { place(0); return; }
+      haptic(at > 0 ? 18 : 8);
+      const step = st.step;
+      el.classList.add("goes");
+      place(Math.sign(at) * (innerWidth * 0.75 + el.offsetWidth / 2));
+      setTimeout(() => { if (st.step === step && host.isConnected) next(at > 0); }, calm() ? 0 : 200);
+    };
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
   }
 
   function reveal(result) {
@@ -308,12 +369,21 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     const m = e.target.closest("[data-rr-mode]");
     if (m) {
       listener.cancel();
-      D.store.set("session.answerMode", m.dataset.rrMode);
+      const chosen = m.dataset.rrMode;
+      if (canFlip()) D.store.set("session.cardStyle", chosen === "flip" ? "flip" : "write");
+      if (chosen !== "flip" && canCheck()) D.store.set("session.answerMode", chosen);
       st.listening = false; st.problem = "";
       render();
       return;
     }
     const b = e.target.closest("[data-rr]");
+    const tapped = !b && e.target.closest(".rr-card");
+    if (tapped && flips()) {
+      if (Date.now() - (st.swipedAt || 0) < 350) return;
+      // and once more to read the question again
+      if (st.shown) tapped.classList.toggle("flipped"); else reveal({ kind: "selfCheck" });
+      return;
+    }
     // a card without a gap turns over with a tap on it too
     if (!b && !st.shown && !canCheck() && e.target.closest(".rr-card")) { if (canWrite()) checkWritten(); else reveal({ kind: "selfCheck" }); return; }
     if (!b) return;
@@ -433,7 +503,7 @@ export function openReview({ subject = null, startsNow = false } = {}) {
     const title = !d.cards.length ? "No cards yet" : !due.length ? "You’re caught up" : due.length === 1 ? "1 card is back" : `${due.length} cards are back`;
     const subtitle = !d.cards.length ? "The First Two Minutes makes three from a page of notes. You can also write one yourself."
       : due.length > ROUND_LIMIT ? `The first ${ROUND_LIMIT} now, the rest after. ${timeFor(ROUND_LIMIT)}.`
-      : due.length || !next ? `${timeFor(due.length)}. Your browser checks what you write.`
+      : due.length || !next ? `${timeFor(due.length)}. ${flipsCards() ? "Answer in your head, then turn the card." : "Your browser checks what you write."}`
       : `Next review ${reviewDay(next.day)} · ${cardCount(next.count)}.`;
     const soonest = d.cards.slice().sort((a, b) => a.due.localeCompare(b.due))[0];
     const head = `<div class="rv-head"><p class="rv-name">Review${subject ? ` · ${esc(subject)}` : ""}</p><h2 class="big-title" tabindex="-1">${esc(title)}</h2><p class="muted lead">${esc(subtitle)}</p></div>`;
@@ -631,7 +701,7 @@ export function openCardComposer(subject, onSaved, card = null) {
   function hints(body = page.body) {
     const gap = hasGap(st.q);
     body.querySelector('[data-cc="gap"]').hidden = gap;
-    body.querySelector("[data-foot]").textContent = gap ? "The answer goes in the gap. SESSION checks what you write." : "With a gap, SESSION checks the missing word. Without one, you write the whole answer.";
+    body.querySelector("[data-foot]").textContent = gap ? "The answer goes in the gap." : "The question is on the front, the answer on the back.";
     body.querySelector('[data-k="a"]').placeholder = gap ? "The missing word" : "Write the answer in your own words";
   }
   page.setActionEnabled(ready());

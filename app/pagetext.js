@@ -14,23 +14,24 @@ export function showProblem(el, text) {
   el.hidden = !text;
 }
 
-/** Camera, photo or file, like OwnNotesMenu in the app. A photo goes to `onPhoto` (null for the camera), any other file to `onFile`; `more` is a list of `{title, run}`. */
+/** Camera, photo or file, like OwnNotesMenu in the app. A picture goes to `onPhoto`, any other file to `onFile`; `more` is a list of `{title, run}`. */
 export async function choosePage({ title, fileLabel, accept, onPhoto, onFile, more = [] }) {
   const choice = await glassDialog({ title, buttons: ["Scan with the camera", "Choose a photo", fileLabel, ...more.map((m) => m.title)] });
   more[choice - 3]?.run();
-  if (choice === 0) onPhoto(null);
+  if (choice === 0) pickFile("image/*", onPhoto, true);
   if (choice === 1) pickFile("image/*", onPhoto);
   if (choice === 2) pickFile(accept, (file) => (file.type.startsWith("image/") ? onPhoto(file) : onFile(file)));
 }
 
 /** The system's file picker, for one file. */
-export const pickFile = (accept, onPick) => pickFiles(accept, ([file]) => { if (file) onPick(file); }, false);
-/** For any number of them; an empty list when it's closed without choosing. */
-export function pickFiles(accept, onPick, multiple = true) {
+export const pickFile = (accept, onPick, camera = false) => pickFiles(accept, ([file]) => { if (file) onPick(file); }, false, camera);
+/** For any number of them; an empty list when it's closed without choosing. `camera`: a phone opens it straight away. */
+export function pickFiles(accept, onPick, multiple = true, camera = false) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = accept;
   input.multiple = multiple;
+  if (camera) input.setAttribute("capture", "environment");
   input.hidden = true;
   input.addEventListener("change", () => { const files = [...input.files]; input.remove(); onPick(files); });
   input.addEventListener("cancel", () => { input.remove(); onPick([]); });

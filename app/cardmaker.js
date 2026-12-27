@@ -1,11 +1,14 @@
-// Cards from notes (CoachCards in the app). A card either leaves one word out,
-// or asks for the whole answer: the term on the front, what it means on the back.
+// Cards from notes (CoachCards in the app). A card has a question on the front
+// and the whole answer on the back; one that leaves a word out only for whoever
+// asks for it.
 import * as E from "./engine.js";
 import { topicsFrom, withoutBullet } from "./autopilot.js";
+import { datedPair, isDate, isMonth, timelineOf, together } from "./timeline.js";
 import { flat, words, same, isTypo, isHungarian, LEANS, SMALL, SMALL_HUNGARIAN } from "./coachtext.js";
 
 // ---------- a page of terms ----------
-export const MAX_CARDS = 24;
+export const MAX_CARDS = 40;   // at once; "more cards" goes on with the rest
+export const ALL_CARDS = 200;
 const letters = (t) => /\p{L}/u.test(t);
 /** "Term : what it means", or "Term – what it means" */
 function pairIn(line, anyDash) {
@@ -18,58 +21,94 @@ function pairIn(line, anyDash) {
 const shortened = (t) => (t.length <= 420 ? t : `${t.slice(0, 420).replace(/\s+\S*$/, "")}…`);
 const ends = (t) => /[.!?;:]["”’)]?$/.test(t);
 
-/** The terms of a page made of them, each with all that's written about it. Empty for any other page. */
+/** The terms (or the dates) of a page made of them, each with all that's written about it. Empty for any other page. */
 export function termsIn(lines) {
-  const clean = lines.map((l) => withoutBullet(l).trim());
-  if (E.vocabularyPairs(clean.filter(Boolean))) return [];
+  const page = lines.map((l) => withoutBullet(l).trim());
+  const dates = timelineOf(page);
+  const clean = dates || page;
+  if (!dates && E.vocabularyPairs(clean.filter(Boolean))) return [];
   const found = [];
-  let open = null, used = 0, all = 0;
+  let open = null, used = 0, all = 0, last = "";
   for (const line of clean) {
     if (!line) { open = null; continue; }
     all += 1;
-    const pair = pairIn(line, true);
+    const pair = datedPair(line, Boolean(dates), Boolean(dates)) || pairIn(line, true);
     const heading = !pair && line.match(/^(\S.{1,59}):$/u);
     if (pair) { found.push(open = pair); used += 1; }
-    else if (heading && letters(heading[1])) open = { term: heading[1].trim(), meaning: "" };
-    else if (open && (!open.meaning || !ends(open.meaning) || /^\p{Ll}/u.test(line))) {
-      // a line that was only cut in two, or what stands under "Term:"
+    else if (heading && (letters(heading[1]) || isDate(heading[1]))) open = { term: heading[1].trim(), meaning: "" };
+    // what stands under "Term:", or a line that was only cut in two: that one was a long line
+    else if (open && (!open.meaning || /^\p{Ll}/u.test(line) || (!ends(open.meaning) && last.length >= 45))) {
       if (!open.meaning) found.push(open);
       open.meaning = `${open.meaning} ${line}`.trim();
       used += 1;
     } else open = null;
+    last = line;
   }
-  const seen = new Set();
-  const terms = found.filter((t) => { const key = flat(t.term); return !seen.has(key) && seen.add(key); });
-  return terms.length >= 3 && used >= all * 0.5 ? terms : [];
+  const terms = new Map();
+  for (const t of found) {
+    const key = flat(t.term), had = terms.get(key);
+    if (!had) terms.set(key, t);
+    else if (isDate(t.term)) had.meaning = together(had.meaning, t.meaning);
+  }
+  return terms.size >= 3 && used >= all * 0.5 ? [...terms.values()] : [];
 }
 
 // ---------- the cards ----------
-const linesOf = (doc) => String(doc.text).slice(0, 15000).split(/\r?\n/);
+const linesOf = (doc) => String(doc.text).slice(0, 40000).split(/\r?\n/);
+/** Whether there's more on the page than a round of cards */
+export const termCount = (doc) => termsIn(linesOf(doc)).length;
 
 /**
- * `[{question, answer, context, shown}]`; `style` is "whole", "gap" or null. A page
- * of terms asks for the whole answer by itself: that's how it's learned.
+ * `[{question, answer, context, shown}]`; `style` is "whole", "gap" or null. Without
+ * a wish it's the whole answer: one missing word teaches one word.
  */
 export function cardsFrom(doc, style = null, count = null) {
   const terms = style === "gap" ? [] : termsIn(linesOf(doc));
   if (terms.length) return terms.slice(0, count || MAX_CARDS).map((t) => whole(t.term, shortened(t.meaning)));
-  // "This is called inertia" says nothing on a card of its own
-  const topics = mostOf(topicsFrom(doc.text, doc.title, count || 6), (t) => !LEANS.has(words(t.keyPoint)[0]?.plain));
-  if (style !== "whole") return topics.map((t) => ({ question: t.recallQuestion.replace(/^Fill the gap: /, ""), answer: t.answer, context: t.keyPoint, shown: { q: t.recallQuestion, a: t.keyPoint } }));
+  // "This is called inertia" says nothing on a card of its own, nor does advice that isn't from the page
+  const page = flat(doc.text);
+  const real = topicsFrom(doc.text, doc.title, Math.min(count || 6, 24)).filter((t) => page.includes(flat(t.keyPoint.slice(0, 60)).trim()));
+  const topics = mostOf(real, (t) => !LEANS.has(words(t.keyPoint)[0]?.plain));
+  if (style === "gap") return topics.map((t) => ({ question: t.recallQuestion.replace(/^Fill the gap: /, ""), answer: t.answer, context: t.keyPoint, shown: { q: t.recallQuestion, a: t.keyPoint } }));
   const seen = new Set();
-  return mostOf(topics, isIdea).map((t) => {
-    const pair = pairIn(t.keyPoint, false);
-    return pair ? whole(pair.term, pair.meaning) : whole(`Explain “${t.title}” in your own words.`, t.keyPoint);
-  }).filter((c) => !seen.has(c.question) && seen.add(c.question));
+  return mostOf(topics, (t) => !isExample(t.keyPoint)).map(wholeCard).filter((c) => !seen.has(flat(c.question)) && seen.add(flat(c.question)));
 }
 const mostOf = (all, isGood) => { const good = all.filter(isGood); return good.length >= Math.min(2, all.length) ? good : all; };
-/** "Friction is…" is an idea to explain; "A book on a table stays still" is only an example of one */
-function isIdea({ title, keyPoint }) {
+/** "Friction is…" is an idea; "A book on a table stays still" is only an example of one */
+const isExample = (text) => /^ an? /.test(flat(text)) && !isHungarian(text) && !/ (?:is|are|means|was|were) /.test(flat(text));
+
+const DEFINES = / (?:is|are|was|were|means|says|states|describes|explains|links|olyan|azt jelenti|az a|az az|nevezzuk|hivjuk) /;
+const HUNGARIAN_TERM = /^az?\s+(\p{L}[\p{L} -]{2,34}?)\s+(?:olyan\s|azt jelenti|az az?\s|nem más|az?\s+\p{L}+\s+azon\s)/iu;
+/** A sentence as a card: what it's about, or the date it starts with, on the front; else its first half */
+function wholeCard({ title, keyPoint }) {
+  const pair = datedPair(keyPoint, true) || pairIn(keyPoint, false);
+  if (pair) return whole(pair.term, pair.meaning);
+  const term = keyPoint.match(HUNGARIAN_TERM)?.[1];
+  if (term) return whole(term.charAt(0).toUpperCase() + term.slice(1), keyPoint);
   const [text, name] = [flat(keyPoint), flat(title)];
-  const start = [" a", " an", " the", " az", " egy", ""].find((article) => text.startsWith(`${article}${name}`));
-  if (start === undefined) return Boolean(pairIn(keyPoint, false));
-  return !(start === " a" || start === " an") || isHungarian(keyPoint) || /\b(?:is|are|means|was|were)\b/.test(text);
+  const starts = [" a", " an", " the", " az", " egy", ""].some((article) => text.startsWith(`${article}${name}`));
+  if (starts && title.split(/\s+/).length <= 5 && DEFINES.test(` ${text.slice(text.indexOf(name) + name.length).trim().split(" ").slice(0, 3).join(" ")} `)) return whole(title, keyPoint);
+  const at = halfway(keyPoint);
+  return at ? whole(`${keyPoint.slice(0, at).trim().replace(/[,;:–—-]$/, "")}…`, keyPoint.slice(at).trim()) : whole(title, keyPoint);
 }
+/** Where a sentence can be cut in two: near the middle, best after a comma, never inside a date or after "the" */
+function halfway(sentence) {
+  const starts = [...sentence.matchAll(/\S+/g)];
+  if (starts.length < 5) return 0;
+  let best = 0, least = Infinity;
+  for (let i = 2; i <= starts.length - 2; i += 1) {
+    const before = starts[i - 1][0], after = starts[i][0], plain = words(before)[0]?.plain || "";
+    let cost = Math.abs(i / starts.length - 0.5);
+    if (/[,;:]$/.test(before)) cost -= 0.25;
+    else if (SMALL.has(plain) || SMALL_HUNGARIAN.has(plain) || plain.length < 3) cost += 0.4;
+    if (/^(?:az?|the|an?)$/i.test(after)) cost -= 0.1;
+    if (/\d\.?$/.test(before) || (/^\d/.test(after) && isMonth(before)) || (isMonth(after) && /\d/.test(before))) cost += 1;
+    if (cost < least) [best, least] = [starts[i].index, cost];
+  }
+  return best;
+}
+/** "A Monarchia egy hónappal később…" goes on with its answer */
+export const goesOn = (question) => question.endsWith("…");
 const whole = (question, answer) => ({ question, answer, context: "", shown: { q: question, a: answer } });
 /** The cards that are about these words; all of them when none is. */
 export function cardsAbout(cards, topic) {
