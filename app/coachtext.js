@@ -58,7 +58,7 @@ const HUNGARIAN_ENDINGS = set("t k ok ek ak ot et at ket kat nek nak ben ban bol
 // …and puts others in front of it: "aláír" and "írták alá", "megszilárdul"
 const HUNGARIAN_PREFIXES = "vissza hozza letre ossze vegig meg ala el ki be fel le at ra".split(" ");
 const bare = (word) => { const prefix = HUNGARIAN_PREFIXES.find((p) => word.startsWith(p) && word.length - p.length >= (p.length > 2 && p !== "fel" ? 3 : 4)); return prefix ? word.slice(prefix.length) : word; };
-const sameStart = (a, b, hungarian) => {
+export const sameStart = (a, b, hungarian) => {
   if (a === b) return true;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   if (short.length < 3 || !long.startsWith(short)) return false;

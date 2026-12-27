@@ -13,6 +13,20 @@ export const list = (text) => {
 const MAKE = list(`make makes making made create* build* generat* turn turned convert* write prepar* produc* give design* extract*
   csinal* keszit* keszits* gyart* general* alakit* atalakit* irj* ird* adj* adnal* rakj* rakd* tegy* tedd* hozz* osszeallit* kigyujt*`);
 const WANT = list(`need want wants wanna like get can could kell* szeretn* akar* kernek kerek kerem kerlek legyen* lehet* lehessen tudnal* tudsz* hasznalj*`);
+// "Mi a lényeg ebben?", "What matters most here?": the whole page is meant, not one thing on it
+const ESSENCE = list(`lenyeg* legfontosabb* fontos fontosak important matter matters gist takeaway takeaways essential essentials`);
+const PAGE = list(`anyag* tananyag* jegyzet* szoveg* lecke* fajl* file* dokumentum* pdf* oldal* tetel* tankonyv* note notes page pages text material lesson chapter`);
+const AROUND = list(`mi mik mit miket ez ezt ezek ezeket ebben ebbol ennek errol az a azt is itt benne belole most meg csak kerlek legyszi le el ki ossze nekem szamomra szedd szedj szednad gyujtsd gyujts gyujtsed emeld emelj keresd talald mondd mondj mondanad ird irj add adj mutasd foglald szol szolna van volt leg resz* dolog dolgok dolgot dolgokat gondolat* pont* informacio* tudnom tudni tudnivalo* kell kellene erdemes
+  what which is are was the most in here from this that these those out of my it its to about know do does i we need should will be point points idea ideas thing things part parts bit bits info information main key big biggest really actually tell me show find give get list pull pick out please can could you megtanulnom megtanulni learn`);
+export function asksForEssence(flat) {
+  const words = flat.trim().split(" "), has = (phrases) => phrases.some((p) => flat.includes(` ${p} `));
+  const isAsked = words.some(ESSENCE)
+    || has(["main point", "main points", "main idea", "main ideas", "key point", "key points", "main things"])
+    || (has(["kell tudnom", "kell tudni", "kell megtanulnom", "kell megtanulni", "need to know", "need to learn", "should i know"]) && words.some((w) => PAGE(w) || ["ebbol", "errol", "belole", "this", "here", "it"].includes(w)));
+  // "Is it important?" asks about what was said before
+  if (["is", "are", "was", "does", "why", "how", "miert"].includes(words[0])) return false;
+  return isAsked && words.every((w) => ESSENCE(w) || PAGE(w) || AROUND(w));
+}
 const CHANGE = list(`change* switch* put add redo rather instead valtoztat* cserel* atir* modosit* javits* helyett inkabb`);
 const AGAIN = list(`more another again additional extra new different other others further tobb* meg megint ujra uj ujat ujakat ujabb* mas masik* masok* masfajta tovabbi*`);
 const QUESTION = list("how what why when who where which whose is are was were does did do has have miert hogyan hogy mi mit mik mikor ki kik hol melyik melyek mennyi hany milyen van vannak");
@@ -140,7 +154,7 @@ export function read(messages, named = null) {
   const isBare = p.every((w) => isKnown(w) || w.length < 3);
   // "még", "more", "another": what was made last, once more
   if (!tool && !isLong && !asksSomething && more && isBare && ["flashcards", "quiz", "practiceExam"].includes(made)) tool = made;
-  return { tool, style, count, more: more && tool === "flashcards" && cardsBefore, toReview, topic: tool === "flashcards" || tool === "quiz" ? topicOf(p, isKnown) : [], isBare, made };
+  return { tool, style, count, more: more && tool === "flashcards" && cardsBefore, toReview, topic: ["flashcards", "quiz", "outline"].includes(tool) ? topicOf(p, isKnown) : [], isBare, made };
 }
 
 /** How the cards should ask, as it was said last in this conversation; null when it never was. */

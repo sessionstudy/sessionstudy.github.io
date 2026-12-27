@@ -5,10 +5,11 @@ import * as E from "./engine.js";
 import * as D from "./data.js";
 import { topicsFrom, withoutBullet } from "./autopilot.js";
 import { ALL_CARDS, MAX_CARDS, cardsAbout, cardsFrom, isWhole, termCount } from "./cardmaker.js";
-import { isRequest, lastMade, read as readRequest, styleSaid } from "./request.js";
+import { asksForEssence, isRequest, lastMade, read as readRequest, styleSaid } from "./request.js";
 import { LEANS, flat as flatOf, has as hasWords, words as coachWords, same as sameStem } from "./coachtext.js";
 import { answer as brainAnswer, honest, topicsOf as topicsIn, exampleFrom, hasOwnContent, goesOn, kindOf } from "./brain.js";
 import { ideasOn, studyHelp } from "./study.js";
+import { essentials, outlineText } from "./outline.js";
 import { mathsAnswer } from "./maths.js";
 
 // eye.fill, and eye.slash.fill once the answers are open
@@ -50,7 +51,7 @@ export function inferTool(text) {
   if (!isQuestion && has(["exam", "test", "worksheet", "dolgozatot", "vizsgat", "tesztet"])
     && has(["build", "create", "generate", "make", "prepare", "write", "give me", "csinalj", "keszits", "irj", "adj"])) return "practiceExam";
   if (has(["outline", "outlines", "vazlat", "vazlatot", "vazlata"])) return "outline";
-  if (has(["summarize", "summarise", "summary", "sum up", "key ideas", "essential ideas", "osszefoglalo", "osszefoglalot", "osszefoglalas", "osszefoglalast", "foglald ossze", "osszefoglalnad", "osszegezd"])) return "summary";
+  if (has(["summarize", "summarise", "summary", "sum up", "key ideas", "essential ideas", "osszefoglalo", "osszefoglalot", "osszefoglalas", "osszefoglalast", "foglald ossze", "osszefoglalnad", "osszegezd"]) || asksForEssence(flat)) return "summary";
   if (has(["flashcard", "flashcards", "flash card", "flash cards", "memory card", "memory cards", "tanulokartya", "tanulokartyak", "tanulokartyakat", "szokartyak", "szokartyakat", "kartyakat",
     "fogalomkartya", "fogalomkartyat", "fogalomkartyak", "fogalomkartyakat", "fogalom kartya", "fogalom kartyat", "fogalom kartyak", "fogalom kartyakat", "tanulokartyat", "szokartya", "szokartyat",
     "concept card", "concept cards", "study card", "study cards", "make cards", "create cards", "cards from", "cards of", "csinalj kartyat", "keszits kartyat", "kerdes valasz kartya", "kerdes valasz kartyak"])) return "flashcards";
@@ -253,8 +254,10 @@ function structureOf(lines) {
 }
 
 // ---------- the tools' answers ----------
-function outline(doc) {
+function outline(doc, messages = []) {
   const lines = linesOf(doc);
+  const made = E.vocabularyPairs(lines) ? null : outlineText(doc.text, doc.title, messages.length ? requestIn(messages).topic : []);
+  if (made) return `SMART OUTLINE — ${doc.title}\n\n${made}`;
   const st = structureOf(lines);
   const topic = E.topic(lines);
   const head = `SMART OUTLINE — ${doc.title}\n\nTopic: ${topic === "your notes" ? doc.title : topic}`;
@@ -270,7 +273,9 @@ function outline(doc) {
 
 const numbered = (list, gap = "\n") => list.map((t, i) => `${i + 1}. ${t}`).join(gap);
 
-const summary = (doc) => `ESSENTIAL SUMMARY — ${doc.title}\n\n${numbered(topicsFrom(doc.text, doc.title, 4).map((t) => t.keyPoint))}\n\nMemory check: which two ideas are easiest to confuse, and how are they different?`;
+/** What a summary holds: one sentence from each part of a long page, or its four ideas */
+const mattersOn = (doc) => (E.vocabularyPairs(linesOf(doc)) ? null : essentials(doc.text, 6)) || topicsFrom(doc.text, doc.title, 4).map((t) => t.keyPoint);
+const summary = (doc) => `ESSENTIAL SUMMARY — ${doc.title}\n\n${numbered(mattersOn(doc))}\n\nMemory check: which two ideas are easiest to confuse, and how are they different?`;
 
 /** The cards the messages ask for: how they should ask, how many, what about, and only new ones for "more". */
 function cardsWanted(doc, messages) {
@@ -499,7 +504,8 @@ const OVERVIEW = ["this about", "these about", "it about", "they about", "notes 
   "main idea", "main ideas", "main point", "main points", "most important", "important here", "big picture", "in here", "gist",
   "mirol szol", "mirol szolnak", "a lenyeg", "a lenyege", "legfontosabb", "fo gondolat", "mi van benne"];
 const WHOLE = ["everything", "all", "whole", "note", "notes", "page", "pages", "file", "files", "text", "document", "material", "slides",
-  "mindent", "jegyzet", "jegyzetet", "jegyzetem", "jegyzetemet", "jegyzeteket", "egeszet", "oldalt"];
+  "mindent", "jegyzet", "jegyzetet", "jegyzetem", "jegyzetemet", "jegyzeteket", "egeszet", "oldalt",
+  "ebben", "ebbol", "szoveg", "szoveget", "szovegben", "szovegbol", "anyag", "anyagot", "anyagban", "anyagbol", "tananyag", "tananyagot", "tananyagban", "tananyagbol", "jegyzetben", "jegyzetbol", "lecke", "leckeben", "fajl", "fajlban", "dokumentum", "dokumentumban", "oldal", "oldalon", "tetel", "tetelben"];
 
 /** "Explain these notes", or "explain this" with nothing said before */
 function wantsWholePage(question, earlier) {
@@ -582,7 +588,7 @@ function offlineReply(prompt, attachment, tool, messages, cards = null) {
     if (!primary) return MISSING;
     if (selected === "flashcards" && !cards) cards = cardsWanted(primary, messages);
     if (cards && !cards.length) return cardsShown(messages).length ? NO_MORE_CARDS : NO_CARDS;
-    const text = MAKERS[selected](primary, cards);
+    const text = selected === "outline" ? outline(primary, messages) : MAKERS[selected](primary, cards);
     const hide = ["do not show the answer", "don't show the answer", "hide the answer", "without answer", "questions only", "not show answers", "answers later"].some((p) => prompt.toLowerCase().includes(p));
     const at = text.indexOf("\n\nMARKING GUIDE");
     return hide && at > 0 ? `${text.slice(0, at)}\n\nAnswers are hidden for now. Ask me to reveal and mark them when you finish.` : text;

@@ -4,6 +4,7 @@
 // they're put, as long as the message isn't about a subject of its own.
 import * as E from "./engine.js";
 import { list } from "./request.js";
+import { essentials } from "./outline.js";
 import { termsIn } from "./cardmaker.js";
 import { flat, words, has, isHungarian, LEANS, SMALL, SMALL_HUNGARIAN } from "./coachtext.js";
 import { concepts, conceptsIn } from "./facts.js";
@@ -82,6 +83,8 @@ export function ideasOn(doc, count) {
   const lines = String(doc.text).slice(0, 15000).split(/\r?\n/).map(withoutBullet);
   const terms = termsIn(lines);
   if (terms.length) return terms.slice(0, count).map((t) => ({ text: `**${t.term}**: ${t.meaning}`, term: t.term, example: null, concept: null }));
+  const matters = E.vocabularyPairs(lines) ? null : essentials(doc.text, count);
+  if (matters) return matters.map((text) => ({ text, term: null, example: null, concept: conceptAt(text) }));
   const units = E.sentenceUnits(lines).map((u) => u.text);
   const isIdea = (idea) => !leansBack(idea.sentence) && !isExampleLine(idea.sentence);
   let ideas = [];
