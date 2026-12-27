@@ -197,7 +197,7 @@ function contextLine() {
 
 const SPIN = '<span class="cs-spin" aria-hidden="true"></span>';
 function notesTitle() {
-  if (c.reading) return c.reading.total === 1 ? "Reading it on this device…" : `Reading ${c.reading.n} of ${c.reading.total} on this device…`;
+  if (c.reading) return c.reading.arriving || c.reading.total === 1 ? "Reading it on this device…" : `Reading ${c.reading.n} of ${c.reading.total} on this device…`;
   if (c.files.length > 1) return `${c.files.length} files, read together`;
   return c.notes ? c.notes.title : "Choose notes, photos or files";
 }
@@ -270,7 +270,7 @@ function actionBar() {
   if (!started() && !c.reading && !c.notes) return "";
   const chip = (attr, icon, label, on = "") => `<button class="cchip ${on}" type="button" ${attr}>${icon}<span>${label}</span></button>`;
   return `<div class="coach-chips" role="group" aria-label="Study tools">
-    ${c.reading ? `<span class="cchip on" role="status">${SPIN}<span>${c.reading.total === 1 ? "Reading…" : `Reading ${c.reading.n} of ${c.reading.total}…`}</span></span>`
+    ${c.reading ? `<span class="cchip on" role="status">${SPIN}<span>${c.reading.arriving ? c.reading.arriving : c.reading.total === 1 ? "Reading…" : `Reading ${c.reading.n} of ${c.reading.total}…`}</span></span>`
       : c.files.length > 1 ? chip('data-coach="files" aria-haspopup="menu"', ICON.files, `${c.files.length} files`, "on")
       : chip('data-coach="notes"', c.notes ? fileIcon(c.notes) : ICON.docPlus, c.notes ? esc(c.notes.title) : "Choose notes", c.notes ? "on" : "")}
     ${c.quiz ? chip('data-coach="skip"', ICON.skip, "Skip") + chip('data-coach="stop-quiz"', ICON.stop, "Stop quiz")
@@ -440,7 +440,15 @@ async function upload(picked, adding) {
   // "Which notes?" changes what's open, but files picked one after the other stay together
   const open = adding ? c.files : c.files.filter((f) => !f.stored);
   const round = ++c.uploads;
-  const { docs, problems, shortened } = await readFiles(picked, { onStep(n, total) { if (round === c.uploads) { c.reading = { n, total }; renderCoach(); } } });
+  const { docs, problems, shortened } = await readFiles(picked, {
+    still: () => round === c.uploads,
+    onStep(n, total) { if (round === c.uploads) { c.reading = { n, total }; renderCoach(); } },
+    // the first photo brings the reader along: every tenth of the way is shown
+    onArriving(text) {
+      const next = text.replace(/\d(?=%)/, "0");
+      if (round === c.uploads && c.reading && next !== (c.reading.arriving || "")) { c.reading.arriving = next; renderCoach(); }
+    },
+  });
   if (round !== c.uploads) return;
   c.reading = null;
   if (docs.length) {

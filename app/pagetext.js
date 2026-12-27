@@ -1,7 +1,8 @@
-// The text of a page: a scan, a photo or a document. A browser can't read a
-// photo by itself, but the phone can: its text is copied from the picture, or
-// scanned straight into the box. A PDF's own text is read here.
+// The text of a page: a scan, a photo or a document. A photo is read here, on
+// this device, like in the app. When it's too hard to read, the page opens:
+// its text can be put right, or copied from the picture with the phone.
 import { esc, openPage, glassDialog } from "./ui.js";
+import { readPhoto } from "./ocr.js";
 
 const ICON = {
   paste: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H6.5A1.5 1.5 0 0 0 5 6.5v12A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 17.5 5H15M9 3.5h6v3H9zM9 11.5h6M9 15h4"/></svg>',
@@ -39,16 +40,48 @@ export function pickFiles(accept, onPick, multiple = true, camera = false) {
   input.click();
 }
 
-/** `check` gives what's wrong with the text, or nothing; then `onText` gets it. `onClosed` runs however it closes. */
-export function openPageText({ photo, titles, what, placeholder, button, check, onText, onClosed }) {
+// ---------- a photo, read by itself ----------
+const SURE = 70;
+/** What to show while the reader is on its way, the first time only. */
+const arriving = (part) => (part < 1 ? `Getting ready… ${Math.round(part * 100)}%` : "");
+// for places with nothing of their own to show that a photo is being read
+function pill() {
+  const el = document.createElement("div");
+  el.className = "read-pill";
+  el.setAttribute("role", "status");
+  el.innerHTML = '<i class="cs-spin" aria-hidden="true"></i><span></span>';
+  const say = (text) => { const next = text || "Reading the photo…"; if (el.lastChild.textContent !== next) el.lastChild.textContent = next; };
+  say("");
+  document.body.append(el);
+  return { say, close: () => el.remove() };
+}
+/** Reads the photo and goes straight on with its text. Only when that isn't enough, or not sure, does the page of `openPageText` open.
+ *  `columns` for word lists; `onStep` gets what to show while the reader arrives, "" once it reads; `still` says if anyone is waiting. */
+export async function readPage({ photo, columns = false, onStep, onRead = () => {}, still = () => true, ...page }) {
+  const own = onStep ? null : pill();
+  const tell = onStep || own.say;
+  let read = null;
+  try { read = await readPhoto(photo, { columns, onPart: (part) => tell(arriving(part)) }); } catch { /* no signal the first time, an old browser, a picture it can't open */ }
+  own?.close();
+  onRead();
+  if (!still()) { page.onClosed?.(); return; }
+  const lines = read?.lines || [];
+  if (lines.length && read.sure >= SURE && !page.check(lines)) { page.onText(lines); page.onClosed?.(); return; }
+  openPageText({ photo, found: lines, ...page });
+}
+
+/** `check` gives what's wrong with the text, or nothing; then `onText` gets it. `found` is what could be read of the photo. `onClosed` runs however it closes. */
+export function openPageText({ photo, found = [], titles, what, placeholder, button, check, onText, onClosed }) {
   const url = photo ? URL.createObjectURL(photo) : "";
   const page = openPage({
     title: titles[photo ? 0 : 1], back: "Cancel", sheet: true, className: "rounded",
     render(body) {
       body.innerHTML = `<div class="ap-wrap ow-text">
         ${photo ? `<img class="ow-photo" src="${url}" alt="Your photo">` : ""}
+        ${photo && !found.length ? '<p class="muted">The words on this photo were too hard to read here. Your iPhone or iPad can often still copy them.</p>' : ""}
         <ol class="ow-steps">${(photo
-          ? [`Press and hold a word in the photo, then stretch the selection over the whole ${what}.`, "Tap Copy, then Paste here."]
+          ? found.length ? ["This photo was hard to read. Put right what’s wrong below.", "Or take it again: closer, straight from above, in good light."]
+          : [`Press and hold a word in the photo, then stretch the selection over the whole ${what}.`, "Tap Copy, then Paste here."]
           : ["Tap the box, then tap it again and choose Scan Text.", `Point the camera at your ${what} and tap Insert.`])
           .map((s, i) => `<li><b>${i + 1}</b><span>${s}</span></li>`).join("")}</ol>
         <div class="ow-small"><button class="pill-btn" type="button" data-pt="paste">${ICON.paste}<span>Paste</span></button></div>
@@ -59,6 +92,8 @@ export function openPageText({ photo, titles, what, placeholder, button, check, 
   });
   page.onClose = () => { if (url) URL.revokeObjectURL(url); onClosed?.(); };
   const [box, use, problem] = [".ow-box", "[data-pt=use]", ".ow-problem"].map((s) => page.body.querySelector(s));
+  box.value = found.join("\n");
+  use.disabled = !box.value.trim();
   box.addEventListener("input", () => { use.disabled = !box.value.trim(); showProblem(problem, ""); });
   page.body.addEventListener("click", async (e) => {
     const action = e.target.closest("[data-pt]")?.dataset.pt;

@@ -180,6 +180,9 @@ main { max-width: 608px; margin: 0 auto; }
 .beam::before { content: ""; position: absolute; inset: 0 0 calc(2.5px * var(--u)); background: linear-gradient(180deg, transparent, rgba(181, 156, 227, 0.35)); }
 .beam::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(2.5px * var(--u)); background: #8f67c7; box-shadow: 0 0 calc(8px * var(--u)) #8f67c7; }
 .paper.scanning .beam { opacity: 1; animation: beam 2.8s linear both; }
+/* a photo on the page while its words are being read: the beam goes on until they are */
+.paper-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; }
+.paper.waiting .beam { animation-iteration-count: infinite; animation-direction: alternate; }
 @keyframes beam { from { top: 0; } to { top: 100%; } }
 /* thinking: the sentence graph on the margin */
 .graph { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
@@ -1540,6 +1543,8 @@ body.calm .rr-card:not(.flipped) .rr-face.back { visibility: hidden; }
 .ow-new svg .f { fill: currentColor; stroke: none; } .ow-new svg .cut { fill: none; stroke: #16132b; stroke-width: 2.4; stroke-linecap: round; }
 .ow-bottom .btn svg { width: 20px; height: 20px; }
 .ow-photo { display: block; width: 100%; max-height: 56vh; object-fit: contain; border-radius: 18px; background: rgba(255, 255, 255, 0.06); -webkit-user-select: auto; user-select: auto; -webkit-touch-callout: default; }
+.read-pill { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 104px); translate: -50% 0; z-index: 400; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; border-radius: 22px; white-space: nowrap; color: #fff; font: 600 calc(15px + var(--ez))/1.2 var(--text); background: rgba(58, 52, 78, 0.72); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 12px 30px rgba(0, 0, 0, 0.35); animation: enter 0.35s var(--ease) both; }
+.read-pill .cs-spin { width: 17px; height: 17px; border-width: 2.2px; }
 .ow-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ow-steps li { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; font-size: calc(15px + var(--ez)); line-height: 1.4; color: rgba(255, 255, 255, 0.8); }
 .ow-steps b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(181, 156, 240, 0.24); color: var(--lav); font: 700 calc(13px + var(--ez))/1 var(--text); }

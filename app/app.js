@@ -8,7 +8,7 @@ import { findTest, testBadge, dayName, daysAway, planLine, reviewDays } from "./
 import { openBuddy, guessTermLanguage } from "./buddy.js";
 import { mountRound } from "./review.js";
 import { openReadToMe, startingNotes } from "./notes.js";
-import { choosePage, openPageText, showProblem } from "./pagetext.js";
+import { choosePage, readPage, showProblem } from "./pagetext.js";
 import { documentLines } from "./wordlist.js";
 import { applyA11y } from "./a11y.js";
 import { highlight, SF, STARS } from "./ui.js";
@@ -680,13 +680,38 @@ document.addEventListener("click", (e) => {
 const TOO_LITTLE = "That photo didn’t have enough readable text. Try a sharper, well-lit page of notes.";
 const tidy = (lines) => (lines || []).map((l) => l.replace(/\t/g, " – ").trim()).filter(Boolean);
 
+// the photo itself lies on the page while it's being read
+function showPhoto(photo) {
+  const run = ++state.run, paper = $("#read-paper"), url = URL.createObjectURL(photo);
+  const from = calm ? null : $("#hook-wrap").getBoundingClientRect();
+  enterExperience();
+  show("read");
+  drawPaper(paper, [], false);
+  paper.insertAdjacentHTML("afterbegin", `<img class="paper-photo" src="${url}" alt="Your photo">`);
+  paper.className = "paper scanning waiting";
+  setRead("Reading your page", "Read right here in your browser. Nothing is uploaded.");
+  $("#read-more").hidden = true;
+  $("#feel-switch").hidden = true;
+  $("#read-status").hidden = false;
+  $("#read-test").innerHTML = "";
+  setStatus("Reading every line");
+  fitPage(false);
+  travel(from);
+  const still = () => run === state.run;
+  return {
+    still, onStep: (text) => { if (still()) setStatus(text || "Reading every line"); }, onRead: () => URL.revokeObjectURL(url),
+    // closed without any text: back to the opening scene
+    onClosed: () => { if (still()) startIntro(); },
+  };
+}
+
 // a scan, a photo, a PDF, one of your notes, or a word list to try
 function openNotes() {
   showProblem($("#hook-error"), "");
   choosePage({
     title: "Where are your notes?", fileLabel: "Open a PDF or image", accept: "application/pdf,.pdf,image/*",
-    onPhoto: (photo) => openPageText({
-      photo, titles: ["Your photo", "Scan a page"], what: "page", placeholder: "The text of the page", button: "Find what matters",
+    onPhoto: (photo) => readPage({
+      ...showPhoto(photo), photo, titles: ["Your photo", "Scan a page"], what: "page", placeholder: "The text of the page", button: "Find what matters",
       check: (lines) => (tidy(lines).length < 3 ? TOO_LITTLE : ""),
       onText: (lines) => startExperience(tidy(lines)),
     }),

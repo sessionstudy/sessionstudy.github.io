@@ -7,7 +7,7 @@ import * as D from "./data.js";
 import { esc, haptic, highlight, isPad, openPage, closeAllPages, popMenu, glassAlert, glassDialog, sayWord, stopVoice, voiceLanguage, SPEAKER, SF } from "./ui.js";
 import { findTest, testBadge } from "./testdate.js";
 import { makePdf, shareFile } from "./pdf.js";
-import { choosePage, openPageText, showProblem } from "./pagetext.js";
+import { choosePage, readPage, showProblem } from "./pagetext.js";
 import { documentLines } from "./wordlist.js";
 import { subjectStyle, subjectSymbol } from "./look.js";
 import { guessTermLanguage } from "./buddy.js";
@@ -604,20 +604,24 @@ export function openNoteEditor(noteId, template = null) {
       const problem = page.body.querySelector(".ow-problem");
       showProblem(problem, "");
       const nothing = "No writing found on that page. Try a sharper photo.";
+      const label = t.querySelector("span");
+      const waiting = () => {
+        const onStep = (text) => { label.textContent = text || "Reading the page…"; };
+        onStep("");
+        t.disabled = true;
+        return { onStep, onRead: () => { label.textContent = "Snap a page"; t.disabled = false; }, still: () => t.isConnected };
+      };
       choosePage({
         title: "Add the text from a page", fileLabel: "Open a PDF or image", accept: ".pdf,image/*",
-        onPhoto: (photo) => openPageText({
-          photo, titles: ["Text from a photo", "Scan a page"], what: "page", placeholder: "The text from the page", button: "Add to the note",
+        onPhoto: (photo) => readPage({
+          ...waiting(), photo, titles: ["Text from a photo", "Scan a page"], what: "page", placeholder: "The text from the page", button: "Add to the note",
           check: () => "", onText: addPage,
         }),
         onFile: async (file) => {
-          const label = t.querySelector("span");
-          label.textContent = "Reading the page…";
-          t.disabled = true;
+          const { onRead } = waiting();
           let lines = [];
           try { lines = linesOf((await documentLines(file)).join("\n").replace(/\t+/g, " ")); } catch { /* not a file it knows */ }
-          label.textContent = "Snap a page";
-          t.disabled = false;
+          onRead();
           if (lines.length) addPage(lines); else showProblem(problem, nothing);
         },
       });

@@ -45,7 +45,9 @@ function partsOf(text) {
     const before = lines[i - 1]?.trim() || "";
     const free = !before || endsSentence(before) || /:$/.test(before) || BULLET.test(lines[i - 1]) || !width || looksLikeHeading(lines[i - 1]);
     const body = next !== null && (isHead[next] || BULLET.test(lines[next]) || lines[next].trim().length >= 60 || (endsSentence(lines[next].trim()) && wordCount(lines[next]) >= 5));
-    isHead[i] = free && body && looksLikeHeading(lines[i]);
+    // a sentence that was cut at the edge of the page goes on in small letters
+    const cut = next === i + 1 && startsLow(lines[next].trim()) && !BULLET.test(lines[next]) && (text.length >= 40 || sentencesIn(text).length > 1);
+    isHead[i] = free && body && !cut && looksLikeHeading(lines[i]);
     next = i;
   }
 

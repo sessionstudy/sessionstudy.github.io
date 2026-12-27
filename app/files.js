@@ -5,7 +5,7 @@ import * as E from "./engine.js";
 import * as D from "./data.js";
 import { documentLines, csvColumns } from "./wordlist.js";
 import { MAX_BYTES, OFFICE_TYPES, decoded, officeText, joinedLines, unwrapped } from "./office.js";
-import { openPageText } from "./pagetext.js";
+import { readPage } from "./pagetext.js";
 
 /** how much of one file is read, and how much of all of them the tools look at */
 export const FILE_ROOM = 40000;
@@ -70,12 +70,11 @@ function photoName(text) {
   const title = E.topic(text.split("\n"));
   return title !== "your notes" && title.length <= 40 ? title : `Photo notes ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
 }
-// a browser can't read a photo by itself: the page's text is copied from it.
-// null when it was closed without adding any
-function photoText(photo, place, button) {
+// the words on a photo; null when there were none, or it was closed
+function photoText(photo, place, button, waiting) {
   return new Promise((done) => {
-    openPageText({
-      photo, titles: [place || "Text from a photo", "Scan a page"], what: "page", placeholder: "The text from the page", button,
+    readPage({
+      ...waiting, photo, titles: [place || "Text from a photo", "Scan a page"], what: "page", placeholder: "The text from the page", button,
       check: (lines) => (lines.join("\n").trim().length < 20 ? "That’s very short. Copy the whole page." : ""),
       onText: (lines) => done(lines.map((l) => l.trim()).filter(Boolean).join("\n")),
       onClosed: () => setTimeout(() => done(null), 0),
@@ -84,14 +83,14 @@ function photoText(photo, place, button) {
 }
 
 /** Reads what was picked, one after the other. `{docs, problems, shortened}` */
-export async function readFiles(files, { onStep = () => {}, button = "Add to the Coach" } = {}) {
+export async function readFiles(files, { onStep = () => {}, onArriving, still, button = "Add to the Coach" } = {}) {
   const docs = [], problems = [], shortened = [];
   const photos = files.filter(isPhoto);
   for (const [i, file] of files.entries()) {
     onStep(i + 1, files.length);
     try {
       if (isPhoto(file)) {
-        const text = await photoText(file, photos.length > 1 ? `Photo ${photos.indexOf(file) + 1} of ${photos.length}` : "", button);
+        const text = await photoText(file, photos.length > 1 ? `Photo ${photos.indexOf(file) + 1} of ${photos.length}` : "", button, { onStep: onArriving, still });
         if (text) docs.push({ id: D.uid(), title: photoName(text), type: "jpg", text: text.slice(0, FILE_ROOM), subject: "", stored: false });
         continue;
       }

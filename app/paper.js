@@ -29,7 +29,7 @@ export function rowsOf(line) {
 // ---------- drawing ----------
 /** `titled`: the first line is the page's title (its part in brackets is in red ink). */
 export function drawPaper(paper, lines, titled) {
-  paper.querySelectorAll(".line, .graph, .paper-art").forEach((el) => el.remove());
+  paper.querySelectorAll(".line, .graph, .paper-art, .paper-photo").forEach((el) => el.remove());
   const height = Math.max(HEIGHT, FIRST + STEP * lines.length + 23);
   paper.dataset.height = height;
   paper.style.height = `${height}px`;
