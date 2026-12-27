@@ -37,21 +37,15 @@ export function ownWordsCard(p) {
 }
 
 // ---------- where the words come from ----------
-// the reader knows Hungarian and English letters; these it can take for others
-const LOOK = {
-  es: "Look for ñ, like in “mañana”: it’s easy to misread on a photo.",
-  de: "Look for ä and ß, like in “Mädchen” and “Straße”: they’re easy to misread on a photo.",
-  fr: "Look for è, ê and ç, like in “très” and “français”: they’re easy to misread on a photo.",
-};
-/** Camera, photo or document; `onFound` gets the word pairs, and what to look for when they come from a photo. */
+/** Camera, photo or document; `onFound` gets the word pairs. */
 export function importWords(button, course, onFound) {
   const problem = button.closest("article, .ow-review")?.querySelector(".ow-problem");
   const label = button.querySelector("span");
   const usual = label.textContent;
   const say = (text) => showProblem(problem, text);
-  const take = (lines, unreadable = "", look = "") => {
+  const take = (lines, unreadable = "") => {
     const words = lines ? wordsIn(lines, course) : [];
-    if (words.length) { say(""); onFound(words, look); return true; }
+    if (words.length) { say(""); onFound(words); return true; }
     const [sample] = courseWords(course);
     say(unreadable || `No word pairs found there. SESSION looks for a word and its meaning in one row, like “${sample.term} – ${sample.meaning}”.`);
     return false;
@@ -65,9 +59,9 @@ export function importWords(button, course, onFound) {
     return { onStep, onRead: () => { label.textContent = usual; button.disabled = false; }, still: () => button.isConnected };
   };
   const fromPage = (photo) => readPage({
-    ...waiting(), columns: true, photo, titles: ["Words from a photo", "Scan your list"], what: "list", placeholder: example.join("\n"), button: "Find the words",
+    ...waiting(), language: course.id, photo, titles: ["Words from a photo", "Scan your list"], what: "list", placeholder: example.join("\n"), button: "Find the words",
     check: (lines) => (wordsIn(lines, course).length ? "" : `No word pairs found there. Write a word and its meaning in one row, like “${example[0]}”.`),
-    onText: (lines) => take(lines, "", LOOK[course.id]),
+    onText: (lines) => take(lines),
   });
   choosePage({
     title: "Where are your words?", fileLabel: "Open a document", accept: ".pdf,.docx,.txt,.md,.csv,.tsv,.rtf,image/*", onPhoto: fromPage,
@@ -83,7 +77,7 @@ export function importWords(button, course, onFound) {
 }
 
 // ---------- the words found, to check once ----------
-export function openWordReview(course, words, look = "") {
+export function openWordReview(course, words) {
   let rows = words.map((w) => ({ ...w }));
   const progress = D.progressFor(course);
   const taken = new Set([...progress.ownWords.map((w) => normalized(w.term)), ...progress.cards.map((c) => normalized(c.answer))]);
@@ -98,7 +92,7 @@ export function openWordReview(course, words, look = "") {
     title: `${course.name} words`, back: "Cancel", sheet: true, stays: true, className: "rounded ow-page",
     render(body) {
       body.innerHTML = `<div class="ap-wrap ow-review">
-        <div class="ap-head"><h2 class="big-title" tabindex="-1"></h2><p class="muted lead">Check them once: tap a word to fix it, or take it off the list.${look ? ` ${look}` : ""}</p></div>
+        <div class="ap-head"><h2 class="big-title" tabindex="-1"></h2><p class="muted lead">Check them once: tap a word to fix it, or take it off the list.</p></div>
         <div class="ow-small"><button class="pill-btn" type="button" data-ow="swap">${OWN_ICON.swap}<span>Swap sides</span></button>
           <button class="pill-btn" type="button" data-ow="more">${OWN_ICON.viewfinder}<span>Add another page</span></button></div>
         <p class="ow-problem" role="alert" hidden></p>
@@ -136,8 +130,7 @@ export function openWordReview(course, words, look = "") {
     if (action === "remove") { haptic(); rows.splice(Number(b.closest("[data-row]").dataset.row), 1); page.rerender(); }
     if (action === "new") { rows.push({ term: "", meaning: "" }); page.rerender(); [...page.body.querySelectorAll(".ow-term")].pop()?.focus(); }
     if (action === "more") {
-      importWords(b, course, (more, note) => {
-        look = note || look;
+      importWords(b, course, (more) => {
         const seen = new Set(rows.map((r) => normalized(r.term)));
         rows.push(...more.filter((w) => { const t = normalized(w.term); if (seen.has(t)) return false; seen.add(t); return true; }).map((w) => ({ ...w })));
         page.rerender();

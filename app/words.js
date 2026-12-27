@@ -208,7 +208,7 @@ export function openLanguages() {
     if (w.dataset.words === "ear") { haptic(); openDailyWords("byEar"); }
     if (w.dataset.words === "level") { haptic(); openPlacement(); }
     if (w.dataset.words === "write") openWordListNote();
-    if (w.dataset.words === "add") importWords(w, course(), (words, look) => openWordReview(course(), words, look));
+    if (w.dataset.words === "add") importWords(w, course(), (words) => openWordReview(course(), words));
     if (w.dataset.words === "own") openOwnWords();
   });
   return page;

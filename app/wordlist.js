@@ -45,12 +45,14 @@ function pairsInLine(line) {
   for (let i = 0; i + 1 < cells.length; i += 2) found.push(pair(cells[i], cells[i + 1]));
   return found.filter(Boolean);
 }
-// each word once, without the names of the columns
+// each word once, without the names of the columns; further down "français" is a word like any other
 function unique(pairs) {
   const seen = new Set();
+  let heading = null;
   return pairs.filter((p) => {
     const term = normalized(p.term);
-    if ((HEADINGS.has(term) && HEADINGS.has(normalized(p.meaning))) || seen.has(term)) return false;
+    if (HEADINGS.has(term) && HEADINGS.has(normalized(p.meaning)) && (!seen.size || term === heading)) { heading = term; return false; }
+    if (seen.has(term)) return false;
     seen.add(term);
     return true;
   });

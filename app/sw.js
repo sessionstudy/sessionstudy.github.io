@@ -1,6 +1,6 @@
 // Keeps Session working offline. It always tries the network first, so updates
 // show up straight away, and falls back to the saved copy when there's no signal.
-const CACHE = "session-web-v55";
+const CACHE = "session-web-v56";
 // the reader for photos: big, and the same in every version, so it's kept apart (ocr.js puts it there)
 const READER = "session-ocr-1";
 const FILES = [

@@ -56,12 +56,12 @@ function pill() {
   return { say, close: () => el.remove() };
 }
 /** Reads the photo and goes straight on with its text. Only when that isn't enough, or not sure, does the page of `openPageText` open.
- *  `columns` for word lists; `onStep` gets what to show while the reader arrives, "" once it reads; `still` says if anyone is waiting. */
-export async function readPage({ photo, columns = false, onStep, onRead = () => {}, still = () => true, ...page }) {
+ *  `language` is the one being learnt, for word lists; `onStep` gets what to show while the reader arrives, "" once it reads; `still` says if anyone is waiting. */
+export async function readPage({ photo, language = "", onStep, onRead = () => {}, still = () => true, ...page }) {
   const own = onStep ? null : pill();
   const tell = onStep || own.say;
   let read = null;
-  try { read = await readPhoto(photo, { columns, onPart: (part) => tell(arriving(part)) }); } catch { /* no signal the first time, an old browser, a picture it can't open */ }
+  try { read = await readPhoto(photo, { language, onPart: (part) => tell(arriving(part)) }); } catch { /* no signal the first time, an old browser, a picture it can't open */ }
   own?.close();
   onRead();
   if (!still()) { page.onClosed?.(); return; }
