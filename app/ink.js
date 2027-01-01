@@ -3,19 +3,21 @@
 // strokes, not as a picture, so it stays sharp and every stroke can be erased,
 // moved or undone.
 import * as D from "./data.js";
+import { dropPictures, loadPictures, pictureOf } from "./pictures.js";
 
 // ---------- the paper ----------
 export const SHADES = ["black", "white", "cream"];
 export const RULINGS = ["lined", "grid", "dotted", "blank", "vocabulary", "cornell", "music"];
 export const SIZES = [0.6, 1.6], STRENGTHS = [0.4, 2];
 // size and strength: how far apart the lines are and how strong they show, 1 is as they come;
-// width: the page's width when its columns were printed, so they stay by the writing
-export const defaultPaper = () => ({ shade: "black", ruling: "lined", size: 1, strength: 1 });
+// width: the page's width when its columns were printed, so they stay by the writing;
+// sheets: one page under another instead of a page that goes on and on
+export const defaultPaper = () => ({ shade: "black", ruling: "lined", size: 1, strength: 1, sheets: false });
 export const isDark = (paper) => paper.shade === "black";
 const PAPERS = {
-  black: { page: "#0b0a13", ink: "255, 255, 255", line: 0.14, dots: 0.3 },
-  white: { page: "#ffffff", ink: "107, 143, 199", line: 0.36, dots: 0.62 },
-  cream: { page: "#fcf4dd", ink: "140, 117, 82", line: 0.3, dots: 0.58 },
+  black: { page: "#0b0a13", gap: "#29243d", ink: "255, 255, 255", line: 0.14, dots: 0.3 },
+  white: { page: "#ffffff", gap: "#dedee8", ink: "107, 143, 199", line: 0.36, dots: 0.62 },
+  cream: { page: "#fcf4dd", gap: "#d9ccad", ink: "140, 117, 82", line: 0.3, dots: 0.58 },
 };
 const SPACING = { lined: 44, vocabulary: 44, cornell: 44, blank: 44, grid: 28, dotted: 28, music: 12 };
 export const pageColor = (paper) => PAPERS[paper.shade].page;
@@ -24,13 +26,38 @@ export const paperSpacing = (paper) => Math.round(SPACING[paper.ruling] * (paper
 export const hasColumns = (paper) => paper.ruling === "vocabulary" || paper.ruling === "cornell";
 const MARGIN = 52, DOT = 2.4;
 const markColor = (paper, kind) => {
+  if (kind === "gap") return PAPERS[paper.shade].gap;
   const { ink, line, dots } = PAPERS[paper.shade];
   const [color, alpha] = kind === "margin" ? ["255, 55, 95", 0.35] : [ink, kind === "dots" ? dots : line];
   return `rgba(${color}, ${Math.min(1, alpha * (paper.strength ?? 1))})`;
 };
 
+// ---------- one page under another ----------
+/** Between two pages. */
+export const GAP = 20;
+/** A page is as tall as a sheet of A4 is for its width. */
+export const sheetHeight = (paper) => Math.round((paper.width || 820) * 1.414);
+/** From the top of a page to the top of the next one. */
+export const pitch = (paper) => sheetHeight(paper) + GAP;
+/** Which page this is on, from 0. */
+export const sheetAt = (paper, y) => Math.max(0, Math.floor(y / pitch(paper)));
+export const sheetArea = (paper, n) => ({ x: 0, y: n * pitch(paper), w: paper.width || 820, h: sheetHeight(paper) });
+
 /** What's printed inside `area`: [kind, x, y, w, h]. `hair` is how thick a line is; a small sample leaves out the margin. */
-export function marks(paper, area, { hair = 1, sample = false } = {}) {
+export function marks(paper, area, look = {}) {
+  if (!paper.sheets || look.sample) return printed(paper, area, look);
+  // every page starts its lines at its own top; the gaps cover what sticks out of it
+  const all = [], gaps = [], high = sheetHeight(paper), bottom = area.y + area.h;
+  for (let n = sheetAt(paper, area.y); n <= sheetAt(paper, bottom); n++) {
+    const top = n * pitch(paper);
+    const part = (from, h) => { const y = Math.max(area.y, from), end = Math.min(bottom, from + h); return end > y ? { x: area.x, y, w: area.w, h: end - y } : null; };
+    const page = part(top, high), gap = part(top + high, GAP);
+    if (page) all.push(...printed(paper, { ...page, y: page.y - top }, look).map(([kind, x, y, w, h]) => [kind, x, y + top, w, h]));
+    if (gap) gaps.push(["gap", gap.x, gap.y, gap.w, gap.h]);
+  }
+  return [...all, ...gaps];
+}
+function printed(paper, area, { hair = 1, sample = false } = {}) {
   if (paper.ruling === "blank") return [];
   const step = paperSpacing(paper), right = area.x + area.w, bottom = area.y + area.h;
   const places = (from, to, by) => { const out = []; for (let k = Math.ceil(from / by); k <= Math.floor(to / by); k++) out.push(k * by); return out; };
@@ -45,10 +72,11 @@ export function marks(paper, area, { hair = 1, sample = false } = {}) {
   // five lines, then room for the notes above and below
   if (paper.ruling === "music") return places(area.y - step * 7, bottom, step * 10).flatMap((top) => [3, 4, 5, 6, 7].map((k) => across(top + step * k))).filter(([, , y, , h]) => y + h > area.y && y < bottom);
   // cornell, sheet after sheet: a title, cues beside the notes, and a summary
-  const sheet = Math.max(12, Math.round((wide * 1.3) / step)) * step, out = rows();
-  for (let n = Math.floor(area.y / sheet); n <= Math.floor(bottom / sheet); n++) {
+  const one = paper.sheets && !sample;
+  const sheet = one ? Math.floor(sheetHeight(paper) / step) * step : Math.max(12, Math.round((wide * 1.3) / step)) * step, out = rows();
+  for (let n = one ? 0 : Math.floor(area.y / sheet); n <= (one ? 0 : Math.floor(bottom / sheet)); n++) {
     const top = n * sheet, title = top + step * 2, summary = top + sheet - step * 5;
-    out.push(across(title, "margin"), across(summary, "margin"), across(top + sheet, "margin", 2), down(Math.round(wide * 0.28), "margin", title, summary));
+    out.push(across(title, "margin"), across(summary, "margin"), ...(one ? [] : [across(top + sheet, "margin", 2)]), down(Math.round(wide * 0.28), "margin", title, summary));
   }
   return out.filter(([, , y, , h]) => y + h > area.y && y < bottom && h > 0);
 }
@@ -58,7 +86,7 @@ export function drawPaperOn(g, paper, area, look) {
   g.fillStyle = pageColor(paper);
   g.fillRect(area.x, area.y, area.w, area.h);
   const all = marks(paper, area, look), hair = look?.hair ?? 1, step = paperSpacing(paper);
-  for (const kind of ["line", "dots", "margin"]) {
+  for (const kind of ["line", "dots", "margin", "gap"]) {
     g.fillStyle = markColor(paper, kind);
     if (kind === "dots") g.beginPath();
     for (const [what, x, y, w, h] of all) {
@@ -105,6 +133,13 @@ export const shownColor = (index, paper) => {
 
 export const TOOLS = ["pen", "pencil", "highlighter", "eraser", "lasso"];
 export const WIDTHS = { pen: [1, 16], pencil: [2.5, 16], highlighter: [8, 48], eraser: [17, 80] };
+// the special pens: what a pen or a pencil can be, besides itself ("" is the plain one)
+export const TIPS = { pen: ["", "fineliner", "fountain", "watercolour"], pencil: ["", "crayon"] };
+export const TIP_NAMES = { fineliner: "Fineliner", fountain: "Fountain", watercolour: "Watercolour", crayon: "Crayon" };
+// a brush and a crayon are never as thin as a pen
+const TIP_WIDTH = { fineliner: (w) => w, fountain: (w) => w * 1.5, watercolour: (w) => 8 + w * 2.5, crayon: (w) => 6 + w * 2 };
+/** What the tool in hand draws with: { k, t, c, w, o }. */
+export const lookOf = (tool, { color, width, opacity, tip }) => ({ k: tool, c: color, w: tip ? TIP_WIDTH[tip](width) : width, o: opacity, ...(tip ? { t: tip } : {}) });
 export const writes = (tool) => tool === "pen" || tool === "pencil" || tool === "highlighter";
 const freshKit = () => ({
   tool: "pen",
@@ -117,7 +152,7 @@ const freshKit = () => ({
 });
 /** The tool in hand, just as it writes now. */
 export const inHand = (kit) => ({ tool: kit.tool, ...kit[kit.tool] });
-export const samePen = (a, b) => a.tool === b.tool && a.color === b.color && a.width === b.width && a.opacity === b.opacity;
+export const samePen = (a, b) => a.tool === b.tool && a.color === b.color && a.width === b.width && a.opacity === b.opacity && (a.tip || "") === (b.tip || "");
 export const keepColor = (kit, color) => { kit.own = [color, ...kit.own.filter((c) => c !== color)].slice(0, 6); };
 /** Eight fit in a row; the oldest makes room. */
 export function toggleFavourite(kit) {
@@ -134,7 +169,7 @@ export const lastPaper = () => ({ ...defaultPaper(), ...D.store.get("session.not
 export const savePaper = ({ width, ...paper }) => D.store.set("session.notePaper", paper);
 
 // ---------- kept with the note ----------
-// { paper, q, strokes: [{ k, c, w, o, p }], image }: p is the stroke's points,
+// { paper, q, strokes: [{ k, t, c, w, o, a, p }], items, image }: p is the stroke's points,
 // packed into a short text so a full page takes little of the browser's room.
 // q is how finely a point is cut up; pages from before have none (4).
 const CUTS = 16;
@@ -173,21 +208,109 @@ export function unpack(text, cuts = 4) {
 export function loadInk(note) {
   if (!note) return null;
   const saved = D.store.get(keyOf(note.id), null);
-  if (saved) return { paper: { ...defaultPaper(), ...saved.paper }, image: saved.image || null, strokes: (saved.strokes || []).map(({ p, ...stroke }) => ({ ...stroke, points: unpack(p, saved.q) })) };
-  return note.drawing ? { paper: defaultPaper(), image: { src: note.drawing }, strokes: [] } : null;
+  if (saved) return { paper: { ...defaultPaper(), ...saved.paper }, image: saved.image || null, items: saved.items || [], strokes: (saved.strokes || []).map(({ p, ...stroke }) => ({ ...stroke, points: unpack(p, saved.q) })) };
+  return note.drawing ? { paper: defaultPaper(), image: { src: note.drawing }, items: [], strokes: [] } : null;
 }
 /** False when the browser has no room left for it. */
 export function saveInk(id, ink) {
   try {
     if (!hasWriting(ink)) { localStorage.removeItem(keyOf(id)); return true; }
-    const strokes = ink.strokes.map(({ k, c, w, o, points }) => ({ k, c, w, o, p: pack(points) }));
-    localStorage.setItem(keyOf(id), JSON.stringify({ paper: ink.paper, q: CUTS, strokes, ...(ink.image ? { image: ink.image } : {}) }));
+    const strokes = ink.strokes.map(({ k, t, c, w, o, a, points }) => ({ k, t, c, w, o, a, p: pack(points) }));
+    localStorage.setItem(keyOf(id), JSON.stringify({ paper: ink.paper, q: CUTS, strokes, ...(ink.items?.length ? { items: ink.items } : {}), ...(ink.image ? { image: ink.image } : {}) }));
     return true;
   } catch { return false; }
 }
-export const removeInk = (id) => D.store.remove(keyOf(id));
-export const hasWriting = (ink) => !!ink && (ink.strokes.length > 0 || !!ink.image);
+export function removeInk(id) {
+  const pictures = (D.store.get(keyOf(id), null)?.items || []).map((i) => i.picture).filter(Boolean);
+  if (pictures.length) dropPictures(pictures);
+  D.store.remove(keyOf(id));
+}
+export const hasWriting = (ink) => !!ink && (ink.strokes.length > 0 || !!ink.image || ink.items?.length > 0);
+export const picturesOf = (ink) => (ink?.items || []).map((i) => i.picture).filter(Boolean);
+/** What's typed on the sticky notes. */
+export const typedOn = (ink) => (ink?.items || []).filter((i) => i.kind === "sticky").map((i) => i.text.trim()).filter(Boolean);
 export const isHandwritten = (note) => !!(note?.ink || note?.drawing);
+
+// ---------- what lies on the page ----------
+// A picture or a sticky note, over the paper and under the ink:
+// { id, kind, x, y, w, h, text, shade, picture }
+export const STICKY = ["Yellow", "Pink", "Blue", "Green"];
+// pale on light paper, deep on black paper, where the ink is white
+const STICKY_COLORS = [["#ffe58a", "#80641a"], ["#ffc4da", "#83375c"], ["#bbddff", "#28578a"], ["#c9edbb", "#30694a"]];
+export const stickyColor = (shade, paper) => STICKY_COLORS[shade]?.[isDark(paper) ? 1 : 0] || STICKY_COLORS[0][0];
+export const stickyInk = (paper) => (isDark(paper) ? "#ffffff" : "#292438");
+
+// words to rows that fit; a word wider than the note is cut
+function rowsOf(g, text, room) {
+  const rows = [];
+  for (const line of text.split("\n")) {
+    let row = "";
+    for (let word of line.split(" ")) {
+      const next = row ? `${row} ${word}` : word;
+      if (g.measureText(next).width <= room) { row = next; continue; }
+      if (row) rows.push(row);
+      while (g.measureText(word).width > room && word.length > 1) {
+        let n = word.length - 1;
+        while (n > 1 && g.measureText(word.slice(0, n)).width > room) n -= 1;
+        rows.push(word.slice(0, n));
+        word = word.slice(n);
+      }
+      row = word;
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function drawItem(g, item, paper) {
+  const { x, y, w, h, kind, text, shade, picture } = item;
+  g.save();
+  g.beginPath();
+  g.roundRect(x, y, w, h, kind === "sticky" ? w * 0.05 : Math.min(12, w * 0.03));
+  if (kind === "picture") {
+    const image = pictureOf(picture);
+    g.clip();
+    if (image) g.drawImage(image, x, y, w, h);
+    else { g.fillStyle = PAPERS[paper.shade].gap; g.fill(); }
+    g.restore();
+    return;
+  }
+  const { a: zoom } = g.getTransform();
+  g.shadowColor = "rgba(0,0,0,.28)"; g.shadowBlur = w * 0.05 * zoom; g.shadowOffsetY = w * 0.012 * zoom;
+  g.fillStyle = stickyColor(shade, paper);
+  g.fill();
+  g.shadowColor = "transparent";
+  // big letters while there are few; more words make them smaller
+  if (text) {
+    const room = { w: w * 0.82, h: h - w * 0.17 };
+    g.fillStyle = stickyInk(paper);
+    g.textBaseline = "top";
+    let size = w * 0.115, rows;
+    while (true) {
+      g.font = `600 ${size}px ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif`;
+      rows = rowsOf(g, text, room.w);
+      if (rows.length * size * 1.2 <= room.h || size < w * 0.05) break;
+      size *= 0.93;
+    }
+    rows.slice(0, Math.max(1, Math.floor(room.h / (size * 1.2)))).forEach((row, i) => g.fillText(row, x + w * 0.09, y + w * 0.085 + size * (i * 1.2 + 0.1)));
+  }
+  g.restore();
+}
+
+const midOf = (stroke) => { const s = shapeOf(stroke); return (s.y0 + s.y1) / 2; };
+const moved = (ink, far) => ({
+  ...ink,
+  strokes: ink.strokes.map((s) => { const d = far(midOf(s)); return d ? { ...s, points: s.points.map((p) => ({ ...p, y: p.y + d })) } : s; }),
+  items: ink.items.map((i) => { const d = far(i.y + i.h / 2); return d ? { ...i, y: i.y + d } : i; }),
+});
+/** An empty page here: this one and the ones after it move down. */
+export const insertSheet = (ink, n) => moved(ink, (y) => (sheetAt(ink.paper, y) >= n ? pitch(ink.paper) : 0));
+/** The page goes with what's on it, and the ones after it move up. */
+export const removeSheet = (ink, n) => moved({
+  ...ink,
+  strokes: ink.strokes.filter((s) => sheetAt(ink.paper, midOf(s)) !== n),
+  items: ink.items.filter((i) => sheetAt(ink.paper, i.y + i.h / 2) !== n),
+}, (y) => (sheetAt(ink.paper, y) > n ? -pitch(ink.paper) : 0));
 
 // ---------- following the pen ----------
 // How far a point is evened out, in screen points: the least, the most, and how
@@ -388,7 +511,18 @@ export function curveOf(points, step = 2, from = 0, to = points.length - 1) {
 // The highlighter's flat tip stands upright: a line of words is covered in its
 // full height, a line down the page is narrow.
 const NIB = 0.36;
-const reach = (stroke, f, nx, ny) => (stroke.k === "highlighter" ? (stroke.w / 2) * (NIB * Math.abs(nx) + Math.abs(ny)) : (stroke.w / 2) * f);
+// A fountain pen's nib is thin along the way the pen leans (`a`) and broad across it, and
+// it swells on the way down. Measured from PencilKit's own strokes.
+const nib = (nx, ny, a = 0) => Math.hypot((1.21 - 0.83 * nx) * (nx * Math.cos(a) + ny * Math.sin(a)), (0.31 - 0.22 * nx) * (ny * Math.cos(a) - nx * Math.sin(a)));
+function reach(stroke, f, nx, ny) {
+  const half = stroke.w / 2;
+  if (stroke.k === "highlighter") return half * (NIB * Math.abs(nx) + Math.abs(ny));
+  if (stroke.t === "fineliner") return half;
+  if (stroke.t === "fountain") return half * Math.min(1.25, 0.55 + 0.45 * f) * nib(nx, ny, stroke.a);
+  if (stroke.t === "watercolour") return half * 0.84 * f;
+  if (stroke.t) return half * (0.88 + 0.22 * f);
+  return half * f;
+}
 
 /** The stroke's outline, filled in one go so its opacity is even. */
 function outline(stroke, curve) {
@@ -398,7 +532,7 @@ function outline(stroke, curve) {
   if (curve.length < 2 || Math.hypot(curve.at(-1).x - curve[0].x, curve.at(-1).y - curve[0].y) + curve.length < 3) {
     const { x, y, f } = curve[0];
     if (flat) path.rect(x - (stroke.w * NIB) / 2, y - stroke.w / 2, stroke.w * NIB, stroke.w);
-    else path.arc(x, y, reach(stroke, f, 0, 1), 0, TAU, true);
+    else path.arc(x, y, stroke.t === "fountain" ? stroke.w * 0.3 : reach(stroke, f, 0, 1), 0, TAU, true);
     return path;
   }
   const left = [], right = [];
@@ -411,25 +545,28 @@ function outline(stroke, curve) {
     left.push([p.x - dy * r, p.y + dx * r]);
     right.push([p.x + dy * r, p.y - dx * r]);
     // round off the outside of a sharp turn
-    if (before && !flat && before[0] * dx + before[1] * dy < 0.6) { path.moveTo(p.x + r, p.y); path.arc(p.x, p.y, r, 0, TAU, true); }
+    if (before && !flat && stroke.t !== "fountain" && before[0] * dx + before[1] * dy < 0.6) { path.moveTo(p.x + r, p.y); path.arc(p.x, p.y, r, 0, TAU, true); }
     before = [dx, dy];
   }
   left.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
   right.reverse().forEach(([x, y]) => path.lineTo(x, y));
   path.closePath();
-  if (!flat) for (const p of [curve[0], curve.at(-1)]) { const r = reach(stroke, p.f, 0, 1); path.moveTo(p.x + r, p.y); path.arc(p.x, p.y, r, 0, TAU, true); }
+  if (!flat && stroke.t !== "fountain") for (const p of [curve[0], curve.at(-1)]) { const r = reach(stroke, p.f, 0, 1); path.moveTo(p.x + r, p.y); path.arc(p.x, p.y, r, 0, TAU, true); }
   return path;
 }
+
+// a wash of watercolour isn't filled, it's dabbed along its line
+const wayOf = (stroke, curve) => (stroke.t === "watercolour" ? curve : outline(stroke, curve));
 
 /** A piece of a stroke that's still being written: what to fill, and the box it's in. */
 export function pieceOf(stroke, points, from = 0, to = points.length - 1) {
   const curve = curveOf(points, 2, from, to);
-  return { path: outline(stroke, curve), ...boxAround(stroke, curve) };
+  return { path: wayOf(stroke, curve), ...boxAround(stroke, curve) };
 }
 function boxAround(stroke, curve) {
   let [x0, y0, x1, y1, most] = [Infinity, Infinity, -Infinity, -Infinity, 1];
   for (const p of curve) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); most = Math.max(most, p.f); }
-  const r = (stroke.w / 2) * (stroke.k === "highlighter" ? 1 : most);
+  const r = (stroke.w / 2) * (stroke.k === "highlighter" ? 1 : stroke.t === "fountain" ? 2.6 : most * 1.1);
   return { x0: x0 - r, y0: y0 - r, x1: x1 + r, y1: y1 + r };
 }
 
@@ -439,7 +576,7 @@ export function shapeOf(stroke) {
   let shape = shapes.get(stroke);
   if (!shape) {
     const curve = curveOf(stroke.points);
-    shape = { curve, path: outline(stroke, curve), ...boxAround(stroke, curve) };
+    shape = { curve, path: wayOf(stroke, curve), ...boxAround(stroke, curve) };
     shapes.set(stroke, shape);
   }
   return shape;
@@ -466,9 +603,87 @@ function grain(g, color) {
   return pattern;
 }
 
+// a crayon's wax: it catches on the paper's grain and leaves the hollows bare
+const waxes = new Map();
+function wax(g, color) {
+  if (!waxes.has(color)) {
+    const size = 192, tile = document.createElement("canvas");
+    tile.width = tile.height = size;
+    const t = tile.getContext("2d");
+    t.fillStyle = color;
+    t.fillRect(0, 0, size, size);
+    const pixels = t.getImageData(0, 0, size, size);
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // soft hills in three sizes that meet at the tile's edges
+    const hills = [6, 16, 48].map((n) => ({ n, at: Array.from({ length: n * n }, random) }));
+    const soft = (v) => v * v * (3 - 2 * v);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      let high = 0;
+      hills.forEach(({ n, at }, i) => {
+        const u = (x / size) * n, v = (y / size) * n, a = Math.floor(u), b = Math.floor(v), p = soft(u - a), q = soft(v - b);
+        const pick = (i_, j) => at[((j % n) * n) + (i_ % n)];
+        high += [0.22, 0.3, 0.48][i] * ((pick(a, b) * (1 - p) + pick(a + 1, b) * p) * (1 - q) + (pick(a, b + 1) * (1 - p) + pick(a + 1, b + 1) * p) * q);
+      });
+      pixels.data[(y * size + x) * 4 + 3] = 255 * Math.max(0.06, Math.min(1, (high - 0.36) * 7));
+    }
+    t.putImageData(pixels, 0, 0);
+    waxes.set(color, tile);
+  }
+  const pattern = g.createPattern(waxes.get(color), "repeat");
+  pattern.setTransform?.(new DOMMatrix([0.5, 0, 0, 0.5, 0, 0]));
+  return pattern;
+}
+
+// A wet brush: soft dabs close together. They add up, so it's darker where the
+// line crosses itself, and a quick stroke is wider and paler than a slow one.
+const dabs = new Map();
+function dab(color) {
+  if (!dabs.has(color)) {
+    const size = 96, tile = document.createElement("canvas");
+    tile.width = tile.height = size;
+    const t = tile.getContext("2d"), soft = t.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    // a little more colour gathers near the edge
+    for (const [at, a] of [[0, 0.7], [0.6, 0.85], [0.84, 1], [1, 0]]) soft.addColorStop(at, `rgba(0,0,0,${a})`);
+    t.fillStyle = soft;
+    t.fillRect(0, 0, size, size);
+    t.globalCompositeOperation = "source-in";
+    t.fillStyle = color;
+    t.fillRect(0, 0, size, size);
+    dabs.set(color, tile);
+  }
+  return dabs.get(color);
+}
+function wash(g, stroke, color, curve) {
+  const tile = dab(color);
+  let due = 0;
+  for (let i = 0; i < curve.length; i++) {
+    const p = curve[i], q = curve[i + 1] || p, length = Math.hypot(q.x - p.x, q.y - p.y);
+    for (; due < length || (!length && i === 0 && curve.length < 2 && !due); ) {
+      const k = length ? due / length : 0, f = p.f + (q.f - p.f) * k, r = (stroke.w / 2) * 0.92 * f;
+      g.globalAlpha = stroke.o * 0.125 * Math.exp(-1.75 * (f - 1)) * (length ? 1 : 4);
+      g.drawImage(tile, p.x + (q.x - p.x) * k - r, p.y + (q.y - p.y) * k - r, r * 2, r * 2);
+      due += r / 4;
+    }
+    due -= length;
+  }
+}
+
 export function drawStroke(g, stroke, paper, path = shapeOf(stroke).path) {
   const color = shownColor(stroke.c, paper);
   g.save();
+  if (stroke.t === "watercolour") {
+    wash(g, stroke, color, path);
+    g.restore();
+    return;
+  }
+  if (stroke.t === "crayon") {
+    g.globalAlpha = stroke.o;
+    g.fillStyle = wax(g, color);
+    g.fill(path, "nonzero");
+    g.restore();
+    return;
+  }
   g.globalAlpha = stroke.o * (stroke.k === "pencil" ? 0.85 : 1);
   // like real highlighter ink: the words under it stay dark on light paper
   if (stroke.k === "highlighter" && !isDark(paper)) g.globalCompositeOperation = "multiply";
@@ -494,37 +709,54 @@ export async function pictureInk(image, paper) {
   return { canvas, x: image.x ?? 16, y: image.y ?? 16, w: image.w ?? canvas.width / scale, h: image.h ?? canvas.height / scale };
 }
 
-function boxOf(strokes, picture) {
-  const boxes = strokes.map(shapeOf);
+function boxOf(strokes, picture, items = []) {
+  const boxes = [...strokes.map(shapeOf), ...items.map((i) => ({ x0: i.x, y0: i.y, x1: i.x + i.w, y1: i.y + i.h }))];
   if (picture) boxes.push({ x0: picture.x, y0: picture.y, x1: picture.x + picture.w, y1: picture.y + picture.h });
   return boxes.reduce((all, b) => ({ x0: Math.min(all.x0, b.x0), y0: Math.min(all.y0, b.y0), x1: Math.max(all.x1, b.x1), y1: Math.max(all.y1, b.y1) }),
     { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
 }
 
-function drawArea(ink, picture, area, { scale = 2, paper = ink.paper, sheet = true, strokes = ink.strokes } = {}) {
+function drawArea(ink, picture, area, { scale = 2, paper = ink.paper, sheet = true, strokes = ink.strokes, items = ink.items || [] } = {}) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(area.w * scale); canvas.height = Math.round(area.h * scale);
   const g = canvas.getContext("2d");
   g.setTransform(scale, 0, 0, scale, -area.x * scale, -area.y * scale);
   if (sheet) drawPaperOn(g, paper, area);
   if (picture) g.drawImage(picture.canvas, picture.x, picture.y, picture.w, picture.h);
-  for (const stroke of strokes) drawStroke(g, stroke, paper);
+  const seen = (x0, y0, x1, y1) => x1 >= area.x && x0 <= area.x + area.w && y1 >= area.y && y0 <= area.y + area.h;
+  for (const i of items) if (seen(i.x, i.y, i.x + i.w, i.y + i.h)) drawItem(g, i, paper);
+  for (const stroke of strokes) { const s = shapeOf(stroke); if (seen(s.x0, s.y0, s.x1, s.y1)) drawStroke(g, stroke, paper, s.path); }
   return canvas;
 }
 
+/** One of the separate pages, small. */
+export const sheetThumb = (ink, picture, n, width) => drawArea(ink, picture, sheetArea(ink.paper, n), { scale: width / (ink.paper.width || 820) });
+
 /** The top of the page on its own paper, for the note's card. */
 export async function inkPreview(ink) {
+  await loadPictures(picturesOf(ink));
   const picture = await pictureInk(ink.image, ink.paper);
-  const box = boxOf(ink.strokes, picture);
+  const box = boxOf(ink.strokes, picture, ink.items);
   const w = Math.max(240, box.x1 - box.x0 + 40);
   const h = Math.min(Math.max(90, box.y1 - box.y0 + 40), w * 0.8);
   return drawArea(ink, picture, { x: box.x0 - 20, y: box.y0 - 20, w, h }).toDataURL("image/png");
 }
 
+/** The part of the page that fills a card in the notes list, from where the writing starts. */
+export async function inkCover(ink, shape = 1.12, width = 520) {
+  await loadPictures(picturesOf(ink));
+  const picture = await pictureInk(ink.image, ink.paper);
+  const box = boxOf(ink.strokes, picture, ink.items);
+  if (!Number.isFinite(box.x0)) return "";
+  const w = Math.max(420, box.x1 - box.x0 + 44);
+  return drawArea(ink, picture, { x: Math.max(0, box.x0 - 22), y: Math.max(0, box.y0 - 22), w, h: w / shape }, { scale: Math.min(2, width / w) }).toDataURL("image/png");
+}
+
 /** The whole page as a picture file. */
 export async function inkFile(ink) {
+  await loadPictures(picturesOf(ink));
   const picture = await pictureInk(ink.image, ink.paper);
-  const box = boxOf(ink.strokes, picture);
+  const box = boxOf(ink.strokes, picture, ink.items);
   const area = { x: box.x0 - 24, y: box.y0 - 24, w: box.x1 - box.x0 + 48, h: box.y1 - box.y0 + 48 };
   // a canvas has a largest size; a very long page gets a little less sharp
   const scale = Math.min(2, 8000 / area.h, Math.sqrt(16e6 / (area.w * area.h)));
@@ -532,25 +764,30 @@ export async function inkFile(ink) {
   return new Promise((done) => canvas.toBlob(done, "image/png"));
 }
 
-/** For a printed page: dark ink on nothing, in parts cut between the lines of writing. */
+/** For a PDF, in dark ink on white: every page as it is, or a long page in parts cut between the lines of writing. */
 export async function inkParts(ink, width, height) {
-  const paper = { shade: "white", ruling: "blank" };
+  const paper = ink.paper.sheets ? { ...ink.paper, shade: "white" } : { shade: "white", ruling: "blank" };
+  await loadPictures(picturesOf(ink));
   const picture = await pictureInk(ink.image, paper);
-  const box = boxOf(ink.strokes, picture);
+  const items = ink.items || [];
+  if (ink.paper.sheets) {
+    const used = new Set([...ink.strokes.map(midOf), ...items.map((i) => i.y + i.h / 2), ...(picture ? [picture.y] : [])].map((y) => sheetAt(paper, y)));
+    return [...used].sort((a, b) => a - b).map((n) => ({ page: true, image: drawArea(ink, picture, sheetArea(paper, n), { paper }) }));
+  }
+  const box = boxOf(ink.strokes, picture, items);
   const x = box.x0 - 8, w = box.x1 - box.x0 + 16;
   const fit = Math.min(1, width / w);
-  const parts = picture ? [{ y0: picture.y, y1: picture.y + picture.h, picture, strokes: [] }] : [];
-  for (const stroke of [...ink.strokes].sort((a, b) => shapeOf(a).y0 - shapeOf(b).y0)) {
-    const { y0, y1 } = shapeOf(stroke);
+  const parts = [];
+  const all = [...(picture ? [{ y0: picture.y, y1: picture.y + picture.h }] : []), ...items.map((i) => ({ y0: i.y, y1: i.y + i.h })), ...ink.strokes.map(shapeOf)];
+  for (const { y0, y1 } of all.sort((a, b) => a.y0 - b.y0)) {
     const last = parts.at(-1);
-    if (!last || (y0 > last.y1 && Math.max(last.y1, y1) - last.y0 > (height / fit) * 0.6)) parts.push({ y0, y1, picture: null, strokes: [stroke] });
-    else { last.strokes.push(stroke); last.y1 = Math.max(last.y1, y1); last.y0 = Math.min(last.y0, y0); }
+    if (!last || (y0 > last.y1 && Math.max(last.y1, y1) - last.y0 > (height / fit) * 0.6)) parts.push({ y0, y1 });
+    else last.y1 = Math.max(last.y1, y1);
   }
   return parts.map((part) => {
     const area = { x, y: part.y0 - 8, w, h: part.y1 - part.y0 + 16 };
     const scale = Math.min(2, 8000 / area.h);
     // the strokes in the order they were written, so the highlighter lies as it did
-    const strokes = ink.strokes.filter((s) => part.strokes.includes(s));
-    return { image: drawArea(ink, part.picture, area, { scale, paper, sheet: false, strokes }), width: w * fit, height: area.h * fit };
+    return { image: drawArea(ink, picture, area, { scale, paper, sheet: false }), width: w * fit, height: area.h * fit };
   });
 }

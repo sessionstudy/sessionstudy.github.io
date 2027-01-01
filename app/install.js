@@ -166,7 +166,10 @@ $("#gate-copy-link").addEventListener("click", async () => {
 $("#gate-copy-work").addEventListener("click", async () => {
   const button = $("#gate-copy-work");
   try {
-    await navigator.clipboard.writeText(JSON.stringify(D.makeBackup()));
+    // Safari only lets a page copy straight after a tap, so the work may come a moment later
+    const work = D.makeBackup().then((backup) => JSON.stringify(backup));
+    try { await navigator.clipboard.write([new ClipboardItem({ "text/plain": work.then((text) => new Blob([text], { type: "text/plain" })) })]); }
+    catch { await navigator.clipboard.writeText(await work); }
     button.textContent = T("✓ Copied. Paste it in the app", "✓ Kimásolva. Illeszd be az appban");
     $("#gate-carry-note").textContent = T("In the Home Screen app, tap “Bring my work from Safari” on the first screen.", "A főképernyős appban az első képernyőn koppints a „Bring my work from Safari” linkre.");
   } catch {
@@ -193,7 +196,7 @@ export async function pasteWork() {
   if (!count) return;
   const hasHere = hasOwnWork();
   if (hasHere && !confirm("Replace what’s in the app now with your work from Safari?")) return;
-  D.restoreBackup(backup);
+  await D.restoreBackup(backup);
   location.reload();
 }
 

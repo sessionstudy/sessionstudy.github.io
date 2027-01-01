@@ -4,7 +4,7 @@
 // The First Two Minutes. Plus "Read to me".
 import * as E from "./engine.js";
 import * as D from "./data.js";
-import { esc, haptic, highlight, isPad, openPage, closeAllPages, popMenu, glassAlert, glassDialog, sayWord, stopVoice, voiceLanguage, SPEAKER, SF } from "./ui.js";
+import { cardColumns, esc, haptic, highlight, isPad, isWide, openPage, closeAllPages, popMenu, glassAlert, glassDialog, sayWord, stopVoice, voiceLanguage, SPEAKER, SF } from "./ui.js";
 import { findTest, testBadge } from "./testdate.js";
 import { makePdf, shareFile } from "./pdf.js";
 import { choosePage, readPage, showProblem } from "./pagetext.js";
@@ -13,7 +13,7 @@ import { subjectStyle, subjectSymbol } from "./look.js";
 import { guessTermLanguage } from "./buddy.js";
 import { startExperience } from "./app.js";
 import { ROWS_PER_PAGE, rowsOf } from "./paper.js";
-import { hasWriting, inkFile, inkParts, inkPreview, isHandwritten, loadInk, removeInk, saveInk } from "./ink.js";
+import { hasWriting, inkCover, inkFile, inkParts, inkPreview, isHandwritten, loadInk, pageColor, removeInk, saveInk, typedOn } from "./ink.js";
 import { openInkPage } from "./inkpage.js";
 
 const MIN_LINES = 3;
@@ -75,6 +75,8 @@ function split(note) {
   if (lines.length && title && lines[0].toLowerCase().startsWith(title.toLowerCase())) return { title: lines[0], body: lines.slice(1) };
   return { title, body: lines };
 }
+// what there is to learn from: the lines, and what's on the sticky notes of its handwritten page
+const studied = (note) => { const { title, body } = split(note); return { title, body: [...body, ...linesOf(note.stickies)] }; };
 const pageTitle = (title) => title.trim() || "My notes";
 
 // What matters so far: nothing yet, three ideas, or a word list
@@ -121,13 +123,13 @@ export function nextTwoMinutes() {
 export function startingNotes(limit = 2) {
   const stamp = (n) => n.updatedAt || `${n.updated || n.created || ""}T00:00:00`;
   return D.library.all().slice().sort((a, b) => stamp(b).localeCompare(stamp(a)))
-    .map(split).filter(({ body }) => body.length >= MIN_LINES).slice(0, limit)
+    .map(studied).filter(({ body }) => body.length >= MIN_LINES).slice(0, limit)
     .map(({ title, body }) => ({ noteTitle: title || body[0] || "Your note", page: pagesOf(title, body)[0] }));
 }
 
 // any note with enough in it is two minutes away from a first step
 function firstPageOf(note) {
-  const { title, body } = split(note);
+  const { title, body } = studied(note);
   return body.length >= MIN_LINES ? pagesOf(title, body)[0] : null;
 }
 
@@ -158,8 +160,11 @@ export async function saveNoteFile(note) {
 async function shareNotePdf(note, bodyText) {
   const { title, body } = split(note);
   const heading = plain(title || body[0] || "Note");
-  const blocks = [{ text: heading, size: 24, weight: 700, gap: 14 }, ...(bodyText ?? body.join("\n")).split("\n").map((line) => ({ text: line, size: 14, color: "#555", gap: 4 }))];
   const ink = loadInk(note);
+  const lines = (bodyText ?? body.join("\n")).split("\n");
+  // pages of handwriting with nothing typed need no cover in front of them
+  const blocks = ink?.paper.sheets && !lines.some((line) => line.trim()) ? []
+    : [{ text: heading, size: 24, weight: 700, gap: 14 }, ...lines.map((line) => ({ text: line, size: 14, color: "#555", gap: 4 }))];
   if (ink) blocks.push(...(await inkParts(ink, 595 - 96, 842 - 96)).map((part) => ({ ...part, before: 12 })));
   const name = heading.replace(/[\\/:*?"<>|%]/g, "").slice(0, 60) || "Note";
   const day = D.toDate(note.updated || D.today()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -240,6 +245,40 @@ const EXAMPLES = [
     lines: ["el perro – the dog", "la familia – the family", "la ventana – the window", "el animal – the animal", "el queso – the cheese", "el hotel – the hotel", "la playa – the beach", "el chocolate – the chocolate", "la luna – the moon", "el color – the color", "Tip: el words are masculine, la words feminine"] },
 ];
 
+// A note looks like the page it is (NoteSheet in the app): its own handwriting
+// on its own paper, or the words typed in it, with what matters marked.
+const covers = new Map();
+const coverKey = (n) => `${n.id} ${n.updatedAt || n.updated || ""}`;
+function sheetHtml(n) {
+  if (isHandwritten(n)) {
+    const ink = loadInk(n), cover = covers.get(coverKey(n));
+    return `<span class="nt-sheet" aria-hidden="true" style="background:${ink ? pageColor(ink.paper) : "#0b0a13"}"${cover ? "" : ` data-cover="${n.id}"`}>${cover ? `<img src="${cover}" alt="">` : ""}</span>`;
+  }
+  const { title, body } = split(n);
+  const lines = body.map((line) => line.trim()).filter(Boolean).slice(0, 12);
+  if (!lines.length) return `<span class="nt-sheet words none" aria-hidden="true">${ICON.note}</span>`;
+  const words = / words$/.test(n.summary || "");
+  const found = !words && isWide() ? insightOf(title, body) : null;
+  const ideas = found?.kind === "ideas" ? found.ideas : [];
+  const styled = (line) => {
+    const dash = words ? line.search(/ [–-] /) : -1;
+    if (dash > 0) return `<b>${esc(line.slice(0, dash))}</b>${esc(line.slice(dash))}`;
+    return ideas.some((idea) => idea.includes(plain(line)) || line.includes(idea)) ? `<mark>${esc(line)}</mark>` : esc(line);
+  };
+  return `<span class="nt-sheet words" aria-hidden="true"><span>${lines.map((line) => `<i>${styled(line)}</i>`).join("")}</span></span>`;
+}
+// the list comes in first, then the pages in it
+async function drawCovers(host) {
+  for (const sheet of host.querySelectorAll("[data-cover]")) {
+    const n = D.library.all().find((x) => x.id === sheet.dataset.cover), ink = n && loadInk(n);
+    sheet.removeAttribute("data-cover");
+    const cover = ink ? await inkCover(ink).catch(() => "") : "";
+    if (!cover) continue;
+    covers.set(coverKey(n), cover);
+    sheet.innerHTML = `<img src="${cover}" alt="">`;
+  }
+}
+
 /** `notebook` is a subject's name: only its notes; null is every note. A material (a file) isn't a note. */
 export function openNotesPage(notebook = null) {
   let query = "";
@@ -250,18 +289,18 @@ export function openNotesPage(notebook = null) {
     const d = D.daysBetween(n.updated || n.created || D.today(), D.today());
     return d <= 0 ? "Today" : d === 1 ? "Yesterday" : d < 7 ? "Previous 7 Days" : "Earlier";
   };
-  const GROUPS = ["Pinned", "Today", "Yesterday", "Previous 7 Days", "Earlier"];
+  // on a wide screen every card says when it's from: only the pinned ones stand apart
+  const groups = () => (isWide() ? ["Pinned", "Recent"] : ["Pinned", "Today", "Yesterday", "Previous 7 Days", "Earlier"]);
 
   function rowHtml(n) {
     const { title, body: lines } = split(n);
-    const words = / words$/.test(n.summary || "") || n.subject === "Languages";
     const preview = plain(title ? lines[0] || "" : lines[1] || "");
     const style = n.subject ? subjectStyle(n.subject) : null;
     return `<div class="nt-row lum">
       <button class="nt-open" type="button" data-nt-open="${n.id}">
-        <span class="nt-ico ${words ? "words" : ""}">${words ? ICON.words : ICON.note}</span>
+        ${sheetHtml(n)}
         <span class="nt-text"><b>${n.pinned ? `<i class="nt-pin" role="img" aria-label="Pinned">${ICON.pinFill}</i>` : ""}${esc(plain(title || lines[0] || "New note"))}${isHandwritten(n) ? ` <i class="nt-hand" role="img" aria-label="Written by hand">${ICON.nib}</i>` : ""}</b>${preview ? `<small>${esc(preview)}</small>` : ""}
-          <em>${n.subject ? `<span class="nt-book" style="--c:${style.color}">${subjectSymbol(n.subject)}${esc(n.subject)}</span>` : ""}${esc([relative(n), n.summary].filter(Boolean).join(" · "))}</em></span>${firstPageOf(n) ? "" : ICON.chev}</button>
+          <em>${n.subject ? `<span class="nt-book" style="--c:${style.color}">${subjectSymbol(n.subject)}${esc(n.subject)}</span>` : ""}<span class="nt-when">${esc(relative(n))}</span>${n.summary ? `<span class="nt-sum">&nbsp;· ${esc(n.summary)}</span>` : ""}</em></span>${firstPageOf(n) ? "" : ICON.chev}</button>
       ${firstPageOf(n) ? `<button class="nt-two" type="button" data-nt-two="${n.id}" aria-label="Two minutes with ${esc(title || "this note")}. Opens The First Two Minutes with this note">${ICON.play}<span>2 min</span></button>` : ""}
       <div class="nt-menu" role="menu" aria-label="${esc(title || "This note")}" hidden>
         <button type="button" data-nt-pin="${n.id}">${ICON.pinFill}<span>${n.pinned ? "Unpin" : "Pin"}</span></button>
@@ -275,11 +314,13 @@ export function openNotesPage(notebook = null) {
     const q = query.trim();
     const notes = allNotes().sort((a, b) => stamp(b).localeCompare(stamp(a)))
       .filter((n) => !notebook || n.subject === notebook)
-      .filter((n) => !q || D.matches(`${n.title} ${n.text}`, q));
+      .filter((n) => !q || D.matches(`${n.title} ${D.noteWords(n)}`, q));
     if (!notes.length) return q ? `<p class="muted center nt-none">No notes with “${esc(query)}”.</p>` : emptyHtml();
-    return GROUPS.map((g) => {
-      const members = notes.filter((n) => groupOf(n) === g);
-      return members.length ? `<section class="nt-sec"><p class="nt-group ${g === "Pinned" ? "pinned" : ""}">${g === "Pinned" ? ICON.pinFill : ICON.calendar}<span>${g}</span></p>${members.map(rowHtml).join("")}</section>` : "";
+    const names = groups();
+    return names.map((g) => {
+      const members = notes.filter((n) => (names.length === 2 && !n.pinned ? "Recent" : groupOf(n)) === g);
+      const only = names.length === 2 && members.length === notes.length;
+      return members.length ? `<section class="nt-sec"><p ${only ? "hidden" : ""} class="nt-group ${g === "Pinned" ? "pinned" : ""}">${g === "Pinned" ? ICON.pinFill : ICON.calendar}<span>${g}</span></p>${members.map(rowHtml).join("")}</section>` : "";
     }).join("");
   }
 
@@ -327,16 +368,23 @@ export function openNotesPage(notebook = null) {
         <button class="nt-help" type="button" data-nt-help aria-label="Try an example note" aria-expanded="false" aria-haspopup="menu"><span aria-hidden="true">?</span></button>
       </div>`;
       body.querySelector(".nt-search input").addEventListener("input", (e) => find(e.target.value));
+      drawCovers(body);
     },
   });
   function find(text) {
     query = text;
     page.body.querySelector(".nt-list").innerHTML = listHtml();
+    drawCovers(page.body);
   }
   const redraw = () => {
     page.body.querySelector(".nt-shelf-host").innerHTML = shelfHtml();
     page.body.querySelector(".nt-list").innerHTML = listHtml();
+    drawCovers(page.body);
   };
+  // turned sideways the rows become cards, and back
+  let wide = isWide();
+  const turned = () => { if (!page.page.isConnected) { removeEventListener("resize", turned); return; } if (wide !== isWide()) { wide = isWide(); redraw(); } };
+  addEventListener("resize", turned);
   page.page.addEventListener("page-refresh", () => page.rerender());
   // the header a list is at turns to glass with the bar above it
   page.body.addEventListener("scroll", () => {
@@ -403,7 +451,7 @@ export function openNotesPage(notebook = null) {
     }
     if (d.ntRead) {
       const n = D.library.all().find((x) => x.id === d.ntRead);
-      if (n) { const { title, body } = split(n); openReadToMe(title || null, body); }
+      if (n) { const { title, body } = studied(n); openReadToMe(title || null, body); }
       return;
     }
     if (d.ntDel) {
@@ -442,6 +490,9 @@ export function openNoteEditor(noteId, template = null) {
 
   const read = (body) => ({ title: body.querySelector("#ne-title").value, lines: linesOf(body.querySelector("#ne-body").value) });
 
+  // the lines, and what's on the sticky notes of the handwritten page
+  const withStickies = (lines) => [...lines, ...linesOf(note?.stickies)];
+
   let savedText = note ? [start.title, ...start.body].filter(Boolean).join("\n") : "";
   function save(body) {
     const { title, lines } = read(body);
@@ -449,7 +500,7 @@ export function openNoteEditor(noteId, template = null) {
     const text = [title.trim(), ...lines].filter(Boolean).join("\n");
     if (text === savedText) return; // nothing changed: the note keeps its place
     savedText = text;
-    const insight = insightOf(title, lines);
+    const insight = insightOf(title, withStickies(lines));
     const fields = { title: title.trim() || plain(lines[0] || "") || "New note", text, updated: D.today(), updatedAt: new Date().toISOString(), summary: summaryOf(insight) };
     if (note) note = D.library.update(note.id, fields);
     else note = D.library.add({ id: D.uid(), subject: subject || null, created: D.today(), ...fields });
@@ -484,6 +535,17 @@ export function openNoteEditor(noteId, template = null) {
     const spot = body.querySelector(".ne-hand-spot");
     inkImage = ink ? await inkPreview(ink).catch(() => "") : "";
     spot.innerHTML = handCard();
+    // nothing typed: the handwriting is what the page shows first
+    const host = body.querySelector(".ne"), leads = !!ink && !body.querySelector("#ne-body").value.trim();
+    if (leads === host.classList.contains("ink-leads")) return;
+    host.classList.toggle("ink-leads", leads);
+    spot.dataset.col = leads ? "l" : "r";
+    for (const part of host.querySelectorAll(".ne-box, .ne-tools")) part.dataset.col = leads ? "r" : "l";
+    const box = host.querySelector(".ne-box");
+    if (host.querySelector(".card-cols")) [box.dataset.at, spot.dataset.at] = [spot.dataset.at, box.dataset.at];
+    else if (leads) box.before(spot);
+    else box.after(spot);
+    cardColumns(host);
   }
   function keepInk(next, body, title) {
     ink = hasWriting(next) ? next : null;
@@ -491,13 +553,14 @@ export function openNoteEditor(noteId, template = null) {
     const field = body.querySelector("#ne-title");
     if (title && title !== field.value.trim()) { field.value = title; follow(body); }
     save(body);
-    const now = { ink: !!ink, drawing: undefined, updated: D.today(), updatedAt: new Date().toISOString() };
-    const before = note && { ink: note.ink, drawing: note.drawing };
+    const stickies = typedOn(next).join("\n") || undefined;
+    const now = { ink: !!ink, drawing: undefined, stickies, updated: D.today(), updatedAt: new Date().toISOString() };
+    const before = note && { ink: note.ink, drawing: note.drawing, stickies: note.stickies };
     if (note) note = D.library.update(note.id, now);
     else if (ink) note = D.library.add({ id: D.uid(), title: UNTITLED, text: UNTITLED, subject: subject || null, created: D.today(), ...now });
     if (!note) return;
     page.setActionEnabled(true);
-    if (saveInk(note.id, next)) return;
+    if (saveInk(note.id, next)) { if (stickies !== before?.stickies) follow(body); return; }
     // what the note had before stays with it
     if (before) note = D.library.update(note.id, before);
     glassAlert({ title: "There’s no room left in this browser", message: "This page couldn’t be saved. Delete a note you no longer need, then tap Done again." });
@@ -513,7 +576,7 @@ export function openNoteEditor(noteId, template = null) {
   function follow(body) {
     clearTimeout(insightTimer);
     insightTimer = setTimeout(() => {
-      const { title, lines } = read(body);
+      const { title, lines: typed } = read(body), lines = withStickies(typed);
       const guess = D.suggestSubject([title, ...lines].join(" "));
       if (guess !== suggested) { suggested = guess; if (!subject) body.querySelector(".ne-subject").innerHTML = notebookPill(); }
       const insight = insightOf(title, lines);
@@ -540,15 +603,17 @@ export function openNoteEditor(noteId, template = null) {
       if (note) shareNotePdf(note, p.body.querySelector("#ne-body").value.trimEnd());
     } },
     render(body) {
-      const insight = insightOf(start.title, start.body);
-      const test = findTest([start.title, ...start.body]);
+      const insight = insightOf(start.title, withStickies(start.body));
+      const test = findTest([start.title, ...withStickies(start.body)]);
       lastInsight = JSON.stringify([insight, test]);
-      body.innerHTML = `<div class="ap-wrap ne" data-cols>
+      const leads = !!ink && !start.body.length, [own, other] = leads ? ["r", "l"] : ["l", "r"];
+      const box = `<div class="ne-box" data-col="${own}"><textarea id="ne-body" rows="10" placeholder="One idea per line.&#10;For a word list: el perro – the dog&#10;Lists and checklists: the buttons above the keyboard" aria-label="Note">${esc(start.body.join("\n"))}</textarea></div>`;
+      const hand = `<div class="ne-hand-spot" data-col="${other}">${handCard()}</div>`;
+      body.innerHTML = `<div class="ap-wrap ne ${leads ? "ink-leads" : ""}" data-cols>
         <label class="ne-name"><span>Title</span><input id="ne-title" class="ne-title" type="text" placeholder="What is it about?" value="${esc(start.title)}" enterkeyhint="next" autocomplete="off" aria-label="Title"></label>
         <div class="ne-subject">${notebookPill()}</div>
-        <div class="ne-box" data-col="l"><textarea id="ne-body" rows="10" placeholder="One idea per line.&#10;For a word list: el perro – the dog&#10;Lists and checklists: the buttons above the keyboard" aria-label="Note">${esc(start.body.join("\n"))}</textarea></div>
-        <div class="ne-hand-spot" data-col="r">${handCard()}</div>
-        <div class="ne-tools" data-col="l">
+        ${(leads ? [hand, box] : [box, hand]).join("")}
+        <div class="ne-tools" data-col="${own}">
           <div class="ne-caps"><button class="pill-btn" type="button" data-ne="snap">${ICON.textScan}<span>Snap a page</span></button>
             <button class="pill-btn ice" type="button" data-ne="read" ${start.body.length ? "" : "hidden"}>${ICON.speaker}<span>Read to me</span></button></div>
           <p class="ne-line">${ICON.mic}<span>Or tap the mic on the keyboard to dictate</span></p>
@@ -561,7 +626,7 @@ export function openNoteEditor(noteId, template = null) {
           <p class="muted small center ne-hint">${esc(startHint(start.title, start.body, insight))}</p></div>
       </div>`;
       const area = body.querySelector("#ne-body");
-      const grow = () => { area.style.height = "auto"; area.style.height = `${Math.max(230, area.scrollHeight + 4)}px`; };
+      const grow = () => { area.style.height = "auto"; area.style.height = `${Math.max(body.querySelector(".ink-leads") ? 150 : 230, area.scrollHeight + 4)}px`; };
       requestAnimationFrame(grow);
       body.addEventListener("input", (e) => {
         grow(); follow(body);
@@ -630,11 +695,11 @@ export function openNoteEditor(noteId, template = null) {
     if (action === "read") {
       const { title, lines } = read(page.body);
       save(page.body);
-      openReadToMe(title || null, lines);
+      openReadToMe(title || null, withStickies(lines));
       return;
     }
     if (t.id === "ne-start") {
-      const { title, lines } = read(page.body);
+      const { title, lines: typed } = read(page.body), lines = withStickies(typed);
       save(page.body);
       const pages = pagesOf(title, lines);
       const pick = pages.length < 2 ? 0 : await glassDialog({
@@ -705,7 +770,7 @@ function keyboardBar(page) {
 /** Read to me for one saved note. */
 export function readNote(id) {
   const n = D.library.all().find((x) => x.id === id);
-  if (n) { const { title, body } = split(n); openReadToMe(title || null, body); }
+  if (n) { const { title, body } = studied(n); openReadToMe(title || null, body); }
 }
 
 export function openReadToMe(title, lines) {

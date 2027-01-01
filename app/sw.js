@@ -1,10 +1,10 @@
 // Keeps Session working offline. It always tries the network first, so updates
 // show up straight away, and falls back to the saved copy when there's no signal.
-const CACHE = "session-web-v57";
+const CACHE = "session-web-v58";
 // the reader for photos: big, and the same in every version, so it's kept apart (ocr.js puts it there)
 const READER = "session-ocr-1";
 const FILES = [
-  "./", "./index.html", "./app.css", "./main.js", "./app.js", "./tabs.js", "./data.js", "./engine.js", "./install.js", "./ui.js", "./review.js", "./deck.js", "./courses.js", "./words.js", "./buddy.js", "./notes.js", "./look.js", "./planner.js", "./subjects.js", "./recap.js", "./streak.js", "./tabbar.js", "./autopilot.js", "./assess.js", "./a11y.js", "./lab.js", "./pages.js", "./coachtext.js", "./facts.js", "./maths.js", "./brain.js", "./coachkit.js", "./cardmaker.js", "./timeline.js", "./outline.js", "./request.js", "./study.js", "./coach.js", "./wordlist.js", "./office.js", "./files.js", "./ownwords.js", "./testdate.js", "./pdf.js", "./pagetext.js", "./ocr.js", "./paper.js", "./ink.js", "./inkpage.js", "./inkshapes.js", "./manifest.webmanifest",
+  "./", "./index.html", "./app.css", "./main.js", "./app.js", "./tabs.js", "./data.js", "./engine.js", "./install.js", "./ui.js", "./review.js", "./deck.js", "./courses.js", "./words.js", "./buddy.js", "./notes.js", "./look.js", "./planner.js", "./subjects.js", "./recap.js", "./streak.js", "./tabbar.js", "./autopilot.js", "./assess.js", "./a11y.js", "./lab.js", "./pages.js", "./coachtext.js", "./facts.js", "./maths.js", "./brain.js", "./coachkit.js", "./cardmaker.js", "./timeline.js", "./outline.js", "./request.js", "./study.js", "./coach.js", "./wordlist.js", "./office.js", "./files.js", "./ownwords.js", "./testdate.js", "./pdf.js", "./pagetext.js", "./ocr.js", "./paper.js", "./ink.js", "./inkpage.js", "./inkshapes.js", "./pictures.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
 ];
 

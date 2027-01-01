@@ -65,8 +65,8 @@ export function inferTool(text) {
 
 // ---------- what it knows about the student ----------
 export const SAVED_ANSWER = "Coach: ";
-export const asDocument = (n) => ({ id: n.id, subject: n.subject || "", title: n.title, text: n.text || "", stored: true });
-export const documents = () => D.library.all().filter((n) => (n.text || "").trim() && !String(n.title).startsWith(SAVED_ANSWER)).reverse().map(asDocument);
+export const asDocument = (n) => ({ id: n.id, subject: n.subject || "", title: n.title, text: D.noteWords(n), stored: true });
+export const documents = () => D.library.all().filter((n) => D.noteWords(n).trim() && !String(n.title).startsWith(SAVED_ANSWER)).reverse().map(asDocument);
 
 const RANK = { high: 3, normal: 2, low: 1 };
 export const openTasks = () => D.tasks.all().filter((t) => !t.done && !t.archivedAt)

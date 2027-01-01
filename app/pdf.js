@@ -2,7 +2,7 @@
 // as a picture. Used by a note's share button and the Coach's export.
 const SCALE = 2;
 
-/** blocks: { text, size, weight, color, gap, line } or { image, width, height, gap }; `footer` stands at the bottom of every page. */
+/** blocks: { text, size, weight, color, gap, line } or { image, width, height, gap }, or { page, image } for a page of its own; `footer` stands at the bottom of every page. */
 export async function makePdf({ name, width = 595, height = 842, margin = 48, footer = "", blocks }) {
   const pages = [];
   const canvas = document.createElement("canvas");
@@ -24,6 +24,16 @@ export async function makePdf({ name, width = 595, height = 842, margin = 48, fo
   const need = async (h) => { if (y > margin && y + h > height - margin) { await keep(); clear(); } };
   clear();
   for (const b of blocks) {
+    if (b.page) {
+      // a page of its own, from edge to edge
+      if (b !== blocks[0]) { await keep(); clear(); }
+      const k = Math.min(width / b.image.width, height / b.image.height);
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, width, height);
+      g.drawImage(b.image, 0, 0, b.image.width * k, b.image.height * k);
+      y = height;
+      continue;
+    }
     if (b.image) {
       const [iw, ih] = [b.width || b.image.width, b.height || b.image.height];
       const k = Math.min(1, room / iw, (height - margin * 2) / ih);

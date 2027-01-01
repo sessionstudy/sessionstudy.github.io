@@ -1061,7 +1061,7 @@ const newTask = () => openTaskComposer({ day: current === "schedule" ? selectedD
 
 // ---------- backup: so nothing she made is lost ----------
 async function saveBackup() {
-  const backup = D.makeBackup();
+  const backup = await D.makeBackup();
   const name = `Session-backup-${D.today()}.json`;
   const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
   D.store.set("session.lastBackup", backup.saved);
@@ -1094,7 +1094,7 @@ $("#restore-file").addEventListener("change", async (e) => {
     const backup = JSON.parse(await file.text());
     const when = backup.saved ? new Date(backup.saved).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "an earlier day";
     if (!(await askFirst("Restore this backup?", `It replaces everything on this device with the backup from ${when}.`, "Restore"))) return;
-    D.restoreBackup(backup);
+    await D.restoreBackup(backup);
     location.reload();
   } catch {
     toast("That file isn’t a Session backup.");
@@ -1522,7 +1522,7 @@ function handleTap(t) {
 }
 async function eraseEverything() {
   if (!(await askFirst("Delete everything?", "This removes all your notes, cards, plans and progress on this device. It can’t be undone.", "Delete everything"))) return;
-  D.resetEverything();
+  await D.resetEverything();
   location.reload();
 }
 function showDay(day) {

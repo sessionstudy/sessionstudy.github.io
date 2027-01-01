@@ -1,6 +1,7 @@
 // Everything Session remembers, kept in this browser only (localStorage).
 // Works without storage too (private window): it just forgets on reload.
 import { SAMPLE, normalized } from "./engine.js";
+import { allPictures, setPictures } from "./pictures.js";
 import { COURSES, courseById, languageProgress as pathProgress, newWordCard, newWordsPerDay, isSkipped } from "./courses.js";
 
 export const store = {
@@ -495,10 +496,15 @@ export function clearSampleWeek() {
 
 export const sampleLoaded = () => store.get("session.sampleLoaded", false);
 
+/** What a note says: what was typed, and what's on the sticky notes of its handwritten page. */
+export const noteWords = (note) => [note.text, note.stickies].filter(Boolean).join("\n");
+
 export function resetEverything() {
+  const emptied = setPictures();
   try {
     Object.keys(localStorage).filter((k) => k.startsWith("session.")).forEach((k) => localStorage.removeItem(k));
   } catch { /* nothing stored */ }
+  return emptied;
 }
 
 // ---------- keeping her work safe ----------
@@ -509,19 +515,20 @@ export async function askToKeepData() {
   } catch { /* not supported, fine */ }
 }
 
-export function makeBackup() {
+export async function makeBackup() {
   const data = {};
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith("session.")) data[k] = localStorage.getItem(k);
   } catch { /* nothing stored */ }
-  return { app: "Session web", version: 1, saved: new Date().toISOString(), data };
+  return { app: "Session web", version: 1, saved: new Date().toISOString(), data, pictures: await allPictures() };
 }
 
-export function restoreBackup(backup) {
+export async function restoreBackup(backup) {
   if (!backup || backup.app !== "Session web" || typeof backup.data !== "object") throw new Error("This isn’t a Session backup.");
-  resetEverything();
+  await resetEverything();
   for (const [k, v] of Object.entries(backup.data)) if (k.startsWith("session.") && typeof v === "string") localStorage.setItem(k, v);
   store.set("session.lastBackup", backup.saved);
+  await setPictures(backup.pictures);
 }
 
 // ---------- language paths (Learn words), like the app's ----------

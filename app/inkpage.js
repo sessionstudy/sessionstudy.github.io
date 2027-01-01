@@ -1,9 +1,10 @@
 // The page to write on (iPad), like NoteSketchView in the app: pens, a
 // highlighter and an eraser in every size on black, white or cream paper.
 // Apple Pencil writes and a finger scrolls; two fingers zoom.
-import { esc, haptic, openPage, popMenu } from "./ui.js";
+import { esc, glassAlert, haptic, openPage, popMenu } from "./ui.js";
 import * as D from "./data.js";
 import * as I from "./ink.js";
+import { dropPictures, keepPicture, loadPictures } from "./pictures.js";
 import { clean, strokeOf } from "./inkshapes.js";
 
 const ICON = {
@@ -17,6 +18,13 @@ const ICON = {
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>',
   paper: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4"/></svg>',
+  add: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>',
+  photo: '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M6.6 19.2 4.1 9.9a2 2 0 0 1 1.4-2.4l11-3a2 2 0 0 1 2.4 1.4l.5 1.8"/><rect x="8.5" y="9.5" width="16" height="13" rx="2.4"/><circle class="f" cx="13" cy="13.8" r="1.5"/><path d="m9 21 4.2-3.6 2.4 1.9 4-4 4.6 4.4"/></svg>',
+  camera: '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5.7 8.6h3.1l1.5-2.3a1.6 1.6 0 0 1 1.3-.7h4.8a1.6 1.6 0 0 1 1.3.7l1.5 2.3h3.1a2.2 2.2 0 0 1 2.2 2.2v8.8a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2v-8.8a2.2 2.2 0 0 1 2.2-2.2z"/><circle cx="14" cy="14.9" r="4"/></svg>',
+  sticky: '<svg viewBox="0 0 28 28" aria-hidden="true"><rect x="4.5" y="5" width="19" height="18" rx="3"/><path d="M8.7 13.2h10.6M8.7 17.2h6.8"/><path class="f" d="M7.5 5h13a3 3 0 0 1 3 3v1.3h-19V8a3 3 0 0 1 3-3z"/></svg>',
+  ruler: '<svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2.5" y="9" width="23" height="10" rx="2"/><path d="M6.5 9.5v3.2M10.2 9.5v4.8M14 9.5v3.2M17.8 9.5v4.8M21.5 9.5v3.2"/></svg>',
+  pages: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16.5H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h5.5a2 2 0 0 1 2 2v.6"/><rect x="9.5" y="8" width="10.5" height="13" rx="2"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.5A1.6 1.6 0 0 0 8.9 20h6.2a1.6 1.6 0 0 0 1.6-1.5L17.5 7M10.3 10.5v6M13.7 10.5v6"/></svg>',
 };
 const CHOICES = ["Cut", "Copy", "Duplicate", "Colour", "Delete"];   // what can be done with writing that's circled
 const NAMES = { pen: "Pen", pencil: "Pencil", highlighter: "Highlighter", eraser: "Eraser", lasso: "Select" };
@@ -24,6 +32,7 @@ const capital = (word) => word[0].toUpperCase() + word.slice(1);
 const HOLD = 450;         // how long the pen is held still for a clean line or shape
 const ROOM = 8;           // between the writing that's circled and its frame
 const MAX_ZOOM = 5;
+const RULER = 120;        // how wide the ruler is on the screen
 let clip = null;          // strokes that were cut or copied
 let rounded = true;       // the browser gives the pen's place in whole points only (until it proves otherwise)
 let feels = false;        // this pen says how hard it's pressed
@@ -34,13 +43,16 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   let paper = ink ? { ...ink.paper } : I.lastPaper();
   let strokes = ink ? ink.strokes : [];
   let image = ink?.image || null;
+  let items = ink?.items || [];          // pictures and sticky notes, the one on top last
+  let chosen = null;                     // the one that was tapped: it can be moved, resized and changed
+  const pictures = new Set(I.picturesOf(ink));   // every one that was on the page since it was opened
   let picture = null;                    // the image, ready to draw
   let fingerDraws = D.store.get("session.fingerDraws", true);
   let panel = null;
   let recolouring = false;               // the colours are out for the writing that's circled
   const past = [], future = [];
   let cleanup = () => {};
-  const current = () => ({ paper, strokes, image });
+  const current = () => ({ paper, strokes, items, image });
 
   const page = openPage({
     title: title || "Write by hand", cover: true, className: "rounded ink-page",
@@ -51,9 +63,12 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 17.2 6.8"/><path class="f" d="m18.3 4.2 1.5 1.5a.9.9 0 0 1 0 1.2l-.6.6-2.7-2.7.6-.6a.9.9 0 0 1 1.2 0zM4 20l1-2.8L6.8 19z"/></svg></label>
           <span class="ap-right"><button class="ap-action" type="button" data-ink="done">Done</button></span></header>
         <div class="ink-stage" role="img" aria-label="Page to write on. Write with Apple Pencil or your finger.">
-          <canvas class="ink-base"></canvas><canvas class="ink-live"></canvas><i class="ink-tip" hidden></i></div>
+          <canvas class="ink-base"></canvas><canvas class="ink-live"></canvas><i class="ink-tip" hidden></i>
+          <div class="ink-ruler" hidden><i></i><i></i><b></b></div></div>
+        <button class="ink-pill ink-glass" type="button" hidden></button>
         <div class="ink-dock"><div class="ink-panel ink-glass" hidden></div>
-          <div class="ink-bar ink-glass"><div class="ink-favs" role="group" aria-label="Favourites" hidden></div><div class="ink-options"></div><div class="ink-tools" role="toolbar" aria-label="Writing tools"></div></div></div>`;
+          <div class="ink-bar ink-glass"><div class="ink-favs" role="group" aria-label="Favourites" hidden></div><div class="ink-options"></div><div class="ink-tools" role="toolbar" aria-label="Writing tools"></div></div></div>
+        <input type="file" accept="image/*" data-pick hidden><input type="file" accept="image/*" capture="environment" data-pick hidden>`;
     },
   });
   const $ = (selector) => page.body.querySelector(selector);
@@ -67,18 +82,32 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   // ---------- the view: where the page is, and how far it's zoomed in ----------
   const view = { x: 0, y: 0, z: 1 };
   let W = 1, H = 1, ratio = 1;
-  const pageSize = () => {
+  const usedTo = () => {
     let right = picture ? picture.x + picture.w : 0, bottom = picture ? picture.y + picture.h : 0;
     for (const stroke of strokes) { const s = I.shapeOf(stroke); right = Math.max(right, s.x1); bottom = Math.max(bottom, s.y1); }
+    for (const i of items) { right = Math.max(right, i.x + i.w); bottom = Math.max(bottom, i.y + i.h); }
+    return { right, bottom };
+  };
+  let sheet = 0, sheets = 1;             // which page is on the screen, and how many there are, when they're separate
+  const pageSize = () => {
+    const { right, bottom } = usedTo();
+    if (paper.sheets) {
+      // the last page is always an empty one
+      sheets = bottom > 0 ? I.sheetAt(paper, bottom) + 2 : 1;
+      return { w: paper.width || W, h: sheets * I.pitch(paper) };
+    }
     // the page grows as it fills up; one written in landscape keeps its width
     return { w: Math.max(W, right + 24, I.hasColumns(paper) ? paper.width || 0 : 0), h: Math.max(H * 1.4, bottom + H * 0.6) };
   };
+  // a separate page is never smaller than the screen is wide
+  const least = () => (paper.sheets && paper.width ? W / paper.width : 1), most = () => least() * MAX_ZOOM;
   let size = { w: 1, h: 1 };
   const limits = () => ({ x: Math.max(0, size.w * view.z - W), y: Math.max(0, size.h * view.z + (kit.favourites.length ? 176 : 130) - H) });
   const toPage = (x, y) => ({ x: (x + view.x) / view.z, y: (y + view.y) / view.z });
   const place = (context) => context.setTransform(ratio * view.z, 0, 0, ratio * view.z, -view.x * ratio, -view.y * ratio);
 
   let hidden = null;    // strokes being moved: drawn on top meanwhile
+  let lifted = null;    // and the picture or sticky note they're on
   let writing = null;   // the stroke being written: { look, pen, dry, done }
   const shown = () => ({ x: view.x / view.z, y: view.y / view.z, w: W / view.z, h: H / view.z });
   const seenIn = (area) => strokes.filter((stroke) => {
@@ -89,6 +118,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   function drawPage(area, seen) {
     I.drawPaperOn(g, paper, area);
     if (picture) g.drawImage(picture.canvas, picture.x, picture.y, picture.w, picture.h);
+    for (const i of items) if (i.id !== lifted && i.x <= area.x + area.w && i.x + i.w >= area.x && i.y <= area.y + area.h && i.y + i.h >= area.y) I.drawItem(g, i, paper);
     for (const stroke of seen) I.drawStroke(g, stroke, paper);
   }
   function drawBase() {
@@ -165,6 +195,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     else if (moving) drawMoving();
     baseDue = moving = false;
     drawLive();
+    showSheet();
   }
 
   function fit() {
@@ -174,23 +205,29 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     W = stage.clientWidth; H = stage.clientHeight; ratio = Math.min(3, devicePixelRatio || 1);
     for (const canvas of [base, live]) { canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio); }
     settle();
+    if (ruler) { ruler.x = Math.min(W, ruler.x); ruler.y = Math.min(H, ruler.y); showRuler(); }
     paint(true);
   }
+  let smallest = 1;
   const settle = () => {
     // columns are printed for the page's width; an empty page takes the screen's
-    if (I.hasColumns(paper) && (!paper.width || (!strokes.length && !image))) paper = { ...paper, width: Math.max(W, ...strokes.map((s) => I.shapeOf(s).x1 + 24)) };
+    const full = view.z <= smallest + 0.01;
+    if ((I.hasColumns(paper) || paper.sheets) && (!paper.width || (!strokes.length && !image && !items.length))) paper = { ...paper, width: Math.max(W, Math.ceil(usedTo().right) + 24) };
+    smallest = least();
+    if (full || view.z < smallest) view.z = smallest;
     size = pageSize();
     const max = limits();
     view.x = Math.min(max.x, Math.max(0, view.x)); view.y = Math.min(max.y, Math.max(0, view.y));
   };
 
   // ---------- steps to undo ----------
-  function change(next, nextImage = image) {
-    past.push({ strokes, image, picture });
+  function change(next, nextImage = image, nextItems = items) {
+    past.push({ strokes, items, image, picture });
     if (past.length > 200) past.shift();
     future.length = 0;
     if (nextImage !== image) { image = nextImage; if (!image) picture = null; }
     strokes = next;
+    lay(nextItems);
     shot = null;
     size = pageSize();
     refresh();
@@ -198,8 +235,10 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   function step(from, to) {
     if (!from.length) return;
     haptic();
-    to.push({ strokes, image, picture });
-    ({ strokes, image, picture } = from.pop());
+    to.push({ strokes, items, image, picture });
+    const was = from.pop();
+    ({ strokes, image, picture } = was);
+    lay(was.items);
     if (image && !picture) showImage();
     selection = null; recolouring = false;
     settle();
@@ -208,6 +247,12 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   }
   const undo = () => step(past, future);
   const redo = () => step(future, past);
+
+  function lay(next) {
+    items = next;
+    for (const i of next) if (i.picture) pictures.add(i.picture);
+    if (chosen && !next.some((i) => i.id === chosen)) chosen = null;
+  }
 
   const showImage = () => I.pictureInk(image, paper).then((ready) => { picture = image ? ready : null; size = pageSize(); paint(true); }).catch(() => {});
 
@@ -218,7 +263,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   let selection = null;   // { strokes: Set, dx, dy, box }
   let drag = null;
 
-  const inkOf = (tool) => ({ k: tool, c: kit[tool].color, w: kit[tool].width, o: kit[tool].opacity });
+  const inkOf = (tool) => I.lookOf(tool, kit[tool]);
   // how wide the stroke is here: pressure, and a pencil on its side shades
   function force(e, tool) {
     if (tool === "highlighter" || e.pointerType !== "pen") return 1;
@@ -229,12 +274,28 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     const lean = tool === "pencil" && e.altitudeAngle !== undefined ? Math.max(0, 0.85 - e.altitudeAngle) * 6 : 0;
     return Math.min(4, press + lean);
   }
+  // a wet brush goes wide and pale the quicker it moves
+  let pace = null;
+  function brush(e, at) {
+    const time = e.timeStamp, took = pace && e.type !== "pointerdown" ? time - pace.time : 0;
+    if (!took) pace = pace && e.type !== "pointerdown" ? pace : { ...at, time, v: null };
+    else {
+      const v = (Math.hypot(at.x - pace.x, at.y - pace.y) / took) * 1000;
+      pace = { ...at, time, v: pace.v === null ? v : pace.v + (v - pace.v) * Math.min(1, took / 60) };
+    }
+    const press = e.pointerType === "pen" && e.pressure ? 0.85 + 0.3 * e.pressure : 1;
+    const f = press * (1 + Math.min(2000, Math.max(0, (pace.v ?? 300) - 300)) * 0.00042);
+    // where it touched down, it didn't know yet how quick it would be
+    if (writing?.pen.line.length === 1) writing.pen.line[0].f = f;
+    return f;
+  }
   const pointOf = (e, tool) => {
     if (e.pointerType === "pen" && (e.clientX % 1 || e.clientY % 1)) rounded = false;
-    return { ...toPage(e.clientX - corner.x, e.clientY - corner.y), f: force(e, tool) };
+    const at = edge ? byEdge(spot(e)) : spot(e);
+    return { ...toPage(at.x, at.y), f: tool === "pen" && kit.pen.tip === "watercolour" ? brush(e, at) : force(e, tool) };
   };
   // full ink can go on the page piece by piece as it settles; see-through ink is drawn in one go
-  const inPieces = (look) => look.k === "pen" && look.o >= 1;
+  const inPieces = (look) => look.k === "pen" && look.o >= 1 && !look.t;
   const PIECE = 24;
   function dryUp() {
     const { look, pen, dry, done } = writing;
@@ -252,6 +313,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   // Held still at the end of a line or a shape, the pen gets a clean one. One step to undo.
   let still = 0, rests = null;
   function watch(e) {
+    if (edge) return;      // the ruler has made it straight
     const at = spot(e);
     if (rests && Math.hypot(at.x - rests.x, at.y - rests.y) <= 3.5) return;
     clearTimeout(still);
@@ -274,16 +336,21 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     rests = null;
     corner = stage.getBoundingClientRect();
     if (panel) openPanel(null);
-    const at = pointOf(e, kit.tool);
+    edge = I.writes(kit.tool) ? edgeAt(spot(e)) : null;
+    const at = pointOf(e, kit.tool), item = chosenItem();
     if (I.writes(kit.tool)) {
       const pen = I.follow({ zoom: view.z, rounded: e.pointerType !== "pen" || rounded });
-      writing = { look: inkOf(kit.tool), pen, dry: [], done: 0 };
+      const look = inkOf(kit.tool);
+      // the nib lies the way the pencil leans
+      if (look.t === "fountain" && e.pointerType === "pen" && e.azimuthAngle) look.a = Math.round(e.azimuthAngle * 100) / 100;
+      writing = { look, pen, dry: [], done: 0 };
       pen.add(at.f === null && feels ? { ...at, f: 0.6 } : at);
     }
     else if (kit.tool === "eraser") { eraser = { at, before: strokes, image }; rub(at, at); }
+    else if (item && (onHandle(item, at) || onItem(item, at, 8 / view.z))) carry = { item, from: at, grows: onHandle(item, at), dx: 0, dy: 0, k: 1, moved: false, riders: new Set(ridersOn(item)) };
     else if (selection && byCorner(at)) drag = { from: at, moved: false, grows: true };
     else if (selection && inside(at)) drag = { from: at, moved: false };
-    else { selection = null; recolouring = false; loop = [at]; }
+    else { selection = null; recolouring = false; chosen = null; loop = [at]; }
     paint(!!eraser);
   }
   function move(e) {
@@ -294,6 +361,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
         writing.pen.add(at);
       } else if (eraser) { rub(eraser.at, at); eraser.at = at; }
       else if (loop) loop.push(at);
+      else if (carry) carryTo(at);
       else if (drag) {
         const dx = at.x - drag.from.x, dy = at.y - drag.from.y;
         if (drag.grows) {
@@ -338,6 +406,16 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       const line = loop;
       loop = null;
       if (!cancelled) circle(line);
+    } else if (carry) {
+      const { item, moved, riders } = carry, to = placeOf(carry);
+      carry = null; hidden = null; lifted = null;
+      if (moved && !cancelled) {
+        // with what's written on it
+        change(strokes.map((s) => (riders.has(s) ? { ...s, w: s.w * to.k, points: s.points.map((p) => ({ ...p, ...to.at(p) })) } : s)), image,
+          items.map((i) => (i.id === item.id ? { ...i, ...to.at(i), w: i.w * to.k, h: i.h * to.k } : i)));
+        haptic();
+      } else if (!moved && !cancelled && item.kind === "sticky") typeOn(item);
+      paint(true);
     } else if (drag) {
       const { moved } = drag;
       drag = null;
@@ -349,8 +427,176 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       } else if (moved) { selection.dx = selection.dy = 0; selection.k = 1; paint(true); }
       else if (!cancelled) menu();
     }
+    edge = null;
     showChosen();
     paint();
+  }
+
+  // ---------- pictures and sticky notes ----------
+  let carry = null;       // the one that's being moved or resized: { item, from, dx, dy, k, riders }
+  const chosenItem = () => items.find((i) => i.id === chosen);
+  const onItem = (i, p, room = 0) => p.x > i.x - room && p.x < i.x + i.w + room && p.y > i.y - room && p.y < i.y + i.h + room;
+  const onHandle = (i, p) => Math.hypot(p.x - i.x - i.w - ROOM, p.y - i.y - i.h - ROOM) * view.z < 24;
+  const itemAt = (p) => items.findLast((i) => onItem(i, p));
+  // what's written on it by hand goes where it goes
+  const ridersOn = (item) => strokes.filter((stroke) => { const s = I.shapeOf(stroke); return onItem(item, { x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2 }); });
+  const placeOf = ({ item, dx, dy, k }) => ({ k, at: (p) => ({ x: item.x + (p.x - item.x) * k + dx, y: item.y + (p.y - item.y) * k + dy }) });
+  function carryTo(at) {
+    const { item, from } = carry, dx = at.x - from.x, dy = at.y - from.y;
+    if (!carry.moved) {
+      if (Math.hypot(dx, dy) * view.z <= 5) return;
+      carry.moved = true; hidden = carry.riders; lifted = item.id;
+      haptic();
+      paint(true);
+    }
+    const { x, y, w, h } = item;
+    if (carry.grows) carry.k = Math.min(6, Math.max(40 / Math.min(w, h), ((w + dx) * w + (h + dy) * h) / (w * w + h * h)));
+    else {
+      // its middle stays on the page
+      const inside_ = (v, half, end) => Math.min(end - half, Math.max(-half, v));
+      carry.dx = inside_(dx, x + w / 2, size.w); carry.dy = inside_(dy, y + h / 2, size.h);
+    }
+  }
+  function choose(id) {
+    if (chosen !== id) haptic();
+    chosen = id; selection = null; recolouring = false;
+    if (panel) openPanel(null);
+    if (kit.tool !== "lasso") { kit.tool = "lasso"; I.saveKit(kit); drawBar(false); } else showChosen();
+    paint();
+  }
+  // the middle of what's on the screen, a little above its center
+  const middleFor = (w, h) => { const at = toPage(W / 2, H * 0.42); return { x: Math.max(16, at.x - w / 2), y: Math.max(16, at.y - h / 2) }; };
+  const newId = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+  function put(item) {
+    const it = { id: newId(), ...middleFor(item.w, item.h), ...item };
+    // the next one lands a little to the side, so both can be seen
+    while (items.some((i) => Math.abs(i.x - it.x) < 8 && Math.abs(i.y - it.y) < 8)) { it.x += 24; it.y += 24; }
+    change(strokes, image, [...items, it]);
+    choose(it.id);
+    paint(true);
+    return it;
+  }
+  async function addPicture(file) {
+    try {
+      const { id, w, h } = await keepPicture(file);
+      // as big as it is, but never more than about half of the screen
+      const fit = Math.min(1, (W * 0.45) / view.z / w, (H * 0.5) / view.z / h);
+      put({ kind: "picture", w: Math.round(w * fit), h: Math.round(h * fit), picture: id });
+    } catch { glassAlert({ title: "That picture couldn’t be opened", message: "Try another one, or take a photo of it." }); }
+  }
+  const addSticky = () => typeOn(put({ kind: "sticky", w: 200, h: 200, text: "", shade: items.findLast((i) => i.kind === "sticky")?.shade ?? 0 }));
+  function edit(id, fields) {
+    const was = items.find((i) => i.id === id);
+    if (!was || Object.keys(fields).every((k) => was[k] === fields[k])) return;
+    change(strokes, image, items.map((i) => (i.id === id ? { ...i, ...fields } : i)));
+    paint(true);
+  }
+  function twin(item) {
+    haptic();
+    const copy = { ...item, id: newId(), x: item.x + 24, y: item.y + 24 };
+    change([...strokes, ...copyOf(ridersOn(item), 24, 24)], image, [...items, copy]);
+    chosen = copy.id;
+    showChosen();
+    paint(true);
+  }
+  function removeItem(item) {
+    haptic();
+    const gone = new Set(ridersOn(item));
+    change(strokes.filter((s) => !gone.has(s)), image, items.filter((i) => i.id !== item.id));
+    paint(true);
+  }
+  const stickyColours = (on) => I.STICKY.map((label, i) => `<button type="button" class="ink-sticky-colour" data-shade="${i}" aria-label="${label}" aria-pressed="${on === i}"><i style="background:${I.stickyColor(i, paper)}"></i></button>`).join("");
+  /** The sticky note, big enough to type on, above the keyboard. */
+  function typeOn(item) {
+    let { shade } = item;
+    const box = document.createElement("div");
+    box.className = "ink-typing";
+    box.innerHTML = `<div class="ink-note" role="dialog" aria-label="Sticky note"><header>${stickyColours(shade)}<button type="button" class="done">Done</button></header><textarea maxlength="600" aria-label="Sticky note">${esc(item.text)}</textarea></div>`;
+    const note = box.firstChild, area = note.querySelector("textarea");
+    const dress = () => { note.style.setProperty("--paper", I.stickyColor(shade, paper)); note.style.setProperty("--pen", I.stickyInk(paper)); note.querySelectorAll("[data-shade]").forEach((b, i) => b.setAttribute("aria-pressed", i === shade)); };
+    const close = () => { edit(item.id, { text: area.value.trim(), shade }); area.blur(); box.classList.add("out"); setTimeout(() => box.remove(), 180); };
+    box.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-shade]");
+      if (b) { haptic(); shade = Number(b.dataset.shade); dress(); area.focus(); } else if (e.target === box || e.target.closest(".done")) close();
+    });
+    box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+    dress();
+    page.body.append(box);
+    area.focus();
+    area.setSelectionRange(area.value.length, area.value.length);
+  }
+
+  // ---------- the ruler ----------
+  // It lies on the screen, not on the page: a finger moves it, two turn it, and
+  // a line that starts by its edge runs along it.
+  let ruler = null;       // { x, y, a }: its middle, and how far it's turned
+  let edge = null;        // the side of it that's being drawn along
+  const holds = new Map();
+  let turn = null;
+  const rulerBox = $(".ink-ruler");
+  function showRuler() {
+    rulerBox.hidden = !ruler;
+    if (!ruler) return;
+    const wide = Math.hypot(W, H) * 2;
+    rulerBox.style.cssText = `width:${wide}px;height:${RULER}px;transform:translate(${ruler.x - wide / 2}px,${ruler.y - RULER / 2}px) rotate(${ruler.a}rad)`;
+    const degrees = Math.round((ruler.a * 180) / Math.PI) % 180;
+    rulerBox.querySelector("b").textContent = `${Math.abs(degrees > 90 ? degrees - 180 : degrees < -90 ? degrees + 180 : degrees)}°`;
+  }
+  const fromRuler = (p) => { const dx = p.x - ruler.x, dy = p.y - ruler.y, c = Math.cos(ruler.a), n = Math.sin(ruler.a); return { along: dx * c + dy * n, off: dy * c - dx * n }; };
+  const onRuler = (p) => ruler && Math.abs(fromRuler(p).off) < RULER / 2;
+  const edgeAt = (p) => { if (!ruler) return null; const { off } = fromRuler(p); return Math.abs(off) < RULER / 2 + 22 ? { side: off < 0 ? -1 : 1, off: RULER / 2 + (inkOf(kit.tool).w * view.z) / 2 } : null; };
+  const byEdge = (p) => { const { along } = fromRuler(p), off = edge.side * edge.off, c = Math.cos(ruler.a), n = Math.sin(ruler.a); return { x: ruler.x + along * c - off * n, y: ruler.y + along * n + off * c }; };
+  function grabRuler() {
+    const [a, b] = [...holds.values()];
+    turn = { x: b ? (a.x + b.x) / 2 : a.x, y: b ? (a.y + b.y) / 2 : a.y, a: b ? Math.atan2(b.y - a.y, b.x - a.x) : 0, was: { ...ruler } };
+    rulerBox.classList.toggle("turning", !!b);
+  }
+  function moveRuler() {
+    const [a, b] = [...holds.values()], { was } = turn;
+    const x = b ? (a.x + b.x) / 2 : a.x, y = b ? (a.y + b.y) / 2 : a.y;
+    const by = b ? Math.atan2(b.y - a.y, b.x - a.x) - turn.a : 0, c = Math.cos(by), n = Math.sin(by);
+    // it turns around the fingers, and rests at every eighth of a turn
+    const dx = was.x - turn.x, dy = was.y - turn.y, step_ = Math.PI / 4, near = Math.round((was.a + by) / step_) * step_;
+    ruler = { x: Math.min(W, Math.max(0, x + dx * c - dy * n)), y: Math.min(H, Math.max(0, y + dx * n + dy * c)), a: b && Math.abs(was.a + by - near) < 0.03 ? near : was.a + by };
+    showRuler();
+  }
+  function toggleRuler() {
+    ruler = ruler ? null : { x: H * 0.4, y: H * 0.4, a: Math.PI / 4 };
+    showRuler();
+  }
+
+  // ---------- one page under another ----------
+  const pill = $(".ink-pill");
+  function showSheet() {
+    pill.hidden = !paper.sheets;
+    if (!paper.sheets) { pill.shows = ""; return; }
+    sheet = Math.min(sheets - 1, I.sheetAt(paper, (view.y + H * 0.4) / view.z));
+    const shows = `${sheet + 1} of ${sheets}`;
+    if (pill.shows === shows) return;
+    pill.shows = shows;
+    pill.innerHTML = `${ICON.pages}<span>${shows}</span>`;
+    pill.setAttribute("aria-label", `Page ${shows}. Shows all pages`);
+    if (panel === "pages") drawPanel();
+  }
+  function turnTo(n) {
+    // what was chosen stays behind on its page
+    if (chosen) { chosen = null; drawLive(); drawBar(); }
+    stopGlide();
+    const from = view.y, to = Math.min(limits().y, n * I.pitch(paper) * view.z), start = performance.now();
+    if (document.body.classList.contains("calm") || document.hidden) { view.y = to; paint(true); return; }
+    const next = (now) => {
+      const t = Math.min(1, (now - start) / 380);
+      view.y = from + (to - from) * (1 - (1 - t) ** 3);
+      drawMoving(); drawLive(); showSheet();
+      glide = t < 1 ? requestAnimationFrame(next) : 0;
+    };
+    glide = requestAnimationFrame(next);
+  }
+  function changeSheets(make, n) {
+    const next = make({ paper, strokes, items }, n);
+    change(next.strokes, image, next.items);
+    settle();
+    paint(true);
   }
 
   // ---------- rubbing out ----------
@@ -387,7 +633,13 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
 
   // ---------- selecting ----------
   function circle(line) {
-    if (line.length < 4) { if (clip) menu(line[0]); return; }
+    // a tap takes hold of a picture or a sticky note
+    if (line.every((p) => Math.hypot(p.x - line[0].x, p.y - line[0].y) * view.z < 6)) {
+      const item = itemAt(line[0]);
+      if (item) choose(item.id); else if (clip) menu(line[0]);
+      return;
+    }
+    if (line.length < 4) return;
     const within = (p) => {
       let odd = false;
       for (let i = 0, j = line.length - 1; i < line.length; j = i++) {
@@ -462,15 +714,28 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       I.drawStroke(l, look, paper, piece.path);
       wetBox(piece);
     }
-    if (loop || selection) wetAll();
+    const item = carry?.item || chosenItem();
+    if (loop || selection || item) wetAll();
     const dash = () => { l.strokeStyle = I.isDark(paper) ? "rgba(255,255,255,.75)" : "rgba(0,0,0,.55)"; l.lineWidth = 1.5 / view.z; l.setLineDash([6 / view.z, 5 / view.z]); l.stroke(); l.setLineDash([]); };
+    // the handle that resizes it
+    const handle = (x, y) => { l.beginPath(); l.arc(x, y, 8 / view.z, 0, Math.PI * 2); l.fillStyle = "#7a51be"; l.fill(); l.strokeStyle = "#fff"; l.lineWidth = 2 / view.z; l.stroke(); };
+    if (item) {
+      const { k, at } = carry ? placeOf(carry) : { k: 1, at: (p) => p }, { x, y } = at(item), w = item.w * k, h = item.h * k;
+      if (lifted) {
+        I.drawItem(l, { ...item, x, y, w, h }, paper);
+        l.save(); l.translate(x, y); l.scale(k, k); l.translate(-item.x, -item.y);
+        for (const s of strokes) if (carry.riders.has(s)) I.drawStroke(l, s, paper);
+        l.restore();
+      }
+      l.beginPath(); l.roundRect(x - ROOM, y - ROOM, w + 2 * ROOM, h + 2 * ROOM, 12 / view.z); dash();
+      handle(x + w + ROOM, y + h + ROOM);
+    }
     if (loop) { l.beginPath(); loop.forEach((p, i) => (i ? l.lineTo(p.x, p.y) : l.moveTo(p.x, p.y))); dash(); }
     if (selection) {
       const { box, dx, dy, k } = selection, w = (box.x1 - box.x0) * k, h = (box.y1 - box.y0) * k;
       if (hidden) { l.save(); l.translate(box.x0 + dx, box.y0 + dy); l.scale(k, k); l.translate(-box.x0, -box.y0); for (const s of strokes) if (hidden.has(s)) I.drawStroke(l, s, paper); l.restore(); }
       l.beginPath(); l.roundRect(box.x0 + dx, box.y0 + dy, w, h, Math.min(12 / view.z, w / 2, h / 2)); dash();
-      // the handle that resizes it
-      l.beginPath(); l.arc(box.x0 + dx + w, box.y0 + dy + h, 8 / view.z, 0, Math.PI * 2); l.fillStyle = "#7a51be"; l.fill(); l.strokeStyle = "#fff"; l.lineWidth = 2 / view.z; l.stroke();
+      handle(box.x0 + dx + w, box.y0 + dy + h);
     }
   }
 
@@ -485,7 +750,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
   // past its edge, or its smallest and biggest size, the page only gives a little, then springs back
   const give = (v, end, share = 0.35) => (v < 0 ? v * share : v > end ? end + (v - end) * share : v);
-  const zoomGive = (z, low = 0.3, high = 0.15) => (z < 1 ? 1 - (1 - z) * low : z > MAX_ZOOM ? MAX_ZOOM + (z - MAX_ZOOM) * high : z);
+  const zoomGive = (z, low = 0.3, high = 0.15) => (z < least() ? least() - (least() - z) * low : z > most() ? most() + (z - most()) * high : z);
   const inRange = (v, end) => Math.min(end, Math.max(0, v));
   let middle = { x: 0, y: 0 };    // what stays in its place while the page is zoomed
   const startPinch = () => {
@@ -506,6 +771,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       // a hand resting on the page while the pen writes
       if (writer?.type === "pen" || e.timeStamp - penAt < 500) return;
       if (penAt > 0 && Math.max(e.width, e.height) > PALM) return;
+      if (holds.size === 1 || (!fingers.size && !holds.size && onRuler(spot(e)))) { holds.set(e.pointerId, spot(e)); grabRuler(); return; }
+      if (holds.size) return;
       stopGlide();
       fingers.set(e.pointerId, spot(e));
       if (fingers.size === 2) {
@@ -524,9 +791,10 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       fingers.clear(); pinch = null;
       if (writer) finish(true);
     } else if (writer) return;
+    else if (onRuler(spot(e))) { holds.set(e.pointerId, spot(e)); grabRuler(); return; }
     // writing on a page that's still springing back: it's there at once
     stopGlide();
-    if (view.z < 1 || view.z > MAX_ZOOM) view.z = view.z < 1 ? 1 : MAX_ZOOM;
+    view.z = Math.min(most(), Math.max(least(), view.z));
     const was = `${view.x} ${view.y}`;
     settle();
     if (was !== `${view.x} ${view.y}`) paint(true);
@@ -538,6 +806,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     if (eraser) hover(e);
   }
   function moved(e) {
+    if (holds.has(e.pointerId)) { holds.set(e.pointerId, spot(e)); moveRuler(); return; }
     if (writer?.id === e.pointerId) { if (e.pointerType === "pen") penAt = e.timeStamp; move(e); if (eraser) hover(e); return; }
     if (e.pointerType !== "touch") { hover(e); return; }
     const was = fingers.get(e.pointerId);
@@ -575,6 +844,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     paintMoving();
   }
   function up(e, cancelled = false) {
+    if (holds.delete(e.pointerId)) { if (holds.size) grabRuler(); else rulerBox.classList.remove("turning"); return; }
     if (writer?.id === e.pointerId) {
       const { type, at } = writer;
       if (type === "pen") penAt = e.timeStamp;
@@ -593,11 +863,13 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       pinch = null;
       const [left] = [...fingers.values()];
       // the finger that stays can move the page on
-      if (left && view.z >= 1 && view.z <= MAX_ZOOM) { speed = { x: 0, y: 0, t: e.timeStamp, from: left }; return; }
+      if (left && view.z >= least() && view.z <= most()) { speed = { x: 0, y: 0, t: e.timeStamp, from: left }; return; }
       speed = null;
       roll({ x: 0, y: 0 });
       return;
     }
+    // a finger that only scrolls takes hold of a picture or a sticky note with a tap
+    if (speed?.from && !cancelled) { const item = itemAt(toPage(speed.from.x, speed.from.y)); if (item) { speed = null; choose(item.id); return; } }
     if (speed) { const go = e.timeStamp - speed.t < 60 ? speed : { x: 0, y: 0 }; speed = null; roll(go); }
   }
   // the page keeps rolling after a flick, and springs back from past its edge
@@ -607,7 +879,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       const dt = Math.min(40, now - last);
       last = now;
       const back = Math.min(1, dt / 90), slow = 0.998 ** dt;
-      const z = Math.min(MAX_ZOOM, Math.max(1, view.z));
+      const z = Math.min(most(), Math.max(least(), view.z));
       if (view.z !== z) {
         const at = toPage(middle.x, middle.y);
         view.z = Math.abs(view.z - z) < 0.002 ? z : view.z + (z - view.z) * back;
@@ -619,7 +891,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       if (view.y !== inRange(view.y, max.y)) { y *= 0.8; view.y = spring(view.y, max.y); }
       view.x += max.x ? x * dt : 0; view.y += y * dt;
       x *= slow; y *= slow;
-      drawMoving(); drawLive();
+      drawMoving(); drawLive(); showSheet();
       const resting = view.z === z && view.x === inRange(view.x, max.x) && view.y === inRange(view.y, max.y);
       glide = Math.abs(x) + Math.abs(y) > 0.02 || !resting ? requestAnimationFrame(next) : 0;
     };
@@ -630,7 +902,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     const at = spot(e);
     const tool = kit.tool;
     if (tool === "lasso" || (tool === "eraser" && !kit.eraser.precise)) { tip.hidden = true; return; }
-    const w = tool === "eraser" ? kit.eraser.width : kit[tool].width * view.z;
+    const w = tool === "eraser" ? kit.eraser.width : inkOf(tool).w * view.z;
     tip.hidden = false;
     tip.className = `ink-tip ${tool}`;
     tip.style.cssText = `width:${tool === "highlighter" ? w * 0.36 : Math.max(3, w)}px;height:${Math.max(3, w)}px;transform:translate(${at.x}px,${at.y}px) translate(-50%,-50%);${tool === "eraser" ? `border-color:${I.isDark(paper) ? "#fff" : "#000"}` : `background:${I.shownColor(kit[tool].color, paper)}`}`;
@@ -642,7 +914,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     if (e.ctrlKey) {
       corner = stage.getBoundingClientRect();
       const s = spot(e), at = toPage(s.x, s.y);
-      view.z = Math.min(MAX_ZOOM, Math.max(1, view.z * Math.exp(-e.deltaY / 200)));
+      view.z = Math.min(most(), Math.max(least(), view.z * Math.exp(-e.deltaY / 200)));
       view.x = at.x * view.z - s.x; view.y = at.y * view.z - s.y;
     } else { view.x += e.deltaX; view.y += e.deltaY; }
     view.x = Math.min(max().x, Math.max(0, view.x)); view.y = Math.min(max().y, Math.max(0, view.y));
@@ -670,7 +942,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const favs = $(".ink-favs");
   function drawFavourites() {
     favs.hidden = !kit.favourites.length;
-    favs.innerHTML = kit.favourites.map((f, i) => `<button type="button" class="ink-fav" data-fav="${i}" aria-label="${I.colorName(f.color)} ${NAMES[f.tool].toLowerCase()}, ${Math.round(f.width)} pt" aria-pressed="${I.samePen(f, I.inHand(kit))}">${ICON[f.tool]}<i><b style="height:${Math.min(9, Math.max(2, f.width / (f.tool === "highlighter" ? 5 : 1.6)))}px;background:${I.shownColor(f.color, paper)};opacity:${Math.max(0.35, f.opacity)}"></b></i></button>`).join("");
+    favs.innerHTML = kit.favourites.map((f, i) => `<button type="button" class="ink-fav" data-fav="${i}" aria-label="${I.colorName(f.color)} ${(I.TIP_NAMES[f.tip] || NAMES[f.tool]).toLowerCase()}, ${Math.round(f.width)} pt" aria-pressed="${I.samePen(f, I.inHand(kit))}">${ICON[f.tool]}<i><b style="height:${Math.min(9, Math.max(2, f.width / (f.tool === "highlighter" ? 5 : 1.6)))}px;background:${I.shownColor(f.color, paper)};opacity:${Math.max(0.35, f.opacity)}"></b></i></button>`).join("");
     const star = options.querySelector(".ink-star");
     if (star) star.outerHTML = starButton();
   }
@@ -682,14 +954,17 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   function refresh() {
     bar.querySelector('[data-ink="undo"]').disabled = !past.length;
     bar.querySelector('[data-ink="redo"]').disabled = !future.length;
-    $(".ink-clear").disabled = !strokes.length && !image;
+    $(".ink-clear").disabled = !strokes.length && !image && !items.length;
     showChosen();
   }
   // what can be done with the writing that's circled, always in sight; before that, how to start
-  const lassoOptions = () => (selection && recolouring
+  const choice_ = (what, key) => `<button type="button" class="ink-choice ${what === "Delete" ? "danger" : ""}" data-${key}="${what}">${what}</button>`;
+  const lassoOptions = () => (chosenItem()
+    ? `${chosenItem().kind === "sticky" ? `${stickyColours(chosenItem().shade)}${choice_("Type", "item")}` : ""}${choice_("Duplicate", "item")}${choice_("Delete", "item")}`
+    : selection && recolouring
     ? `<button type="button" class="ink-choice short back" data-back aria-label="Back">${ICON.back}</button>${swatches()}`
     : selection
-    ? CHOICES.map((what) => `<button type="button" class="ink-choice ${what === "Delete" ? "danger" : ""}" data-chosen="${what}">${what}</button>`).join("")
+    ? CHOICES.map((what) => choice_(what, "chosen")).join("")
     : `<p>Circle your writing, then drag it.</p>${clip ? '<button type="button" class="ink-choice short" data-chosen="Paste">Paste</button>' : ""}`);
   function showChosen() {
     if (kit.tool !== "lasso") return;
@@ -698,8 +973,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   }
   function drawBar(keepScroll = true) {
     options.lasso = null;
-    const button = (key, name) => `<button type="button" data-ink="${key}" aria-label="${name}" ${key === "paper" ? `aria-expanded="${panel === "paper"}"` : ""}>${ICON[key]}</button>`;
-    bar.innerHTML = `${button("undo", "Undo")}${button("redo", "Redo")}<s></s>${I.TOOLS.map((tool) => `<button type="button" class="ink-tool" data-tool="${tool}" aria-label="${NAMES[tool]}" aria-pressed="${kit.tool === tool}">${ICON[tool]}<i style="background:${I.writes(tool) ? I.shownColor(kit[tool].color, paper) : "none"}" ${I.writes(tool) ? "" : "hidden"}></i></button>`).join("")}<s></s>${button("paper", "Paper")}`;
+    const button = (key, name) => `<button type="button" data-ink="${key}" aria-label="${name}" ${key === "paper" || key === "add" ? `aria-expanded="${panel === key}"` : ""}>${ICON[key]}</button>`;
+    bar.innerHTML = `${button("undo", "Undo")}${button("redo", "Redo")}<s></s>${I.TOOLS.map((tool) => `<button type="button" class="ink-tool" data-tool="${tool}" aria-label="${NAMES[tool]}" aria-pressed="${kit.tool === tool}">${ICON[tool]}<i style="background:${I.writes(tool) ? I.shownColor(kit[tool].color, paper) : "none"}" ${I.writes(tool) ? "" : "hidden"}></i></button>`).join("")}<s></s>${button("paper", "Paper")}${button("add", "Add to the page")}`;
     const x = keepScroll ? options.querySelector(".ink-swatches")?.scrollLeft : null;
     if (I.writes(kit.tool)) options.innerHTML = `${swatches()}${starButton()}${sizeButton()}`;
     else if (kit.tool === "eraser") options.innerHTML = `<button type="button" class="ink-choice" data-precise="1" aria-pressed="${kit.eraser.precise}">Precise</button><button type="button" class="ink-choice" data-precise="" aria-pressed="${!kit.eraser.precise}">Whole stroke</button>${kit.eraser.precise ? sizeButton() : ""}`;
@@ -734,8 +1009,23 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     const tool = kit.tool;
     if (panel === "style") {
       const [min, max] = I.WIDTHS[tool], { width, opacity } = kit[tool];
-      panelBox.innerHTML = `<canvas class="ink-sample" aria-hidden="true"></canvas>${slider("width", I.writes(tool) ? "Thickness" : "Size", min, max, width, `${Math.round(width)} pt`)}${I.writes(tool) ? slider("opacity", "Opacity", 0.1, 1, opacity, `${Math.round(opacity * 100)}%`) : ""}`;
+      const tips = I.TIPS[tool] ? `<div class="ink-tips" role="group" aria-label="Kind of pen">${I.TIPS[tool].map((t) => `<button type="button" class="ink-choice" data-tip="${t}" aria-pressed="${(kit[tool].tip || "") === t}">${I.TIP_NAMES[t] || NAMES[tool]}</button>`).join("")}</div>` : "";
+      panelBox.innerHTML = `<canvas class="ink-sample" aria-hidden="true"></canvas>${tips}${slider("width", I.writes(tool) ? "Thickness" : "Size", min, max, width, `${Math.round(width)} pt`)}${I.writes(tool) ? slider("opacity", "Opacity", 0.1, 1, opacity, `${Math.round(opacity * 100)}%`) : ""}`;
       sample();
+      return;
+    }
+    if (panel === "add") {
+      const tile = (key, label, on = false) => `<button type="button" class="ink-tile" data-add="${key}" ${key === "ruler" ? `aria-pressed="${on}"` : ""}>${ICON[key]}<span>${label}</span></button>`;
+      panelBox.innerHTML = `<div class="ink-tiles">${tile("photo", "Photo")}${navigator.maxTouchPoints > 0 && navigator.mediaDevices ? tile("camera", "Camera") : ""}${tile("sticky", "Sticky note")}${tile("ruler", "Ruler", !!ruler)}</div>`;
+      return;
+    }
+    if (panel === "pages") {
+      const last = sheet + 1 >= sheets, x = panelBox.querySelector(".ink-sheets")?.scrollLeft;
+      panelBox.innerHTML = `<div class="ink-sheets" role="group" aria-label="Pages">${Array.from({ length: sheets }, (_, n) => `<button type="button" data-sheet="${n}" aria-label="Page ${n + 1}" aria-pressed="${n === sheet}"><i></i><span>${n + 1}</span></button>`).join("")}</div>
+        <div class="ink-sheet-act"><button type="button" class="ink-choice" data-pages="add" ${last ? "disabled" : ""}>${ICON.add}Add a page</button><button type="button" class="ink-choice danger" data-pages="delete" ${last ? "disabled" : ""}>${ICON.trash}Delete page</button></div>`;
+      const row = panelBox.querySelector(".ink-sheets"), on = row.querySelector('[aria-pressed="true"]');
+      row.scrollLeft = x ?? on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+      row.querySelectorAll("i").forEach((spot_, n) => spot_.append(I.sheetThumb(current(), picture, n, 168)));
       return;
     }
     const choice = (kind, value) => `<button type="button" class="ink-paper" data-paper="${kind}" data-value="${value}" aria-pressed="${paper[kind] === value}"><canvas></canvas><span>${capital(value)}</span></button>`;
@@ -743,6 +1033,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     panelBox.innerHTML = `<h2>Paper</h2><div class="ink-papers">${I.SHADES.map((x) => choice("shade", x)).join("")}</div>
       <h2>Lines</h2><div class="ink-papers four">${I.RULINGS.map((x) => choice("ruling", x)).join("")}</div>
       ${paper.ruling === "blank" ? "" : `<div class="ink-shares">${share("size", "Spacing", I.SIZES)}${share("strength", "Strength", I.STRENGTHS)}</div>`}
+      <label class="ink-finger tog"><span><b>Separate pages</b><small>Off: one long page that grows.</small></span><input type="checkbox" role="switch" data-sheets ${paper.sheets ? "checked" : ""}><i></i></label>
       <label class="ink-finger tog"><span><b>Draw with finger</b><small>Off: Apple Pencil writes, a finger scrolls.</small></span><input type="checkbox" role="switch" data-finger ${fingerDraws ? "checked" : ""}><i></i></label>`;
     samples();
   }
@@ -761,22 +1052,38 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     drawPanel();
     panelBox.classList.toggle("in", !!fresh);
     options.querySelector(".ink-size")?.setAttribute("aria-expanded", panel === "style");
-    bar.querySelector('[data-ink="paper"]').setAttribute("aria-expanded", panel === "paper");
+    for (const key of ["paper", "add"]) bar.querySelector(`[data-ink="${key}"]`).setAttribute("aria-expanded", panel === key);
   }
 
   $(".ink-dock").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    const { ink, tool, color, precise, paper: kind, value, chosen, star, back, fav } = b.dataset;
+    const { ink, tool, color, precise, paper: kind, value, chosen: what, star, back, fav, item, shade, tip: kind_, add: thing, sheet: n, pages } = b.dataset;
     if (ink === "undo") return undo();
     if (ink === "redo") return redo();
     haptic();
-    if (chosen) return act(chosen);
+    if (what) return act(what);
+    if (item) { const it = chosenItem(); if (item === "Type") typeOn(it); else if (item === "Duplicate") twin(it); else removeItem(it); return; }
+    if (shade !== undefined) { edit(chosen, { shade: Number(shade) }); return showChosen(); }
+    if (thing) {
+      openPanel(null);
+      if (thing === "sticky") addSticky(); else if (thing === "ruler") toggleRuler(); else page.body.querySelectorAll("[data-pick]")[thing === "camera" ? 1 : 0].click();
+      return;
+    }
+    if (n !== undefined) return turnTo(Number(n));
+    if (pages) {
+      const at = sheet;
+      changeSheets(pages === "add" ? I.insertSheet : I.removeSheet, pages === "add" ? at + 1 : at);
+      drawPanel();
+      if (pages === "add") turnTo(at + 1);
+      return;
+    }
+    if (kind_ !== undefined) { const { tip: was, ...style } = kit[kit.tool]; kit[kit.tool] = kind_ ? { ...style, tip: kind_ } : style; I.saveKit(kit); drawFavourites(); return drawPanel(); }
     if (back !== undefined) { recolouring = false; return drawBar(false); }
     if (star !== undefined) { I.toggleFavourite(kit); I.saveKit(kit); return drawFavourites(); }
     if (fav !== undefined) {
       const { tool: pen, ...style } = kit.favourites[fav];
-      kit.tool = pen; kit[pen] = style; panel = null; selection = null; recolouring = false;
+      kit.tool = pen; kit[pen] = style; panel = null; selection = null; recolouring = false; chosen = null;
       I.saveKit(kit);
       drawBar(false); drawPanel(); paint();
       return;
@@ -784,7 +1091,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     if (color !== undefined && kit.tool === "lasso") return recolour(Number(color));
     if (ink) return openPanel(panel === ink ? null : ink);
     if (tool) {
-      selection = null; recolouring = false;
+      selection = null; recolouring = false; chosen = null;
       if (kit.tool === tool) return openPanel(panel === "style" || tool === "lasso" ? null : "style");
       kit.tool = tool;
       if (panel) panel = tool === "lasso" || (tool === "eraser" && !kit.eraser.precise) ? null : "style";
@@ -793,7 +1100,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     else if (precise !== undefined) { kit.eraser.precise = !!precise; if (!precise) panel = null; drawBar(); drawPanel(); }
     else if (kind) {
       paper = { ...paper, [kind]: value };
-      if (kind === "ruling") { delete paper.width; settle(); }
+      // separate pages keep their width, so what's on them stays where it is
+      if (kind === "ruling") { if (!paper.sheets) delete paper.width; settle(); }
       I.savePaper(paper);
       drawBar(); drawPanel(); paint(true);
       if (image) showImage();
@@ -820,6 +1128,14 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   panelBox.addEventListener("input", (e) => {
     const { slide } = e.target.dataset;
     if (e.target.dataset.finger !== undefined) { fingerDraws = e.target.checked; D.store.set("session.fingerDraws", fingerDraws); haptic(); return; }
+    if (e.target.dataset.sheets !== undefined) {
+      haptic();
+      paper = { ...paper, sheets: e.target.checked };
+      if (!paper.sheets && !I.hasColumns(paper)) delete paper.width;
+      I.savePaper(paper);
+      settle(); paint(true);
+      return;
+    }
     if (!slide) return;
     const value = Number(e.target.value);
     const ofPaper = slide === "size" || slide === "strength";
@@ -838,10 +1154,15 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   $("header").addEventListener("click", (e) => {
     const act = e.target.closest("[data-ink]")?.dataset.ink;
     // a clean page; undo brings the writing back
-    if (act === "clear") { haptic(20); selection = null; change([], null); settle(); paint(true); }
-    if (act === "done") { cleanup(); page.onClose = null; page.close(); onDone(current(), typed()); }
+    if (act === "clear") { haptic(20); selection = null; change([], null, []); settle(); paint(true); }
+    if (act === "done") { cleanup(); page.onClose = null; page.close(); sweep(); onDone(current(), typed()); }
   });
+  pill.addEventListener("click", () => { haptic(); openPanel(panel === "pages" ? null : "pages"); });
+  page.body.querySelectorAll("[data-pick]").forEach((input) => input.addEventListener("change", () => { const [file] = input.files; input.value = ""; if (file) addPicture(file); }));
+  // pictures that were taken off the page go for good once it's done
+  const sweep = () => { const kept = new Set(I.picturesOf(current())); dropPictures([...pictures].filter((id) => !kept.has(id))); };
   const keys = (e) => {
+    if (document.activeElement?.tagName === "TEXTAREA") return;
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || document.activeElement === name) return;
     e.preventDefault();
     if (e.shiftKey) redo(); else undo();
@@ -864,5 +1185,6 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   drawBar(false);
   fit();
   if (image) showImage();
+  if (pictures.size) loadPictures([...pictures]).then(() => paint(true));
   return page;
 }

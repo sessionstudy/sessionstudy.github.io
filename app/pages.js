@@ -92,8 +92,8 @@ function searchItems(q) {
   return [
     ...D.tasks.all().map((t) => ({ kind: "task", id: t.id, title: t.title, detail: `${study(t.subject)} · ${t.minutes || 25} min · ${taskState(t)}`, text: `${t.title} ${study(t.subject)} ${taskState(t)}` })),
     ...D.library.all().filter((n) => !n.file).map((n) => {
-      const lines = linesOf(n.text);
-      return { kind: "note", id: n.id, title: n.title || lines[0] || "New note", at: n.updatedAt ? Date.parse(n.updatedAt) : +D.toDate(n.updated || n.created || D.today()), detail: lines.find((l) => q && D.matches(l, q)) || lines[0] || study(n.subject), text: `${n.title}\n${study(n.subject)}\n${n.text}` };
+      const lines = linesOf(D.noteWords(n));
+      return { kind: "note", id: n.id, title: n.title || lines[0] || "New note", at: n.updatedAt ? Date.parse(n.updatedAt) : +D.toDate(n.updated || n.created || D.today()), detail: lines.find((l) => q && D.matches(l, q)) || lines[0] || study(n.subject), text: `${n.title}\n${study(n.subject)}\n${D.noteWords(n)}` };
     }),
     ...D.library.all().filter((n) => n.file).map((n) => ({ kind: "material", id: n.id, at: +D.toDate(n.created || D.today()), subject: n.subject, title: n.title, detail: `${study(n.subject)} · added ${shortDate(n.created || D.today())}`, text: `${n.title} ${study(n.subject)}` })),
     ...D.cards.all().map((c) => ({ kind: "card", id: c.id, subject: c.subject, title: c.question, detail: `${study(c.subject)} · answer: ${c.answer}`, text: `${c.question} ${c.answer} ${study(c.subject)}` })),
