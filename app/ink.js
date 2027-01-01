@@ -6,37 +6,77 @@ import * as D from "./data.js";
 
 // ---------- the paper ----------
 export const SHADES = ["black", "white", "cream"];
-export const RULINGS = ["lined", "grid", "dotted", "blank"];
-export const defaultPaper = () => ({ shade: "black", ruling: "lined" });
+export const RULINGS = ["lined", "grid", "dotted", "blank", "vocabulary", "cornell", "music"];
+export const SIZES = [0.6, 1.6], STRENGTHS = [0.4, 2];
+// size and strength: how far apart the lines are and how strong they show, 1 is as they come;
+// width: the page's width when its columns were printed, so they stay by the writing
+export const defaultPaper = () => ({ shade: "black", ruling: "lined", size: 1, strength: 1 });
 export const isDark = (paper) => paper.shade === "black";
 const PAPERS = {
-  black: { page: "#0b0a13", line: "rgba(255, 255, 255, 0.14)", dot: "rgba(255, 255, 255, 0.3)" },
-  white: { page: "#ffffff", line: "rgba(107, 143, 199, 0.36)", dot: "rgba(107, 143, 199, 0.62)" },
-  cream: { page: "#fcf4dd", line: "rgba(140, 117, 82, 0.3)", dot: "rgba(140, 117, 82, 0.58)" },
+  black: { page: "#0b0a13", ink: "255, 255, 255", line: 0.14, dots: 0.3 },
+  white: { page: "#ffffff", ink: "107, 143, 199", line: 0.36, dots: 0.62 },
+  cream: { page: "#fcf4dd", ink: "140, 117, 82", line: 0.3, dots: 0.58 },
 };
+const SPACING = { lined: 44, vocabulary: 44, cornell: 44, blank: 44, grid: 28, dotted: 28, music: 12 };
 export const pageColor = (paper) => PAPERS[paper.shade].page;
-export const paperSpacing = (paper) => (paper.ruling === "lined" ? 44 : 28);
-const MARGIN = 52;
+export const paperSpacing = (paper) => Math.round(SPACING[paper.ruling] * (paper.size ?? 1));
+/** Words and their meaning, or cues and notes, next to each other. */
+export const hasColumns = (paper) => paper.ruling === "vocabulary" || paper.ruling === "cornell";
+const MARGIN = 52, DOT = 2.4;
+const markColor = (paper, kind) => {
+  const { ink, line, dots } = PAPERS[paper.shade];
+  const [color, alpha] = kind === "margin" ? ["255, 55, 95", 0.35] : [ink, kind === "dots" ? dots : line];
+  return `rgba(${color}, ${Math.min(1, alpha * (paper.strength ?? 1))})`;
+};
 
-/** The lines, squares or dots inside `area` (page points); `side` packs them closer for a small sample. */
-export function drawPaperOn(g, paper, area, { side = paperSpacing(paper), margin = true } = {}) {
-  const { page, line, dot } = PAPERS[paper.shade];
-  g.fillStyle = page;
-  g.fillRect(area.x, area.y, area.w, area.h);
-  if (paper.ruling === "blank") return;
-  const right = area.x + area.w, bottom = area.y + area.h;
-  const firstX = Math.ceil(area.x / side) * side, firstY = Math.ceil(area.y / side) * side;
-  if (paper.ruling === "dotted") {
-    g.fillStyle = dot;
-    g.beginPath();
-    for (let y = firstY; y <= bottom; y += side) for (let x = firstX; x <= right; x += side) { g.moveTo(x - 1, y - 2.2); g.arc(x - 2.2, y - 2.2, 1.2, 0, Math.PI * 2); }
-    g.fill();
-    return;
+/** What's printed inside `area`: [kind, x, y, w, h]. `hair` is how thick a line is; a small sample leaves out the margin. */
+export function marks(paper, area, { hair = 1, sample = false } = {}) {
+  if (paper.ruling === "blank") return [];
+  const step = paperSpacing(paper), right = area.x + area.w, bottom = area.y + area.h;
+  const places = (from, to, by) => { const out = []; for (let k = Math.ceil(from / by); k <= Math.floor(to / by); k++) out.push(k * by); return out; };
+  const across = (y, kind = "line", thick = 1) => [kind, area.x, y - hair * thick, area.w, hair * thick];
+  const down = (x, kind = "line", from = area.y, to = bottom) => { const top = Math.max(area.y, from); return [kind, x, top, hair, Math.max(0, Math.min(bottom, to) - top)]; };
+  const rows = () => places(area.y, bottom + hair, step).map((y) => across(y));
+  const wide = paper.width ?? right;
+  if (paper.ruling === "lined") return [...rows(), ...(sample ? [] : [down(MARGIN, "margin")])];
+  if (paper.ruling === "grid") return [...rows(), ...places(area.x, right + hair, step).map((x) => down(x - hair))];
+  if (paper.ruling === "dotted") { const dot = DOT * hair; return places(area.y, bottom + dot + 1, step).map((y) => ["dots", area.x, y - dot - hair, area.w, dot]); }
+  if (paper.ruling === "vocabulary") return [...rows(), down(Math.round(wide / 2), "margin")];
+  // five lines, then room for the notes above and below
+  if (paper.ruling === "music") return places(area.y - step * 7, bottom, step * 10).flatMap((top) => [3, 4, 5, 6, 7].map((k) => across(top + step * k))).filter(([, , y, , h]) => y + h > area.y && y < bottom);
+  // cornell, sheet after sheet: a title, cues beside the notes, and a summary
+  const sheet = Math.max(12, Math.round((wide * 1.3) / step)) * step, out = rows();
+  for (let n = Math.floor(area.y / sheet); n <= Math.floor(bottom / sheet); n++) {
+    const top = n * sheet, title = top + step * 2, summary = top + sheet - step * 5;
+    out.push(across(title, "margin"), across(summary, "margin"), across(top + sheet, "margin", 2), down(Math.round(wide * 0.28), "margin", title, summary));
   }
-  g.fillStyle = line;
-  for (let y = firstY; y <= bottom; y += side) g.fillRect(area.x, y - 1, area.w, 1);
-  if (paper.ruling === "grid") for (let x = firstX; x <= right; x += side) g.fillRect(x - 1, area.y, 1, area.h);
-  else if (margin) { g.fillStyle = "rgba(255, 55, 95, 0.35)"; g.fillRect(MARGIN, area.y, 1, area.h); }
+  return out.filter(([, , y, , h]) => y + h > area.y && y < bottom && h > 0);
+}
+
+/** The paper inside `area` (page points). */
+export function drawPaperOn(g, paper, area, look) {
+  g.fillStyle = pageColor(paper);
+  g.fillRect(area.x, area.y, area.w, area.h);
+  const all = marks(paper, area, look), hair = look?.hair ?? 1, step = paperSpacing(paper);
+  for (const kind of ["line", "dots", "margin"]) {
+    g.fillStyle = markColor(paper, kind);
+    if (kind === "dots") g.beginPath();
+    for (const [what, x, y, w, h] of all) {
+      if (what !== kind) continue;
+      if (kind !== "dots") { g.fillRect(x, y, w, h); continue; }
+      for (let at = Math.ceil(area.x / step) * step; at < area.x + area.w + h + 1; at += step) { const cx = at - h / 2 - hair, r = h / 2; g.moveTo(cx + r, y + r); g.arc(cx, y + r, r, 0, Math.PI * 2); }
+    }
+    if (kind === "dots") g.fill();
+  }
+}
+
+/** A small piece of this paper to choose it by. */
+export function samplePaper(g, paper, w, h) {
+  const scale = paper.ruling === "music" ? 0.42 : 13 / SPACING[paper.ruling];
+  g.save();
+  g.scale(scale, scale);
+  drawPaperOn(g, { ...paper, size: 1, width: w / scale }, { x: 0, y: 0, w: w / scale, h: h / scale }, { hair: 0.8 / scale, sample: true });
+  g.restore();
 }
 
 // ---------- the pencil case ----------
@@ -47,7 +87,21 @@ export const COLORS = [
   ["Orange", "#f5821f", "#e06d0a"], ["Yellow", "#f9cc0b", "#f4c706"], ["Lime", "#7dc93c", "#77c336"], ["Green", "#1e9b52", "#64e198"],
   ["Sky blue", "#2fb4e9", "#169bd0"], ["Blue", "#1d5fd1", "#2e70e2"], ["Purple", "#7b3fc4", "#773bc0"], ["Pink", "#eb4c9c", "#b31464"],
 ];
-export const shownColor = (index, paper) => (COLORS[index] || COLORS[0])[isDark(paper) ? 2 : 1];
+// a colour of one's own is kept as its red, green and blue, after all the others
+const OWN = 1 << 24;
+const hex = (rgb) => `#${rgb.toString(16).padStart(6, "0")}`;
+/** The same colour with its lightness mirrored: how PencilKit makes a pair. */
+export function pairOf(rgb) {
+  const [r, g, b] = [rgb >> 16, (rgb >> 8) & 255, rgb & 255], flip = 255 - Math.max(r, g, b) - Math.min(r, g, b);
+  return ((r + flip) << 16) | ((g + flip) << 8) | (b + flip);
+}
+/** The number of a colour that looks like this on this paper. */
+export const mixedColor = (color, paper) => { const rgb = parseInt(color.slice(1), 16); return OWN | (isDark(paper) ? pairOf(rgb) : rgb); };
+export const colorName = (index) => (index >= OWN ? "Your colour" : (COLORS[index] || COLORS[0])[0]);
+export const shownColor = (index, paper) => {
+  if (index >= OWN) return hex(isDark(paper) ? pairOf(index - OWN) : index - OWN);
+  return (COLORS[index] || COLORS[0])[isDark(paper) ? 2 : 1];
+};
 
 export const TOOLS = ["pen", "pencil", "highlighter", "eraser", "lasso"];
 export const WIDTHS = { pen: [1, 16], pencil: [2.5, 16], highlighter: [8, 48], eraser: [17, 80] };
@@ -58,7 +112,18 @@ const freshKit = () => ({
   pencil: { color: 9, width: 4, opacity: 1 },
   highlighter: { color: 5, width: 22, opacity: 0.4 },
   eraser: { width: 24, precise: true },
+  own: [],          // colours that were mixed, the last one first
+  favourites: [],   // pens the way they're liked best: { tool, color, width, opacity }
 });
+/** The tool in hand, just as it writes now. */
+export const inHand = (kit) => ({ tool: kit.tool, ...kit[kit.tool] });
+export const samePen = (a, b) => a.tool === b.tool && a.color === b.color && a.width === b.width && a.opacity === b.opacity;
+export const keepColor = (kit, color) => { kit.own = [color, ...kit.own.filter((c) => c !== color)].slice(0, 6); };
+/** Eight fit in a row; the oldest makes room. */
+export function toggleFavourite(kit) {
+  const pen = inHand(kit), without = kit.favourites.filter((f) => !samePen(f, pen));
+  kit.favourites = without.length < kit.favourites.length ? without : [...without, pen].slice(-8);
+}
 export function loadKit() {
   const kit = { ...freshKit(), ...D.store.get("session.inkKit", {}) };
   if (!writes(kit.tool)) kit.tool = "pen";   // writing starts with something that writes
@@ -66,7 +131,7 @@ export function loadKit() {
 }
 export const saveKit = (kit) => D.store.set("session.inkKit", kit);
 export const lastPaper = () => ({ ...defaultPaper(), ...D.store.get("session.notePaper", {}) });
-export const savePaper = (paper) => D.store.set("session.notePaper", paper);
+export const savePaper = ({ width, ...paper }) => D.store.set("session.notePaper", paper);
 
 // ---------- kept with the note ----------
 // { paper, q, strokes: [{ k, c, w, o, p }], image }: p is the stroke's points,
