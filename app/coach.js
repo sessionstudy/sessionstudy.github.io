@@ -4,6 +4,7 @@
 import * as E from "./engine.js";
 import * as D from "./data.js";
 import * as K from "./coachkit.js";
+import { openAutopilot } from "./autopilot.js";
 import { makePdf, shareFile } from "./pdf.js";
 import { readFiles, uploadMessage, addingFiles, combining } from "./files.js";
 import { pickFiles } from "./pagetext.js";
@@ -16,6 +17,7 @@ import { openReview } from "./review.js";
 
 const svg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 const ICON = {
+  plan: '<svg viewBox="0 0 24 24" aria-hidden="true"><g style="stroke-width:2.3"><circle cx="4.6" cy="6.2" r="2.7"/><circle cx="19.4" cy="6.2" r="2.7"/><circle cx="12" cy="18.6" r="2.7"/></g><path style="stroke-width:1.9;stroke-dasharray:0 2.55" d="M9 6.2h7M6.9 10l3.4 5.6M17.1 10l-3.4 5.6"/></svg>',
   sparkles: SF.sparkles,
   lock: svg('<rect class="f" x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
   compose: svg('<path d="M12 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5"/><path d="M10 14l.6-2.8L18.4 3.4a1.5 1.5 0 0 1 2.2 2.2L12.8 13.4 10 14Z"/>'),
@@ -686,7 +688,8 @@ const toolMenu = (anchor, withTalk) => popMenu(anchor, [
   // the row over the field has its own Flashcards button
   ...MORE.filter((t) => t !== "flashcards" || !(started() || c.notes)).map((t) => ({ label: K.TOOLS[t].title, icon: TOOL_ICON[t], on: () => runTool(t) })),
   ...(withTalk ? [{ label: "Talk it through", icon: ICON.talk, on: talkItThrough }] : []),
-], { width: 240, align: withTalk ? "right" : "center" });
+  { line: true }, { label: "Study plan from a file", icon: ICON.plan, on: () => openAutopilot() },
+], { width: 276, align: withTalk ? "right" : "center" });
 
 const TAPS = {
   new() { newConversation(); haptic(); renderCoach(); window.scrollTo(0, 0); },

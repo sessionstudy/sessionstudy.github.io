@@ -27,14 +27,11 @@ const store = D.store;
 
 // ---------- switching between this experience and the tabs ----------
 let exitHandler = () => {};
-let coachOpener = () => {}; // opens a note in the Study Coach and explains it
-export function setCoachOpener(fn) { coachOpener = fn; }
 export function setExitHandler(fn) { exitHandler = fn; }
 function exitToTabs(tab = "home") {
   state.run++;
   clearFocusTimers();
   state.focusStart = null;
-  $("#message").hidden = true;
   speech.stop();
   state.round?.stop();
   D.settings.setOnboarded();
@@ -56,7 +53,6 @@ const state = {
   run: 0,               // bumps to cancel an animation that's still going
   focusStart: null,
   focusSeconds: 0,
-  parked: 0,
   round: null,          // the cards being answered
   remembered: new Set(),
   requeued: new Set(),
@@ -362,14 +358,11 @@ async function startStep() {
   const r = state.result;
   show("step");
   $("#step-title").textContent = r.firstStep;
-  // the first time, the intro ends here: SESSION opens, and the two minutes
-  // wait for whenever they're wanted (the orb on Home)
+  // the two minutes come first; whoever wants to look around can, and the
+  // tour on Home starts them again
   const first = !D.settings.onboarded();
   $("#explore").hidden = !first;
-  $("#to-focus").classList.toggle("primary", !first);
-  $("#to-focus").classList.toggle("link", first);
-  $("#to-focus-label").textContent = first ? "Or try the two minutes now" : "Start my two minutes";
-  $("#step-note").textContent = first ? "The glowing orb on Home plays this again any time." : "One slow breath first.";
+  $("#step-note").textContent = first ? "It stays on Home, under “See everything SESSION can do”." : "One slow breath first.";
 
   // the page counts down to one small step: 11, 3, 1
   const lineCount = state.lines.filter((l) => l.trim()).length;
@@ -394,10 +387,8 @@ $("#explore").addEventListener("click", () => {
 $("#to-focus").addEventListener("click", startFocus);
 
 // ---------- 3 · focus ----------
-const focus = { timers: [], interval: null };
+const focus = { interval: null };
 function clearFocusTimers() {
-  focus.timers.forEach(clearTimeout);
-  focus.timers = [];
   clearInterval(focus.interval);
 }
 
@@ -405,12 +396,9 @@ async function startFocus() {
   const run = ++state.run;
   clearFocusTimers();
   state.focusStart = null;
-  state.parked = 0;
   show("focus");
   $("#breath").hidden = false;
   $("#running").hidden = true;
-  $("#message").hidden = true;
-  $("#parked-note").hidden = true;
 
   const orb = $(".breath-orb");
   const title = $("#focus-title");
@@ -439,12 +427,6 @@ function startRunning() {
 
   tick();
   focus.interval = setInterval(tick, 250);
-  // a message arrives a few seconds in: the moment most study sessions end
-  focus.timers.push(setTimeout(() => {
-    if (run !== state.run) return;
-    $("#message").hidden = false;
-    focus.timers.push(setTimeout(() => run === state.run && park(), 5000));
-  }, 6000));
 }
 
 function tick() {
@@ -456,25 +438,15 @@ function tick() {
   if (left <= 0) finishFocus();
 }
 
-function park() {
-  const msg = $("#message");
-  if (msg.hidden || msg.classList.contains("parking")) return;
-  msg.classList.add("parking");
-  state.parked += 1;
-  setTimeout(() => { msg.hidden = true; msg.classList.remove("parking"); $("#parked-note").hidden = false; }, calm ? 0 : 550);
-}
-
 function finishFocus() {
   if (!state.focusStart) return;
   state.focusSeconds = Math.min(FOCUS_SECONDS, Math.round((Date.now() - state.focusStart) / 1000));
   clearFocusTimers();
   state.focusStart = null;
-  $("#message").hidden = true;
   startRecall();
 }
 
 $("#skip-breath").addEventListener("click", startRunning);
-$("#park").addEventListener("click", park);
 $("#done-focus").addEventListener("click", finishFocus);
 $("#read-ideas").addEventListener("click", (e) => {
   const items = $$("#focus-ideas li");
@@ -521,8 +493,6 @@ function showProof() {
   $("#s-focused").textContent = s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   $("#s-ideas").textContent = r.ideas.length;
   $("#s-remembered").textContent = `${firstTryRight}/${total}`;
-  $("#proof-parked").hidden = state.parked === 0;
-  $("#proof-parked span").textContent = state.parked === 1 ? "You parked a distraction instead of following it." : `You parked ${state.parked} distractions instead of following them.`;
 
   drawPlan();
   burst();
@@ -531,9 +501,6 @@ function showProof() {
   save.disabled = false;
   $("span", save).textContent = D.settings.onboarded() ? "Save my cards" : "Save my cards & open SESSION";
   $("#talk-through span").textContent = "Talk it through · 1 min";
-  // the sample page leads to your own notes, your own page starts again
-  $("#own-next").hidden = !isSample();
-  $("#again").hidden = isSample();
 }
 
 const PLAN_ICON = {
@@ -553,10 +520,10 @@ function drawPlan() {
     : allKnown ? "You knew them all, so your cards come back in two days — just before you’d forget them."
     : state.requeued.size === total ? "Your cards come back tomorrow — just before you’d forget them."
     : "The ones you missed come back tomorrow, the rest in two days — just before you’d forget them.";
-  $("#curve-left").textContent = `Without a review you’d keep about ${E.leftWithoutReviews(first, first)}% after two weeks. A simple model, not a measurement.`;
+  $("#curve-left").textContent = `Without reviews, about ${E.leftWithoutReviews(first, first)}% stays. A simple model.`;
   const button = $("#proof-test");
   button.hidden = !state.test;
-  if (state.test) button.textContent = test ? `Not studying for this ${state.test.kind}? Plan without it` : `Plan for the ${state.test.kind} on ${dayName(state.test)}`;
+  if (state.test) button.textContent = test ? `Plan without this ${state.test.kind}` : `Plan for the ${state.test.kind} on ${dayName(state.test)}`;
   drawCurve(first, test);
 }
 $("#proof-test").addEventListener("click", () => { state.plansForTest = !state.plansForTest; drawPlan(); });
@@ -633,8 +600,19 @@ function saveWork() {
   state.savedNote = D.addToLibrary(r.topic === "your notes" ? "My notes" : r.topic, state.source, subject, true);
   D.logSession({
     seconds: state.focusSeconds, kind: "two-minutes", task: `${r.topic[0].toUpperCase()}${r.topic.slice(1)}`, subject,
-    explain: r.ideas.map((i) => i.sentence).join("\n"), nextStep: `Review ${r.prompts.length} cards tomorrow`, parked: state.parked,
+    explain: r.ideas.map((i) => i.sentence).join("\n"), nextStep: `Review ${r.prompts.length} cards tomorrow`,
   });
+  // the first time, Home shows where all of it went
+  if (!D.settings.onboarded()) {
+    const questions = new Set(r.prompts.map((p) => p.question.toLowerCase()));
+    D.store.set("session.introResult", {
+      madeOn: D.today(), cards: r.prompts.length, minutes: Math.max(1, Math.ceil(state.focusSeconds / 60)),
+      due: D.cards.all().filter((c) => questions.has(c.question.toLowerCase())).map((c) => c.due).sort()[0] || D.today(),
+      test: test ? { kind: test.kind, date: test.date } : null,
+      topic: `${r.topic[0].toUpperCase()}${r.topic.slice(1)}`, note: state.savedNote?.id || null,
+    });
+    D.store.set("session.tourPending", true);
+  }
   return state.savedNote;
 }
 
@@ -658,14 +636,6 @@ $("#talk-through").addEventListener("click", () => {
       $("#talk-through span").textContent = "Talk it through again";
     },
   });
-});
-
-// the two minutes are only the start: the coach picks up this page
-$("#coach-go").insertAdjacentHTML("afterbegin", SF.sparkles);
-$("#coach-go").addEventListener("click", () => {
-  const note = saveWork();
-  exitToTabs("coach");
-  if (note) coachOpener(note.id);
 });
 
 // ---------- feedback (opens a chat with @sessionstudyapp on Instagram, nothing is sent by itself) ----------
@@ -743,7 +713,6 @@ function restart() {
   state.run++;
   clearFocusTimers();
   state.focusStart = null;
-  $("#message").hidden = true;
   showProblem($("#hook-error"), "");
   enterExperience();
   show("hook");
@@ -757,7 +726,6 @@ export function startIntro() {
   restart();
 }
 
-$("#again").addEventListener("click", restart);
 
 // ---------- Home Screen tip (iPhone and iPad in Safari) ----------
 export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

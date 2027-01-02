@@ -389,12 +389,7 @@ export function openAutopilot({ planId = null } = {}) {
 // on Home: a small square widget, how ready you are and what's next (StudyAutopilotHomeCard)
 export function autopilotCardHtml() {
   const plan = currentPlan();
-  if (!plan) {
-    return `<button class="acard lum hw hw-square apl-sq" style="--acc:#ccd1fa" type="button" data-autopilot="open" aria-label="Study Autopilot. Turn one file into a topic map, daily tasks, recall cards and an exam, in this browser. Builds a plan from a file">
-      <span class="hw-label" style="--hc:#ccd1fa">${ICON.map}<span>Study Autopilot</span></span>
-      <span class="apl-sq-ico">${ICON.docGear}</span>
-      <span class="apl-sq-text"><b>Turn one file into a study plan</b><small class="mist">Build from a file</small></span></button>`;
-  }
+  if (!plan) return "";  // a new one starts from the Study Coach
   const r = readiness(plan);
   const next = nextTask(plan);
   const C = 2 * Math.PI * 24;

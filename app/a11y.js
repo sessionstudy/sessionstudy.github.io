@@ -104,7 +104,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   e.stopPropagation();
   tap();
-  openA11y(!btn.classList.contains("glass"));
+  openA11y(!btn.matches(".glass, .a11y-banner"));
 }, true);
 
 document.addEventListener("click", async (e) => {

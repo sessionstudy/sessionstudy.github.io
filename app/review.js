@@ -181,7 +181,7 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
     if (!st.shown && st.lastMissed) return "No problem — you’ll see that one again.";
     if (!canCheck()) return "Answer in your head, then flip the card. Be honest; it’s just for you.";
     return mode() === "say" ? "Say the missing word. Your browser listens and checks it."
-      : "Type the missing word. Your browser checks it — nothing leaves it.";
+      : st.tight ? "Type the missing word." : "Type the missing word. Your browser checks it — nothing leaves it.";
   }
   const context = (c) => (c.context && c.context !== c.answer ? esc(c.context).replace(esc(c.answer), `<b class="rr-fill">${esc(c.answer)}</b>`) : "");
 
@@ -411,11 +411,21 @@ export function mountRound(host, cards, { title, isPractice = false, intro = nul
   const place = () => {
     if (!host.isConnected) { view.removeEventListener("resize", place); return; }
     const covered = Math.max(0, innerHeight - view.height);
-    host.style.setProperty("--kb", covered > 120 && view.scale < 1.05 ? `${Math.round(covered)}px` : "0px");
+    const up = covered > 120 && view.scale < 1.05;
+    host.style.setProperty("--kb", up ? `${Math.round(covered)}px` : "0px");
+    // on a phone the card gets smaller, so "Check" stays above the keyboard
+    if (intro && st.tight !== (up && innerWidth < 700)) {
+      st.tight = up && innerWidth < 700;
+      const scene = host.closest(".scene");
+      scene?.classList.toggle("typing", st.tight);
+      scene?.style.setProperty("--kb", up ? `${Math.round(covered)}px` : "0px");
+      intro(subtitle());
+      if (st.tight) scrollTo(0, 0);
+    }
   };
   render();
   if (view) { view.addEventListener("resize", place); place(); }
-  return { stop: () => { clearTimeout(st.timer); listener.cancel(); view?.removeEventListener("resize", place); } };
+  return { stop: () => { clearTimeout(st.timer); listener.cancel(); host.closest(".scene")?.classList.remove("typing"); view?.removeEventListener("resize", place); } };
 }
 
 // ======================================================================

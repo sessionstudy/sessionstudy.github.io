@@ -18,7 +18,7 @@ import { renderCoach, freshCoach, talkItThrough, setCoachHooks, openNoteInCoach 
 import { openWeekRecap, weekRecap, recapLine, miniBars, pendingWeekStory, markWeekStorySeen } from "./recap.js";
 import { autopilotCardHtml, handleAutopilotTap } from "./autopilot.js";
 import { studyStreak, streakPill, streakCard, streakPhrase } from "./streak.js";
-import { esc, speech, startExperience, startIntro, standalone, setCoachOpener } from "./app.js";
+import { esc, speech, startExperience, startIntro, standalone } from "./app.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -223,7 +223,6 @@ function renderHome() {
   const notesCount = D.library.all().filter((n) => !n.file).length;
   const lang = homeLanguage();
   const streak = studyStreak();
-  const goalPct = Math.min(1, D.minutesOn(D.today()) / Math.max(D.settings.goal(), 1));
   const allTasks = D.tasks.all();
   const todayTasks = allTasks.filter((t) => t.due === D.today() && !t.archivedAt)
     .sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : (a.time || "18:00").localeCompare(b.time || "18:00")));
@@ -232,10 +231,10 @@ function renderHome() {
   const overdue = allTasks.filter((t) => !t.done && !t.archivedAt && t.due < D.today());
   const nowMs = Date.now();
   const at = (date, time) => new Date(`${date}T${time || "23:59"}:00`).getTime();
-  const radar = [
-    ...D.tests.all().filter((t) => t.status !== "completed").map((t) => ({ kind: "test", ...t, when: at(t.date, t.time || "08:00") })),
-    ...allTasks.filter((t) => !t.done).map((t) => ({ kind: "task", ...t, when: at(t.due, t.time) })),
-  ].filter((r) => r.when >= nowMs).sort((a, b) => a.when - b.when).slice(0, 3);
+  // tests and events only: what there is to do today is in Today's Plan
+  const ahead = D.tests.all().filter((t) => t.status !== "completed").map((t) => ({ ...t, when: at(t.date, t.time || "08:00") }))
+    .filter((r) => r.when >= nowMs).sort((a, b) => a.when - b.when).slice(0, 3);
+  const plan = autopilotCardHtml();
   const checkIn = pendingCheckIn();
 
   // the word on the Languages widget: the next new one, else the next one back, else the path's first
@@ -251,11 +250,10 @@ function renderHome() {
   // each one a door to a part of SESSION (HomeView in the app)
   el.innerHTML = `
     <header class="home-head hx">
-      <div class="hx-row"><p class="date-caps">${dateCaps}</p>${streak.current() > 0 ? streakPill(streak) : `<p class="flow ${goalPct >= 1 ? "secured" : ""}">${I.spark4}${goalPct >= 1 ? "FLOW SECURED" : "FLOW ONLINE"}</p>`}</div>
+      <div class="hx-row"><p class="date-caps">${dateCaps}</p>${streak.current() > 0 ? streakPill(streak) : ""}</div>
       <div class="hx-row mid">
         <div class="hx-id"><h1 class="logo" tabindex="-1">SESSION</h1><p class="tagline">Learn in Flow.</p></div>
         <div class="hh-btns">
-          <button class="round-btn dark orb-head" type="button" data-act="intro" aria-label="The First Two Minutes. Plays the two-minute start again"><span class="mini-orb" aria-hidden="true"></span></button>
           ${a11yButton()}
           <button class="round-btn dark" type="button" data-act="search" aria-label="Search everything you studied">${I.search}</button>
           <button class="round-btn dark" type="button" data-act="settings" aria-label="Settings">${I.gear}</button>
@@ -321,14 +319,13 @@ function renderHome() {
         : `<ul class="tw-list">${shownTasks.map((t) => widgetTaskRow(t)).join("")}</ul>`}
     </article>
 
-    <div class="hw-halves" data-col="r">
-      <button class="acard lum hw hw-square dr-sq ${radar.length === 2 ? "two" : ""}" style="--acc:#ff375f" type="button" data-tab-go="schedule" aria-label="Deadline Radar. ${radar.length ? radar.map((r) => esc(r.title)).join(", ") : "All clear"}. Opens Schedule">
-        <span class="hw-label" style="--hc:#ff375f">${I.waves}<span>Deadline Radar</span></span>
-        ${radar.length === 1 ? soloDeadline(radar[0]) : radar.length ? radar.map((r) => `<span class="drs-item" style="--k:${r.kind === "test" ? eventType(r).color : "#ccd1fa"}"><b>${esc(r.title)}</b><small data-until="${r.when}">${relative(r.when)}</small></span>`).join("")
-          : `<span class="drs-clear">${I.check}<b>All clear</b><small>Nothing due soon</small></span>`}
-      </button>
-      ${autopilotCardHtml()}
-    </div>`;
+    ${ahead.length || plan ? `<div class="hw-halves ${ahead.length && plan ? "" : "one"}" data-col="r">
+      ${ahead.length ? `<button class="acard lum hw hw-square dr-sq ${ahead.length === 2 ? "two" : ""}" style="--acc:#ff375f" type="button" data-tab-go="schedule" aria-label="Coming up. ${ahead.map((r) => esc(r.title)).join(", ")}. Opens Schedule">
+        <span class="hw-label" style="--hc:#ff375f">${I.calendar}<span>Coming up</span></span>
+        ${ahead.length === 1 ? soloDeadline(ahead[0]) : ahead.map((r) => `<span class="drs-item" style="--k:${eventType(r).color}"><b>${esc(r.title)}</b><small data-until="${r.when}">${relative(r.when)}</small></span>`).join("")}
+      </button>` : ""}
+      ${plan}
+    </div>` : ""}`;
   cardColumns(el);
   el.querySelectorAll(".wc, .sj-text b").forEach(fitWord);
   fillPlan(el, todayTasks);
@@ -357,12 +354,12 @@ function fillPlan(el, todayTasks) {
   if (!list.children.length) list.remove();
 }
 
-// One thing ahead has the whole Deadline Radar: how long until then, large, and what it is.
+// One thing ahead has the whole of "Coming up": how long until then, large, and what it is.
 function soloDeadline(r) {
-  const day = r.kind === "test" ? r.date : r.due;
+  const day = r.date;
   const days = D.daysBetween(D.today(), day);
   const on = D.toDate(day).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  return `<span class="drs-solo" style="--k:${r.kind === "test" ? eventType(r).color : "#ccd1fa"}">
+  return `<span class="drs-solo" style="--k:${eventType(r).color}">
     <span class="drs-count ${days > 1 ? "" : "word"}"><b>${days <= 0 ? "Today" : days === 1 ? "Tomorrow" : days}</b>${days > 1 ? "<i>days</i>" : ""}</span>
     <strong>${esc(r.title)}</strong><small>${on}${r.time ? ` at ${r.time}` : ""}</small></span>`;
 }
@@ -508,7 +505,6 @@ function renderFocus() {
   const linked = D.tasks.all().find((t) => t.id === (a ? a.taskId : D.store.get("session.focusTaskId", null)));
   // the icon takes the linked task's priority colour, like the app
   const foTone = !task ? "mist" : linked?.priority === "high" ? "high" : linked?.priority === "low" ? "low" : "normal";
-  const total = D.focusTotals();
   const left = a ? Math.max(0, totalOf(a) - elapsed(a)) : length * 60;
   // what else is waiting, where an iPad has room for it: one tap picks it
   const waiting = openFocusTasks().filter((x) => x.id !== linked?.id).slice(0, 4);
@@ -542,16 +538,10 @@ function renderFocus() {
 
     <div class="begin-row">
       <button class="btn purple begin" type="button" data-act="${a ? "focus-pause" : "focus-start"}">${running ? I.pause : I.play}<span id="begin-label">${running ? "Pause" : a ? "Resume" : "Begin"}</span></button>
-      <button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>
+      ${a ? `<button class="round-btn big-round" type="button" data-act="focus-reset" aria-label="Reset the focus timer">${I.reset}</button>` : ""}
     </div>
     ${a ? `<button class="finish-early" type="button" data-act="focus-finish">${I.flag}<span>Finish early &amp; reflect</span></button>` : ""}
-    </div>
-
-    <article class="acard metrics3 focus-stats" data-col="r">
-      <div><i class="fs-ico" style="color:#ff9230">${I.flame}</i><b>${total.sessions}</b><span>Sessions</span></div><i></i>
-      <div><i class="fs-ico" style="color:#ccd1fa">${I.clockFill}</i><b>${total.minutes}</b><span>Minutes</span></div><i></i>
-      <div><i class="fs-ico" style="color:#b59ce3">${I.bolt}</i><b id="focus-mode">${length}m</b><span>Mode</span></div>
-    </article>`;
+    </div>`;
   cardColumns(el);
   sizeDial();
   if (a) tickFocus();
@@ -752,8 +742,6 @@ function renderSchedule() {
     cells.push(`<button type="button" class="cal-day ${isToday ? "today" : ""} ${isSel && !isToday ? "sel" : ""}" data-day="${date}" aria-label="${D.niceDate(date)}${busy.has(date) ? ", something planned" : ""}" aria-pressed="${isSel}">
       ${d}</button>`);
   }
-  const goal = D.settings.goalOn(selectedDay);
-  const studied = D.minutesOn(selectedDay);
   const dayClasses = tt.filter((c) => c.day === D.isoWeekday(selectedDay)).sort((a, b) => a.start - b.start);
   const dayTests = tests.filter((t) => t.date === selectedDay).sort((a, b) => (a.time || "08:00").localeCompare(b.time || "08:00"));
   const dayTasks = tasks.filter((t) => t.due === selectedDay && !t.archivedAt).sort((a, b) => (a.time || "18:00").localeCompare(b.time || "18:00"));
@@ -784,19 +772,6 @@ function renderSchedule() {
         ${cells.join("")}
       </div>
     </article>
-
-    ${(() => {
-      // a ring, the minutes, and the goal (DaySummaryView in the app)
-      const share = goal ? Math.min(1, studied / goal) : 0;
-      const r = 29, c = 2 * Math.PI * r;
-      const line = share >= 1 ? "Goal reached. Anything more is a bonus." : studied === 0 ? (isToday ? "Two minutes is a start." : "No focus that day.") : "of focus, toward your daily goal";
-      return `<article class="acard today-ring" data-col="r" aria-label="${esc(dayLabel)}: ${studied} of ${goal} minutes. ${line}">
-        <svg class="tr-ring" viewBox="0 0 58 58" aria-hidden="true"><defs><linearGradient id="tr-ring" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="58" y2="0"><stop stop-color="#684896"/><stop offset=".5" stop-color="#8f67c7"/><stop offset="1" stop-color="#4d3071"/></linearGradient></defs><circle cx="29" cy="29" r="${r}" class="trk"/>
-          <circle cx="29" cy="29" r="${r}" class="arc ${share >= 1 ? "done" : ""}" stroke-dasharray="${(c * Math.max(share, 0.001)).toFixed(1)} ${c.toFixed(1)}"/></svg>
-        <b class="tr-pct" aria-hidden="true">${Math.round(share * 100)}%</b>
-        <div class="tr-text" aria-hidden="true"><small>${esc(dayLabel.toUpperCase())}</small><strong>${studied} of ${goal} minutes</strong><span>${line}</span></div>
-      </article>`;
-    })()}
 
     ${inColumn("l", upcomingTestsCard(tests))}
     ${inColumn("l", planWeekRow(tests.some((t) => t.date >= D.today())
@@ -1127,17 +1102,6 @@ function weekHours(perDay) {
     axis: (v) => `${Number.isInteger(v) ? v : v.toFixed(1)}${inMinutes ? "m" : "h"}`,
   };
 }
-// the chart fills whatever height its card is given; the words keep their size
-function trendChart(days, week) {
-  const points = week.values.map((v, i) => `${((i + 0.5) * 100 / 7).toFixed(2)},${(100 - Math.min(1, v / week.top) * 100).toFixed(2)}`);
-  return `<div class="trend" role="img" aria-label="Focused time: ${days.map((d, i) => `${D.weekdayShort(d)} ${week.label(i)}`).join(", ")}">
-    <div class="tr-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      <path class="area" d="M${points[0].split(",")[0]},100 L${points.join(" L")} L${points[6].split(",")[0]},100 Z"/>
-      <polyline class="line" vector-effect="non-scaling-stroke" points="${points.join(" ")}"/></svg></div>
-    <div class="tr-y" aria-hidden="true">${[week.top, week.top / 2, 0].map((v) => `<span>${week.axis(v)}</span>`).join("")}</div>
-    <div class="tr-x" aria-hidden="true">${days.map((d) => `<span>${D.weekdayShort(d)}</span>`).join("")}</div></div>`;
-}
-
 function renderProgress() {
   const el = $("#view-progress");
   const goal = D.settings.goal();
@@ -1153,7 +1117,7 @@ function renderProgress() {
   const weekLogs = logs.filter((e) => e.day > D.dayString(-7));
   const weekMin = D.sumMinutes(weekLogs);
   const calmer = weekLogs.filter((e) => (e.stressAfter ?? 0) < (e.stressBefore ?? 0)).length;
-  const recent = logs.slice().sort((a, b) => (b.at || b.day).localeCompare(a.at || a.day)).slice(0, 2);
+  const recent = logs.slice().sort((a, b) => (b.at || b.day).localeCompare(a.at || a.day)).slice(0, innerWidth >= 700 ? 5 : 2);  // an iPad has room for more
   const fmt = (m) => (m % 60 === 0 ? `${m / 60}h` : m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
   // last week's story, waiting to be watched once
   const story = pendingWeekStory();
@@ -1182,11 +1146,19 @@ function renderProgress() {
 
     <article class="acard" data-col="l">
       <h2 class="ch tiled" style="--tile:#ff9230">${I.target}<span>Daily goal</span></h2>
-      <p class="muted">Choose a realistic amount of focused study time for today.</p>
+      <p class="muted goal-now">${D.minutesOn(D.today())} of ${goal} minutes today</p>
+      <i class="goal-bar" aria-hidden="true"><b style="width:${Math.min(1, D.minutesOn(D.today()) / Math.max(goal, 1)) * 100}%"></b></i>
       <div class="goal-row"><b>${goal} minutes (${fmt(goal)})</b>
         <div class="stepper2" role="group" aria-label="Daily goal">
           <button type="button" data-goal="-15" aria-label="Lower the daily goal" ${goal <= 15 ? "disabled" : ""}>−</button><i></i><button type="button" data-goal="15" aria-label="Raise the daily goal" ${goal >= 600 ? "disabled" : ""}>+</button>
         </div></div>
+    </article>
+
+    <article class="acard fills" data-col="l">
+      <h2 class="ch tiled" style="--tile:#30d158">${I.calClock}<span>Weekly review</span></h2>
+      <p class="muted">See where your focused time actually went and choose one adjustment for tomorrow.</p>
+      <ul class="wr">${days.map((d, i) => `<li><span>${D.weekdayShort(d)}</span>
+        <i><b style="width:${Math.min(1, week.values[i] / week.top) * 100}%"></b></i><em>${week.label(i)}</em></li>`).join("")}</ul>
     </article>
 
     <article class="acard journal-card" data-col="r">
@@ -1203,18 +1175,6 @@ function renderProgress() {
           ${e.explain ? `<span class="brain">${I.brain}</span>` : ""}</li>`).join("")}</ul>
       <button class="jc-btn" type="button" data-act="journal">${I.arrowCircle}<span>Open full journal</span></button>`
         : `<button class="jc-btn" type="button" data-act="focus-setup">${I.play}<span>Complete a focus session</span></button>`}
-    </article>
-
-    <article class="acard fills" data-col="l">
-      <h2 class="ch tiled" style="--tile:#30d158">${I.calClock}<span>Weekly review</span></h2>
-      <p class="muted">See where your focused time actually went and choose one adjustment for tomorrow.</p>
-      <ul class="wr">${days.map((d, i) => `<li><span>${D.weekdayShort(d)}</span>
-        <i><b style="width:${Math.min(1, week.values[i] / week.top) * 100}%"></b></i><em>${week.label(i)}</em></li>`).join("")}</ul>
-    </article>
-
-    <article class="acard fills" data-col="r">
-      <h2 class="ch tiled" style="--tile:#7ab8e6">${I.chartLine}<span>Your weekly trend</span></h2>
-      ${trendChart(days, week)}
     </article>`;
   cardColumns(el);
 }
@@ -1226,6 +1186,29 @@ const TOUR_ICONS = {
   point: SF.hand, write: SF.scribble, size: SF.textSize, tortoise: SF.tortoise, speaker: SF.speaker, test: SF.calendarAlert,
   chart: SF.chart, wave: SF.wave, cards: SF.stack, table: SF.table, people: SF.person, rescue: SF.rescue, lock: I.lockShield, grid: SF.grid,
 };
+// A large row at the top of the tour: an icon, what it is, and a way in (TourLinkRow in the app)
+const linkRow = (attr, icon, color, title, text) => `<button class="ir-row lum" type="button" ${attr} style="--acc:${color};--c:${color}"><span class="ir-ico">${icon}</span><span><b>${esc(title)}</b><small>${esc(text)}</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
+
+// "Already in SESSION", like IntroResultSection in the app: the cards, the
+// test, the page and the minutes, each one tap from where it lives now
+function introResult(made) {
+  const day = (date) => {
+    const away = D.daysBetween(D.today(), date);
+    return away <= 0 ? "today" : away === 1 ? "tomorrow" : away < 7 ? D.weekdayLong(date)
+      : new Date(`${date}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  };
+  const note = made.note && D.library.all().some((n) => n.id === made.note) ? made.note : null;
+  return `<header class="lab-head"><p class="tab-caps" style="--tc:#ccd1fa">Already in SESSION</p>
+      <h2 class="big-title" tabindex="-1">Your first two minutes</h2>
+      <p class="lab-lead">Everything you just made has its place. Tap to see where.</p></header>
+    <div class="ir-rows">
+      ${linkRow("data-tour-do=review", TOUR_ICONS.cards, "#7ab8e6", `${plural(made.cards, "card")} in Review`, `First one back ${day(made.due)}`)}
+      ${made.test ? linkRow('data-tour-tab="schedule"', TOUR_ICONS.test, "#ff9230", `Your ${made.test.kind} is in Schedule`, `${cap(day(made.test.date))}, with a countdown`) : ""}
+      ${note ? linkRow(`data-tour-page="${esc(note)}"`, I.sparkles, "#b59cf0", "Your page is with the Coach", `It can explain “${made.topic}”`) : ""}
+      ${linkRow('data-tour-tab="progress"', TOUR_ICONS.chart, "#30d158", `${plural(made.minutes, "minute")} in Progress`, "Day one of your streak")}
+    </div>`;
+}
+
 function openTour() {
   const feelOn = prefs.get("feel", false);
   const stop = (icon, color, title, text, action) => `<article class="tour-stop" style="--c:${color}">
@@ -1235,27 +1218,11 @@ function openTour() {
   const iphone = `<em class="ts-only">In the iPhone app</em>`;
   const pillar = (attr, icon, color, title, caption) => `<button class="tp-pillar" type="button" ${attr} style="--c:${color}"><span class="tp-ico">${icon}</span><b>${title}</b><small>${caption}</small></button>`;
   const section = (t) => `<p class="tour-sec">${t}</p>`;
-  const page = openPage({
-    title: "Everything SESSION does", back: null, sheet: true, className: "rounded tour-page",
-    action: { label: "Done", run: (api) => api.close() }, actionLast: true,
-    render(body) {
-      body.innerHTML = `<div class="ap-wrap tour-wrap">
-        <header class="lab-head"><p class="tab-caps" style="--tc:#ccd1fa">SESSION at a glance</p>
-          <h2 class="big-title" tabindex="-1">Everything SESSION does</h2>
-          <p class="lab-lead">One tap opens each part. Each takes a minute to try, and sample material is ready, so you don’t need your own notes yet.</p>
-          ${D.sampleLoaded()
-            ? `<p class="tour-sample">${I.checkCircle}<span>Sample week loaded. Remove it any time in Settings.</span></p>`
-            : `<button class="btn primary wide" type="button" data-tour-sample>Fill SESSION with a sample week first</button>`}</header>
-        <div class="tour-pillars">
-          ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "One task, one calm timer")}
-          ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
-          ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
-          ${pillar('data-tour-open="notes"', I.notes, "#ff9230", "Notes", "Key ideas while you write")}
-          ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
-          ${pillar('data-tour-tab="progress"', TOUR_ICONS.chart, "#30d158", "Progress", "Your week, as a story")}
-        </div>
-        ${section("For every student")}
-        <article class="acard lum tour-access" style="--acc:#00d2e0">
+  // on the day of the first two minutes, what came out of them comes first
+  const saved = D.store.get("session.introResult", null);
+  const made = saved && saved.madeOn === D.today() ? saved : null;
+  let all = false;  // the details open on request: the short way round comes first
+  const access = `<article class="acard lum tour-access" style="--acc:#00d2e0">
           <b class="ta-title">${I.access}<span>Accessibility is part of every screen</span></b>
           <p class="muted small">SESSION is made for students who read slowly, can’t see the page well, or can’t sit still for long.</p>
           <ul class="ta-list">
@@ -1267,7 +1234,30 @@ function openTour() {
             <li>${TOUR_ICONS.tortoise}Calm motion when movement is too much</li>
           </ul>
           <button class="soft-btn" type="button" data-tour-open="settings">${I.gear}<span>Accessibility settings</span></button>
-        </article>
+        </article>`;
+  const page = openPage({
+    title: "Everything SESSION does", back: null, sheet: true, className: "rounded tour-page",
+    action: { label: "Done", run: (api) => api.close() }, actionLast: true,
+    render(body) {
+      body.innerHTML = `<div class="ap-wrap tour-wrap ${made ? "with-result" : ""}">
+        ${made ? `${introResult(made)}${section("For every student")}${access}` : ""}
+        <header class="lab-head"><p class="tab-caps" style="--tc:#ccd1fa">${made ? "And there’s more" : "SESSION at a glance"}</p>
+          <h2 class="big-title" tabindex="-1">Everything SESSION does</h2>
+          <p class="lab-lead">One tap opens each part. Each takes a minute to try, and sample material is ready, so you don’t need your own notes yet.</p>
+          ${D.sampleLoaded()
+            ? `<p class="tour-sample">${I.checkCircle}<span>Sample week loaded. Remove it any time in Settings.</span></p>`
+            : `<button class="btn primary wide" type="button" data-tour-sample>Fill SESSION with a sample week first</button>`}</header>
+        ${made ? "" : `<div class="ir-rows">${linkRow("data-tour-do=intro", I.play, "#b59cf0", "The First Two Minutes", "See a whole page become one small step")}</div>`}
+        <div class="tour-pillars">
+          ${pillar('data-tour-tab="focus"', I.timer, "#ccd1fa", "Focus", "One task, one calm timer")}
+          ${pillar('data-tour-tab="coach"', I.sparkles, "#b59cf0", "Study Coach", "Ask, outline, quiz, talk it through")}
+          ${pillar('data-tour-tab="schedule"', I.calendar, "#7ab8e6", "Schedule", "Tests, classes, your week planned")}
+          ${pillar('data-tour-open="notes"', I.notes, "#ff9230", "Notes", "Key ideas while you write")}
+          ${pillar('data-tour-open="languages"', I.langA, "#fa7366", "Languages", "Spanish, English, German or French")}
+          ${pillar('data-tour-tab="progress"', TOUR_ICONS.chart, "#30d158", "Progress", "Your week, as a story")}
+        </div>
+        ${made ? "" : `${section("For every student")}${access}`}
+        ${all ? `${section("Easier reading")}
         ${stop(TOUR_ICONS.speaker, "#7ab8e6", "Read to me", "For slow or tired readers: your notes, a photographed page or a coach answer, read out loud while each word lights up. Word lists are read in their own language, then the meaning. Easy reading makes the letters bigger.", go("data-tour-do=read", "Listen to a page"))}
         ${stop(TOUR_ICONS.point, "#00d2e0", "Feel the page", "For students who can’t see the page well: touch your notes and hear the line under your finger. Key ideas pulse. Off until you turn it on.", go("data-tour-do=feel", feelOn ? "On — try it" : "Turn on and try"))}
         ${section("Start here")}
@@ -1285,7 +1275,7 @@ function openTour() {
         ${stop(I.bolt, "#ffd600", "Warm up before class", "Two minutes before Physics: two questions, then the three ideas from your own Physics notes. Shows up with today’s classes on Schedule once your timetable is in.", go('data-tour-tab="schedule"', "See it on Schedule"))}
         ${stop(TOUR_ICONS.people, "#ff9230", "Teach it back", "Explain a topic as if to a 12-year-old. SESSION shows what your explanation is missing.", go("data-tour-do=teach", "Try it"))}
         ${stop(TOUR_ICONS.rescue, "rgba(255, 66, 69, 0.86)", "Exam Rescue", "A test tomorrow? Turn the hours you have left into a realistic plan.", go("data-tour-do=rescue", "Try it"))}
-        ${stop(I.calendar, "#5b59a8", "Deadlines and exams", "Add a test once. SESSION counts down to it and asks how it went afterwards.", go('data-tour-tab="schedule"', "Open"))}
+        ${stop(I.calendar, "#5b59a8", "Deadlines and exams", "Add a test once. SESSION counts down to it and asks how it went afterwards.", go('data-tour-tab="schedule"', "Open"))}` : `<button class="btn glass wide tour-all" type="button" data-tour-all><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg><span>See every feature</span></button>`}
         <p class="tour-foot">${TOUR_ICONS.lock}<span>Everything runs on this device. No account, no internet needed.</span></p>
       </div>`;
     },
@@ -1295,8 +1285,10 @@ function openTour() {
     const b = e.target.closest("button") || e.target.closest(".tour-stop")?.querySelector("button");
     if (!b) return;
     const d = b.dataset;
+    if (d.tourAll !== undefined) { all = true; haptic(10); page.rerender(); return; }
     if (d.tourSample !== undefined) { D.loadSampleWeek(); haptic(30); page.rerender(); render(); return; }
     if (d.tourTab) { closeAllPages(); select(d.tourTab); return; }
+    if (d.tourPage) { closeAllPages(); select("coach"); openNoteInCoach(d.tourPage, "explain"); return; }
     if (d.tourOpen) {
       closeAllPages();
       ({ notes: () => openNotesPage(), languages: openLanguages, settings: openSettings })[d.tourOpen]?.();
@@ -1546,7 +1538,6 @@ $("#tabs").addEventListener("input", (e) => {
   $("#len-label").textContent = `${v} min`;
   $("#f-time").textContent = clock2(v * 60);
   $("#setup-sub").textContent = setupSub(v);
-  $("#focus-mode").textContent = `${v}m`;
 });
 
 // keep a running focus going across reloads and tabs
@@ -1594,7 +1585,6 @@ setCoachHooks({
   refresh: () => render(),
   planWeek,
 });
-setCoachOpener((id) => openNoteInCoach(id, "explain"));
 
 // whatever opened over the tabs, the tab shows the new numbers when it closes
 onPagesClosed(() => { render(); setTimeout(askAboutTest, 500); });
