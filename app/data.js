@@ -520,7 +520,7 @@ export async function makeBackup() {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith("session.")) data[k] = localStorage.getItem(k);
   } catch { /* nothing stored */ }
-  return { app: "Session web", version: 1, saved: new Date().toISOString(), data, pictures: await allPictures() };
+  return { app: "Session web", version: 1, saved: new Date().toISOString(), data, ...(await allPictures()) };
 }
 
 export async function restoreBackup(backup) {
@@ -528,7 +528,7 @@ export async function restoreBackup(backup) {
   await resetEverything();
   for (const [k, v] of Object.entries(backup.data)) if (k.startsWith("session.") && typeof v === "string") localStorage.setItem(k, v);
   store.set("session.lastBackup", backup.saved);
-  await setPictures(backup.pictures);
+  await setPictures(backup);
 }
 
 // ---------- language paths (Learn words), like the app's ----------

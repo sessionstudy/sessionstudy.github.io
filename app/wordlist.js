@@ -171,9 +171,9 @@ function latin(bytes) {
 }
 const bytesOf = (text) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 
-class Name { constructor(name) { this.name = name; } }
-class Ref { constructor(id) { this.id = id; } }
-class Word { constructor(word) { this.word = word; } }
+export class Name { constructor(name) { this.name = name; } }
+export class Ref { constructor(id) { this.id = id; } }
+export class Word { constructor(word) { this.word = word; } }
 const SPACE = /[\s\0]/, BREAK = /[\s\0()<>[\]{}/%]/;
 
 // reads one PDF value after another: numbers, names, strings, arrays, dictionaries
@@ -264,7 +264,8 @@ class Tokens {
   }
 }
 
-async function pdfLines(bytes, pageLimit) {
+/** What a PDF is made of: its objects, and its pages in order. Null when it's locked. */
+export async function openPdf(bytes, pageLimit = Infinity) {
   const text = latin(bytes);
   if (/\/Encrypt\s/.test(text)) return null;
   const objects = new Map();   // id → {value, start of its stream}
@@ -305,18 +306,27 @@ async function pdfLines(bytes, pageLimit) {
   // the pages, in order
   const pages = [];
   const visited = new Set();
-  const walk = (ref, inherited) => {
+  const walk = (ref, above) => {
     const node = get(ref);
     if (!node || visited.has(node) || pages.length >= pageLimit) return;
     visited.add(node);
-    const resources = get(node.Resources) || inherited;
-    if (node.Kids) for (const kid of get(node.Kids)) walk(kid, resources);
-    else pages.push({ node, resources });
+    // a page can leave these to the group it's in
+    const from = { ...above };
+    for (const key of ["Resources", "MediaBox", "CropBox", "Rotate"]) if (node[key] !== undefined) from[key] = node[key];
+    if (node.Kids) for (const kid of get(node.Kids)) walk(kid, from);
+    else pages.push({ node, from, resources: get(from.Resources) });
   };
-  const root = [...objects.values()].find((o) => o.value?.Type?.name === "Catalog");
-  if (root) walk(root.value.Pages, null);
-  if (!pages.length) return null;
+  const root = [...objects.values()].findLast((o) => o.value?.Type?.name === "Catalog");
+  if (root) walk(root.value.Pages, {});
+  return pages.length ? { bytes, objects, get, streamOf, pages } : null;
+}
 
+async function pdfLines(bytes, pageLimit) {
+  const pdf = await openPdf(bytes, pageLimit);
+  return pdf && (await linesOn(pdf, pdf.pages));
+}
+/** The lines on these of its pages. */
+export async function linesOn({ objects, get, streamOf }, pages) {
   const fonts = new Map();
   async function fontFor(ref) {
     const dict = get(ref);

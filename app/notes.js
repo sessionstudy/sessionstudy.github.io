@@ -13,12 +13,20 @@ import { subjectStyle, subjectSymbol } from "./look.js";
 import { guessTermLanguage } from "./buddy.js";
 import { startExperience } from "./app.js";
 import { ROWS_PER_PAGE, rowsOf } from "./paper.js";
-import { hasWriting, inkCover, inkFile, inkParts, inkPreview, isHandwritten, loadInk, pageColor, removeInk, saveInk, typedOn } from "./ink.js";
+import { hasWriting, inkCover, inkFile, inkOfPages, inkParts, inkPreview, isHandwritten, loadInk, pageColor, removeInk, saveInk, typedOn } from "./ink.js";
 import { openInkPage } from "./inkpage.js";
+import { CALCULATOR, openCalculator } from "./calculator.js";
+import { MIC, voicePlayer, voiceRecorder, voicesCard } from "./voice.js";
+import { adding, FIND, openFinder, wordAt } from "./notefind.js";
+import { openTranslation, TRANSLATE } from "./translate.js";
+import { cannotShow, keepPart, openPages, PART, partName, whichPart } from "./filepages.js";
+import { dropFile, dropPictures, dropVoices, fileOf } from "./pictures.js";
 
 const MIN_LINES = 3;
 /** What a page of handwriting is called until it gets a title */
 const UNTITLED = "Handwritten note";
+/** and one that's only spoken */
+const SPOKEN = "Voice note";
 const LANGUAGE_NAMES = { es: "Spanish", en: "English", de: "German", fr: "French", hu: "Hungarian" };
 const linesOf = (text) => String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 // lists, like in Notes: a box or a dot at the start of a line
@@ -27,6 +35,9 @@ const MARKS = [UNCHECKED, CHECKED, BULLET];
 const plain = (line) => line.replace(/^(☐|☑|•)\s*/, "");
 
 const ICON = {
+  // SF Symbols' waveform: a note that's only spoken
+  wave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3M8 7.5v9M12 4v16M16 7.5v9M20 10.5v3"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="5.5" y="5.5" width="13" height="13" rx="2.6"/></svg>',
   all: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="4.5" y="7.4" width="15" height="14.6" rx="3"/><path style="stroke-width:1.5" d="M6.8 5.1h10.4M8.2 2.6h7.6"/></svg>',
   pinFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M9 3h6l-1 6 3.5 3.5V14H13v6.5l-1 1.5-1-1.5V14H6.5v-1.5L10 9z"/></svg>',
   find: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.6"/><path d="m15.4 15.4 5.1 5.1"/></svg>',
@@ -256,7 +267,7 @@ function sheetHtml(n) {
   }
   const { title, body } = split(n);
   const lines = body.map((line) => line.trim()).filter(Boolean).slice(0, 12);
-  if (!lines.length) return `<span class="nt-sheet words none" aria-hidden="true">${ICON.note}</span>`;
+  if (!lines.length) return `<span class="nt-sheet words none" aria-hidden="true">${n.voices?.length ? ICON.wave : ICON.note}</span>`;
   const words = / words$/.test(n.summary || "");
   const found = !words && isWide() ? insightOf(title, body) : null;
   const ideas = found?.kind === "ideas" ? found.ideas : [];
@@ -455,8 +466,7 @@ export function openNotesPage(notebook = null) {
       return;
     }
     if (d.ntDel) {
-      D.library.remove(d.ntDel);
-      removeInk(d.ntDel);
+      removeNote(d.ntDel);
       redraw();
       return;
     }
@@ -474,12 +484,43 @@ export function openNotesPage(notebook = null) {
 // ======================================================================
 // Writing a note
 // ======================================================================
+/** A note and everything that's kept with it. */
+export function removeNote(id) {
+  const note = D.library.all().find((n) => n.id === id);
+  D.library.remove(id);
+  removeInk(id);
+  dropFile(id);
+  dropVoices((note?.voices || []).map((v) => v.id));
+}
+/** The pages of a file that was uploaded, to write on: the note for them, or a new one. `onBusy` says when it's at work. */
+export async function writeOnFile(material, onBusy = () => {}) {
+  onBusy(true);
+  try {
+    const title = (material.title || "").trim() || "File";
+    const pages = await openPages({ name: title, file: await fileOf(material.id), text: split(material).body.join("\n") });
+    if (!pages) { cannotShow(); return; }
+    onBusy(false);
+    const part = await whichPart(pages.count);
+    if (part < 0) return;
+    let note = D.library.all().find((n) => n.fileOf === material.id && (n.filePart || 0) === part);
+    if (!note) {
+      onBusy(true);
+      const kept = await keepPart(pages, part), name = pages.count > PART ? `${title}, ${partName(part, pages.count).toLowerCase()}` : title;
+      note = { id: D.uid(), title: name, text: name, subject: material.subject || null, created: D.today(), updated: D.today(), updatedAt: new Date().toISOString(), ink: true, fileOf: material.id, filePart: part };
+      if (!saveInk(note.id, inkOfPages(kept))) { dropPictures(kept.map((k) => k.picture)); throw new Error("full"); }
+      D.library.add(note);
+    }
+    openNoteEditor(note.id, { begin: "draw" });
+  } catch {
+    glassAlert({ title: "There’s no room left in this browser", message: "These pages couldn’t be opened to write on. Delete a note you no longer need, then try again." });
+  } finally { onBusy(false); }
+}
 /** "3 days ago · 3 key ideas" under a note on its subject's page */
 export const noteLine = (note) => [relative(note), note.summary].filter(Boolean).join(" · ");
 export function openNoteEditor(noteId, template = null) {
   let note = noteId ? D.library.all().find((n) => n.id === noteId) : null;
   const start = note ? split(note) : { title: template?.title || "", body: linesOf(template?.body) };
-  if (start.title === UNTITLED) start.title = "";
+  if ([UNTITLED, SPOKEN].includes(start.title)) start.title = "";
   let subject = note ? note.subject || "" : template?.subject || "";
   let ink = loadInk(note);
   let inkImage = "";   // the handwriting as it shows on its card
@@ -540,7 +581,7 @@ export function openNoteEditor(noteId, template = null) {
     if (leads === host.classList.contains("ink-leads")) return;
     host.classList.toggle("ink-leads", leads);
     spot.dataset.col = leads ? "l" : "r";
-    for (const part of host.querySelectorAll(".ne-box, .ne-tools")) part.dataset.col = leads ? "r" : "l";
+    for (const part of host.querySelectorAll(".ne-box, .ne-tools, .ne-voices")) part.dataset.col = leads ? "r" : "l";
     const box = host.querySelector(".ne-box");
     if (host.querySelector(".card-cols")) [box.dataset.at, spot.dataset.at] = [spot.dataset.at, box.dataset.at];
     else if (leads) box.before(spot);
@@ -559,7 +600,7 @@ export function openNoteEditor(noteId, template = null) {
     if (note) note = D.library.update(note.id, now);
     else if (ink) note = D.library.add({ id: D.uid(), title: UNTITLED, text: UNTITLED, subject: subject || null, created: D.today(), ...now });
     if (!note) return;
-    page.setActionEnabled(true);
+    enable(true);
     if (saveInk(note.id, next)) { if (stickies !== before?.stickies) follow(body); return; }
     // what the note had before stays with it
     if (before) note = D.library.update(note.id, before);
@@ -613,9 +654,12 @@ export function openNoteEditor(noteId, template = null) {
         <label class="ne-name"><span>Title</span><input id="ne-title" class="ne-title" type="text" placeholder="What is it about?" value="${esc(start.title)}" enterkeyhint="next" autocomplete="off" aria-label="Title"></label>
         <div class="ne-subject">${notebookPill()}</div>
         ${(leads ? [hand, box] : [box, hand]).join("")}
+        <div class="ne-voices" data-col="${own}" hidden></div>
         <div class="ne-tools" data-col="${own}">
           <div class="ne-caps"><button class="pill-btn" type="button" data-ne="snap">${ICON.textScan}<span>Snap a page</span></button>
-            <button class="pill-btn ice" type="button" data-ne="read" ${start.body.length ? "" : "hidden"}>${ICON.speaker}<span>Read to me</span></button></div>
+            <button class="pill-btn ice" type="button" data-ne="read" ${start.body.length ? "" : "hidden"}>${ICON.speaker}<span>Read to me</span></button>
+            <button class="pill-btn" type="button" data-ne="voice">${MIC}<span>Voice note</span></button>
+            <button class="pill-btn" type="button" data-ne="calc">${CALCULATOR}<span>Calculator</span></button></div>
           <p class="ne-line">${ICON.mic}<span>Or tap the mic on the keyboard to dictate</span></p>
           <p class="ne-line ne-saved" ${note ? "" : "hidden"}>${ICON.done}<span>Saved in this browser as you write. Share or save it as a PDF with the button at the top.</span></p>
           <p class="ow-problem" role="alert" hidden></p>
@@ -631,7 +675,7 @@ export function openNoteEditor(noteId, template = null) {
       body.addEventListener("input", (e) => {
         grow(); follow(body);
         body.querySelector(".ne-saved").hidden = false;
-        page?.setActionEnabled(true);
+        enable(true);
       });
       area.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) continueList(area, e); });
       area.addEventListener("click", () => { if (tickBox(area)) haptic(); });
@@ -640,12 +684,71 @@ export function openNoteEditor(noteId, template = null) {
       if (!start.title && !start.body.length && !template?.begin) setTimeout(() => area.focus(), 400);
     },
   });
-  page.setActionEnabled(!!note || !!start.body.length);
+  page.page.querySelector(".ap-right").insertAdjacentHTML("afterbegin", `<button class="ap-action icon" type="button" data-ne="find" aria-label="Find in this note">${FIND}</button>`);
+  const enable = (on) => { page.setActionEnabled(on); page.page.querySelector('[data-ne="find"]').disabled = !on; };
+  enable(!!note || !!start.body.length);
+
+  // what's said: recorded here, or while the handwritten page lies over it
+  const recorder = voiceRecorder((voice) => keepVoices([...(note?.voices || []), voice])), player = voicePlayer();
+  function keepVoices(voices) {
+    const now = { voices: voices.length ? voices : undefined, updated: D.today(), updatedAt: new Date().toISOString() };
+    if (note) note = D.library.update(note.id, now);
+    else note = D.library.add({ id: D.uid(), title: SPOKEN, text: SPOKEN, subject: subject || null, created: D.today(), ...now });
+    enable(true);
+    // recorded until the note was closed: the list under it hears of it
+    if (!page.page.isConnected || page.page.classList.contains("out")) document.querySelectorAll(".app-page").forEach((p) => p.dispatchEvent(new Event("page-refresh")));
+  }
+  const spoken = voicesCard({ host: page.body.querySelector(".ne-voices"), voices: () => note?.voices || [], recorder, player, onDelete: (voice) => keepVoices(note.voices.filter((v) => v.id !== voice.id)) });
+  recorder.listen((what) => {
+    if (what === "tick") return;
+    const pill = page.body.querySelector('[data-ne="voice"]');
+    pill.classList.toggle("rec", recorder.isRecording);
+    pill.innerHTML = `${recorder.isRecording ? ICON.stop : MIC}<span>${recorder.isRecording ? "Stop recording" : "Voice note"}</span>`;
+    cardColumns(page.body.querySelector(".ne"));
+    if (!document.querySelector(".ink-page")) showProblem(page.body.querySelector(".ow-problem"), recorder.problem);
+  });
+  // the microphone stops when the app goes away: what was said is kept
+  const away = () => { if (document.hidden) recorder.stop(); };
+  document.addEventListener("visibilitychange", away);
+
+  let calculator = null;
+  // a line of its own in the typed part of the note
+  function addLine(line) {
+    const area = page.body.querySelector("#ne-body"), next = adding(line, area.value, cursor ?? area.value.length);
+    area.value = next.text;
+    cursor = next.cursor;
+    area.setSelectionRange(cursor, cursor);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    haptic(20);
+  }
+  // where the cursor was when something else was tapped; before that, the end
+  let cursor = null;
+  page.body.querySelector("#ne-body").addEventListener("blur", (e) => { cursor = e.target.selectionStart; });
+  function openInk(showing = null) {
+    document.activeElement?.blur();
+    player.stop();
+    const title = read(page.body).title.trim();
+    openInkPage({ title, ink, showing, recorder, onText: addLine, onPause: (next, name) => keepInk(next, page.body, name), onDone: (next, name) => { keepInk(next, page.body, name); showInk(page.body); } });
+  }
+  function goTo(found) {
+    if (found.kind !== "typed") { if (isPad()) setTimeout(() => openInk(found.area), 320); return; }
+    const area = page.body.querySelector("#ne-body"), box = page.body;
+    area.focus({ preventScroll: true });
+    area.setSelectionRange(...found.range);
+    // as high as the lines above it: the same text in a box of the same width says so
+    const ruler = document.createElement("div"), look = getComputedStyle(area);
+    ruler.style.cssText = `position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:${area.clientWidth}px;padding:${look.padding};font:${look.font}`;
+    ruler.textContent = area.value.slice(0, found.range[0]);
+    document.body.append(ruler);
+    const at = area.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + ruler.offsetHeight;
+    ruler.remove();
+    box.scrollTo({ top: Math.max(0, at - box.clientHeight * 0.35), behavior: document.body.classList.contains("calm") ? "auto" : "smooth" });
+  }
   if (ink) showInk(page.body);
   // chosen on the empty Notes page: straight to the page to write on, or to the camera
   if (template?.begin) setTimeout(() => page.body.querySelector(`[data-ne="${template.begin}"]`)?.click(), 420);
   const stopFollowing = keyboardBar(page);
-  page.onClose = () => { clearTimeout(insightTimer); stopFollowing(); save(page.body); };
+  page.onClose = () => { clearTimeout(insightTimer); stopFollowing(); document.removeEventListener("visibilitychange", away); recorder.stop(); player.stop(); spoken.close(); save(page.body); };
   page.page.addEventListener("click", async (e) => {
     const t = e.target.closest("button");
     if (!t) return;
@@ -659,10 +762,32 @@ export function openNoteEditor(noteId, template = null) {
         ...D.allSubjects().map((x) => ({ label: x.name, icon: subjectSymbol(x.name), on: () => putIn(x.name) }))], { align: "left" });
       return;
     }
-    if (action === "draw") {
+    if (action === "draw") { openInk(); return; }
+    if (action === "find") {
       document.activeElement?.blur();
-      const title = read(page.body).title.trim();
-      openInkPage({ title, ink, onPause: (next, name) => keepInk(next, page.body, name), onDone: (next, name) => { keepInk(next, page.body, name); showInk(page.body); } });
+      save(page.body);
+      openFinder({ body: area.value, ink, onOpen: goTo });
+      return;
+    }
+    if (action === "translate") {
+      // the words that are selected, else the one the cursor is in
+      const words = area.value.slice(area.selectionStart, area.selectionEnd).trim() || wordAt(area.value, area.selectionStart);
+      haptic();
+      if (words) { area.blur(); openTranslation(words); }
+      return;
+    }
+    if (action === "voice") {
+      haptic();
+      if (recorder.isRecording) { recorder.stop(); return; }
+      document.activeElement?.blur();
+      player.stop();
+      recorder.start();
+      return;
+    }
+    if (action === "calc") {
+      haptic();
+      if (calculator) { calculator.close(); return; }
+      calculator = openCalculator({ host: page.page, onAdd: addLine, onClose: () => { calculator = null; } });
       return;
     }
     if (action === "snap") {
@@ -739,7 +864,8 @@ function keyboardBar(page) {
   bar.setAttribute("aria-label", "Writing");
   bar.innerHTML = `<div><button type="button" data-mark="check" aria-label="Checklist">${ICON.checklist}</button>
       <button type="button" data-mark="bullet" aria-label="Bulleted list">${ICON.bullets}</button>
-      ${isPad() ? `<button type="button" data-ne="draw" aria-label="Write by hand">${ICON.nibCircle}</button>` : ""}</div>
+      ${isPad() ? `<button type="button" data-ne="draw" aria-label="Write by hand">${ICON.nibCircle}</button>` : ""}
+      <button type="button" data-ne="translate" aria-label="Translate the word">${TRANSLATE}</button></div>
     <button type="button" data-ne="hide">Done</button>`;
   page.page.append(bar);
   // a tap on the bar doesn't take the cursor out of the note
@@ -756,7 +882,7 @@ function keyboardBar(page) {
     const field = document.activeElement?.id;
     const on = field === "ne-body" || field === "ne-title";
     page.page.classList.toggle("writing", on);
-    bar.querySelectorAll("[data-mark]").forEach((b) => (b.disabled = field !== "ne-body"));
+    bar.querySelectorAll('[data-mark], [data-ne="translate"]').forEach((b) => (b.disabled = field !== "ne-body"));
     if (on) place();
   };
   page.page.addEventListener("focusin", show);

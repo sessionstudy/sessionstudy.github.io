@@ -4,8 +4,13 @@
 import { esc, glassAlert, haptic, openPage, popMenu } from "./ui.js";
 import * as D from "./data.js";
 import * as I from "./ink.js";
-import { dropPictures, keepPicture, loadPictures } from "./pictures.js";
+import { dropPictures, forgetPage, keepPicture, loadPictures, pictureOf, smallOf } from "./pictures.js";
 import { clean, strokeOf } from "./inkshapes.js";
+import { cannotShow, keepPart, openPages, whichPart } from "./filepages.js";
+import { openInkText } from "./notefind.js";
+import { CALCULATOR, openCalculator } from "./calculator.js";
+import { MIC, voiceTime } from "./voice.js";
+import { pill as waiting } from "./pagetext.js";
 
 const ICON = {
   undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4 4 8.5l4.5 4.5M4.5 8.5h9.3a5.2 5.2 0 0 1 0 10.4H10"/></svg>',
@@ -22,11 +27,13 @@ const ICON = {
   photo: '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M6.6 19.2 4.1 9.9a2 2 0 0 1 1.4-2.4l11-3a2 2 0 0 1 2.4 1.4l.5 1.8"/><rect x="8.5" y="9.5" width="16" height="13" rx="2.4"/><circle class="f" cx="13" cy="13.8" r="1.5"/><path d="m9 21 4.2-3.6 2.4 1.9 4-4 4.6 4.4"/></svg>',
   camera: '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5.7 8.6h3.1l1.5-2.3a1.6 1.6 0 0 1 1.3-.7h4.8a1.6 1.6 0 0 1 1.3.7l1.5 2.3h3.1a2.2 2.2 0 0 1 2.2 2.2v8.8a2.2 2.2 0 0 1-2.2 2.2H5.7a2.2 2.2 0 0 1-2.2-2.2v-8.8a2.2 2.2 0 0 1 2.2-2.2z"/><circle cx="14" cy="14.9" r="4"/></svg>',
   sticky: '<svg viewBox="0 0 28 28" aria-hidden="true"><rect x="4.5" y="5" width="19" height="18" rx="3"/><path d="M8.7 13.2h10.6M8.7 17.2h6.8"/><path class="f" d="M7.5 5h13a3 3 0 0 1 3 3v1.3h-19V8a3 3 0 0 1 3-3z"/></svg>',
+  file: '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M15.8 3.8H8.9a2.5 2.5 0 0 0-2.5 2.5v15.4a2.5 2.5 0 0 0 2.5 2.5h10.2a2.5 2.5 0 0 0 2.5-2.5V9.6zM15.8 3.8v5.8h5.8M10.4 14.6h7.2M10.4 18.6h7.2"/></svg>',
+  calculator: CALCULATOR,
   ruler: '<svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2.5" y="9" width="23" height="10" rx="2"/><path d="M6.5 9.5v3.2M10.2 9.5v4.8M14 9.5v3.2M17.8 9.5v4.8M21.5 9.5v3.2"/></svg>',
   pages: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16.5H6a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h5.5a2 2 0 0 1 2 2v.6"/><rect x="9.5" y="8" width="10.5" height="13" rx="2"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.5A1.6 1.6 0 0 0 8.9 20h6.2a1.6 1.6 0 0 0 1.6-1.5L17.5 7M10.3 10.5v6M13.7 10.5v6"/></svg>',
 };
-const CHOICES = ["Cut", "Copy", "Duplicate", "Colour", "Delete"];   // what can be done with writing that's circled
+const CHOICES = ["Cut", "Copy", "Duplicate", "Colour", "Text", "Delete"];   // what can be done with writing that's circled
 const NAMES = { pen: "Pen", pencil: "Pencil", highlighter: "Highlighter", eraser: "Eraser", lasso: "Select" };
 const capital = (word) => word[0].toUpperCase() + word.slice(1);
 const HOLD = 450;         // how long the pen is held still for a clean line or shape
@@ -37,8 +44,8 @@ let clip = null;          // strokes that were cut or copied
 let rounded = true;       // the browser gives the pen's place in whole points only (until it proves otherwise)
 let feels = false;        // this pen says how hard it's pressed
 
-/** `onPause` and `onDone` get the page and the title that was typed above it. */
-export function openInkPage({ title = "", ink, onPause, onDone }) {
+/** `onPause` and `onDone` get the page and the title that was typed above it; `onText` gets words for the typed part of the note. `showing` is a place on it to open at, `recorder` the note's voice recorder. */
+export function openInkPage({ title = "", ink, showing = null, recorder, onText, onPause, onDone }) {
   const kit = I.loadKit();
   let paper = ink ? { ...ink.paper } : I.lastPaper();
   let strokes = ink ? ink.strokes : [];
@@ -61,14 +68,14 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
         <header class="ap-bar"><button class="ap-back text ink-clear" type="button" data-ink="clear">Clear</button>
           <label class="ink-title"><input type="text" value="${esc(title)}" placeholder="Add a title" maxlength="120" enterkeyhint="done" autocomplete="off" aria-label="Title of the note">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 17.2 6.8"/><path class="f" d="m18.3 4.2 1.5 1.5a.9.9 0 0 1 0 1.2l-.6.6-2.7-2.7.6-.6a.9.9 0 0 1 1.2 0zM4 20l1-2.8L6.8 19z"/></svg></label>
-          <span class="ap-right"><button class="ap-action" type="button" data-ink="done">Done</button></span></header>
+          <span class="ap-right"><button class="ap-action icon" type="button" data-ink="voice" aria-label="Voice note">${MIC}</button><button class="ap-action" type="button" data-ink="done">Done</button></span></header>
         <div class="ink-stage" role="img" aria-label="Page to write on. Write with Apple Pencil or your finger.">
           <canvas class="ink-base"></canvas><canvas class="ink-live"></canvas><i class="ink-tip" hidden></i>
           <div class="ink-ruler" hidden><i></i><i></i><b></b></div></div>
-        <button class="ink-pill ink-glass" type="button" hidden></button>
+        <button class="ink-pill ink-glass" type="button" data-pill="pages" hidden></button><button class="ink-pill ink-glass voice" type="button" data-pill="voice" aria-label="Stop recording" hidden><i></i><span></span></button>
         <div class="ink-dock"><div class="ink-panel ink-glass" hidden></div>
           <div class="ink-bar ink-glass"><div class="ink-favs" role="group" aria-label="Favourites" hidden></div><div class="ink-options"></div><div class="ink-tools" role="toolbar" aria-label="Writing tools"></div></div></div>
-        <input type="file" accept="image/*" data-pick hidden><input type="file" accept="image/*" capture="environment" data-pick hidden>`;
+        <input type="file" accept="image/*" data-pick hidden><input type="file" accept="image/*" capture="environment" data-pick hidden><input type="file" data-pick="file" hidden>`;
     },
   });
   const $ = (selector) => page.body.querySelector(selector);
@@ -437,7 +444,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   const chosenItem = () => items.find((i) => i.id === chosen);
   const onItem = (i, p, room = 0) => p.x > i.x - room && p.x < i.x + i.w + room && p.y > i.y - room && p.y < i.y + i.h + room;
   const onHandle = (i, p) => Math.hypot(p.x - i.x - i.w - ROOM, p.y - i.y - i.h - ROOM) * view.z < 24;
-  const itemAt = (p) => items.findLast((i) => onItem(i, p));
+  // the page of a file is what's written on: it's never picked up
+  const itemAt = (p) => items.findLast((i) => i.kind !== "page" && onItem(i, p));
   // what's written on it by hand goes where it goes
   const ridersOn = (item) => strokes.filter((stroke) => { const s = I.shapeOf(stroke); return onItem(item, { x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2 }); });
   const placeOf = ({ item, dx, dy, k }) => ({ k, at: (p) => ({ x: item.x + (p.x - item.x) * k + dx, y: item.y + (p.y - item.y) * k + dy }) });
@@ -484,7 +492,60 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       put({ kind: "picture", w: Math.round(w * fit), h: Math.round(h * fit), picture: id });
     } catch { glassAlert({ title: "That picture couldn’t be opened", message: "Try another one, or take a photo of it." }); }
   }
-  const addSticky = () => typeOn(put({ kind: "sticky", w: 200, h: 200, text: "", shade: items.findLast((i) => i.kind === "sticky")?.shade ?? 0 }));
+  const addSticky = (text = "") => put({ kind: "sticky", w: 200, h: 200, text, shade: items.findLast((i) => i.kind === "sticky")?.shade ?? 0 });
+  // the pages of a file come after the one on the screen, or on it when it's empty
+  async function addFile(file) {
+    const busy = waiting("Adding the pages…");
+    let pages = null;
+    try { pages = await openPages({ name: file.name, file }); } catch { /* not a file it can show */ }
+    busy.close();
+    if (!pages) { cannotShow(); return; }
+    const part = await whichPart(pages.count);
+    if (part < 0 || !page.page.isConnected) return;
+    const adding = waiting("Adding the pages…");
+    try {
+      const kept = await keepPart(pages, part);
+      if (!page.page.isConnected) { dropPictures(kept.map((k) => k.picture)); return; }
+      const wasLong = !paper.sheets;
+      if (wasLong) { paper = { ...paper, sheets: true, width: paper.width || size.w }; showSheet(); }
+      const next = I.insertPages({ paper, strokes, items, image }, kept, wasLong ? I.sheetAt(paper, (view.y + H * 0.4) / view.z) : sheet);
+      haptic(20);
+      change(next.strokes, image, next.items);
+      settle();
+      paint(true);
+      turnTo(next.first);
+    } catch { glassAlert({ title: "There’s no room left in this browser", message: "These pages couldn’t be added. Delete a note you no longer need, then try again." }); } finally { adding.close(); }
+  }
+  // Only the pages of a file that are near the screen are kept in the memory.
+  const coming = new Set();
+  function bring() {
+    const top = view.y / view.z, high = H / view.z;
+    for (const i of items) {
+      if (i.kind !== "page") continue;
+      const away = Math.max(i.y - (top + high), top - (i.y + i.h));
+      if (away > high * 3) forgetPage(i.picture);
+      else if (away < high && !pictureOf(i.picture) && !coming.has(i.picture)) {
+        coming.add(i.picture);
+        loadPictures([i.picture]).then(() => { if (pictureOf(i.picture)) { coming.delete(i.picture); paint(true); } });
+      }
+    }
+  }
+  // the row of pages shows them all, small: each comes, is drawn and goes again
+  async function bringSmall() {
+    for (const i of items.filter((i) => i.kind === "page" && !smallOf(i.picture))) {
+      if (panel !== "pages" || !page.page.isConnected) return;
+      const was = pictureOf(i.picture);
+      await loadPictures([i.picture]);
+      if (!was && !coming.has(i.picture)) forgetPage(i.picture);
+      const n = I.sheetAt(paper, i.y + i.h / 2), spot = panelBox.querySelectorAll(".ink-sheets i")[n];
+      if (panel === "pages" && spot) spot.replaceChildren(I.sheetThumb(current(), picture, n, 168));
+    }
+  }
+  let calculator = null;
+  function toggleCalculator() {
+    if (calculator) { calculator.close(); return; }
+    calculator = openCalculator({ host: page.body, className: "on-ink", addTitle: "Add as a sticky note", onAdd: (text) => addSticky(text), onClose: () => { calculator = null; } });
+  }
   function edit(id, fields) {
     const was = items.find((i) => i.id === id);
     if (!was || Object.keys(fields).every((k) => was[k] === fields[k])) return;
@@ -566,8 +627,9 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   }
 
   // ---------- one page under another ----------
-  const pill = $(".ink-pill");
+  const pill = $('[data-pill="pages"]');
   function showSheet() {
+    bring();
     pill.hidden = !paper.sheets;
     if (!paper.sheets) { pill.shows = ""; return; }
     sheet = Math.min(sheets - 1, I.sheetAt(paper, (view.y + H * 0.4) / view.z));
@@ -680,6 +742,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   function act(what, at) {
     const chosen = selection ? strokes.filter((s) => selection.strokes.has(s)) : [];
     if (what === "Colour") { recolouring = true; drawBar(false); return; }
+    if (what === "Text") { openInkText({ strokes: chosen, onAdd: onText }); return; }
     if (what === "Copy" || what === "Cut") clip = chosen;
     if (what === "Cut" || what === "Delete") drop();
     if (what === "Duplicate") add(copyOf(chosen, 24, 24));
@@ -954,7 +1017,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   function refresh() {
     bar.querySelector('[data-ink="undo"]').disabled = !past.length;
     bar.querySelector('[data-ink="redo"]').disabled = !future.length;
-    $(".ink-clear").disabled = !strokes.length && !image && !items.length;
+    $(".ink-clear").disabled = !strokes.length && !image && !items.some((i) => i.kind !== "page");
     showChosen();
   }
   // what can be done with the writing that's circled, always in sight; before that, how to start
@@ -1015,8 +1078,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       return;
     }
     if (panel === "add") {
-      const tile = (key, label, on = false) => `<button type="button" class="ink-tile" data-add="${key}" ${key === "ruler" ? `aria-pressed="${on}"` : ""}>${ICON[key]}<span>${label}</span></button>`;
-      panelBox.innerHTML = `<div class="ink-tiles">${tile("photo", "Photo")}${navigator.maxTouchPoints > 0 && navigator.mediaDevices ? tile("camera", "Camera") : ""}${tile("sticky", "Sticky note")}${tile("ruler", "Ruler", !!ruler)}</div>`;
+      const tile = (key, label, on = null) => `<button type="button" class="ink-tile" data-add="${key}" ${on !== null ? `aria-pressed="${on}"` : ""}>${ICON[key]}<span>${label}</span></button>`;
+      panelBox.innerHTML = `<div class="ink-tiles">${tile("photo", "Photo")}${navigator.maxTouchPoints > 0 && navigator.mediaDevices ? tile("camera", "Camera") : ""}${tile("file", "File")}${tile("sticky", "Sticky note")}${tile("ruler", "Ruler", !!ruler)}${tile("calculator", "Calculator", !!calculator)}</div>`;
       return;
     }
     if (panel === "pages") {
@@ -1026,6 +1089,7 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
       const row = panelBox.querySelector(".ink-sheets"), on = row.querySelector('[aria-pressed="true"]');
       row.scrollLeft = x ?? on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
       row.querySelectorAll("i").forEach((spot_, n) => spot_.append(I.sheetThumb(current(), picture, n, 168)));
+      bringSmall();
       return;
     }
     const choice = (kind, value) => `<button type="button" class="ink-paper" data-paper="${kind}" data-value="${value}" aria-pressed="${paper[kind] === value}"><canvas></canvas><span>${capital(value)}</span></button>`;
@@ -1067,7 +1131,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     if (shade !== undefined) { edit(chosen, { shade: Number(shade) }); return showChosen(); }
     if (thing) {
       openPanel(null);
-      if (thing === "sticky") addSticky(); else if (thing === "ruler") toggleRuler(); else page.body.querySelectorAll("[data-pick]")[thing === "camera" ? 1 : 0].click();
+      if (thing === "sticky") typeOn(addSticky()); else if (thing === "ruler") toggleRuler(); else if (thing === "calculator") toggleCalculator();
+      else page.body.querySelectorAll("[data-pick]")[["photo", "camera", "file"].indexOf(thing)].click();
       return;
     }
     if (n !== undefined) return turnTo(Number(n));
@@ -1154,11 +1219,12 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   $("header").addEventListener("click", (e) => {
     const act = e.target.closest("[data-ink]")?.dataset.ink;
     // a clean page; undo brings the writing back
-    if (act === "clear") { haptic(20); selection = null; change([], null, []); settle(); paint(true); }
+    if (act === "clear") { haptic(20); selection = null; change([], null, I.filePages(items)); settle(); paint(true); }
+    if (act === "voice") { haptic(); recorder.start(); }
     if (act === "done") { cleanup(); page.onClose = null; page.close(); sweep(); onDone(current(), typed()); }
   });
   pill.addEventListener("click", () => { haptic(); openPanel(panel === "pages" ? null : "pages"); });
-  page.body.querySelectorAll("[data-pick]").forEach((input) => input.addEventListener("change", () => { const [file] = input.files; input.value = ""; if (file) addPicture(file); }));
+  page.body.querySelectorAll("[data-pick]").forEach((input) => input.addEventListener("change", () => { const [file] = input.files; input.value = ""; if (file) { if (input.dataset.pick) addFile(file); else addPicture(file); } }));
   // pictures that were taken off the page go for good once it's done
   const sweep = () => { const kept = new Set(I.picturesOf(current())); dropPictures([...pictures].filter((id) => !kept.has(id))); };
   const keys = (e) => {
@@ -1167,6 +1233,30 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
     e.preventDefault();
     if (e.shiftKey) redo(); else undo();
   };
+  // recording goes on while the page is written on: this says so, and stops it
+  const voice = $('[data-pill="voice"]');
+  const showVoice = (what) => {
+    if (what === "problem" && recorder.problem) glassAlert({ title: "No microphone", message: recorder.problem });
+    voice.hidden = !recorder.isRecording;
+    $('[data-ink="voice"]').disabled = recorder.isRecording;
+    voice.lastChild.textContent = voiceTime(recorder.seconds);
+  };
+  voice.addEventListener("click", () => { haptic(20); recorder.stop(); });
+  const unheard = recorder.listen(showVoice);
+  showVoice();
+  // something was found here: the page opens at it, and it lights up for a moment
+  function light(area) {
+    // a whole page of a file opens at its top
+    const isPage = area.h * view.z > H * 0.8;
+    view.y = Math.min(limits().y, Math.max(0, isPage ? area.y * view.z : (area.y + area.h / 2) * view.z - H * 0.4));
+    view.x = Math.min(limits().x, Math.max(0, (area.x + area.w / 2) * view.z - W / 2));
+    if (isPage) return;
+    const glow = document.createElement("i");
+    glow.className = "ink-glow";
+    glow.style.cssText = `left:${area.x * view.z - view.x - 8}px;top:${area.y * view.z - view.y - 6}px;width:${area.w * view.z + 16}px;height:${area.h * view.z + 12}px`;
+    stage.append(glow);
+    setTimeout(() => glow.remove(), 2700);
+  }
   // kept when the app goes to the background too
   const isChanged = () => past.length > 0 || typed() !== title.trim();
   const pause = () => { if (document.hidden && isChanged()) onPause(current(), typed()); };
@@ -1175,9 +1265,10 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   document.addEventListener("keydown", keys);
   document.addEventListener("visibilitychange", pause);
   cleanup = () => {
-    sizes.disconnect(); stopGlide(); clearTimeout(rest); clearTimeout(sharp); clearTimeout(still);
+    sizes.disconnect(); unheard(); stopGlide(); clearTimeout(rest); clearTimeout(sharp); clearTimeout(still);
     document.removeEventListener("keydown", keys);
     document.removeEventListener("visibilitychange", pause);
+    I.filePages(items).forEach((i) => forgetPage(i.picture));
   };
   // closed some other way: nothing that was written is lost
   page.onClose = () => { cleanup(); if (isChanged()) onPause(current(), typed()); };
@@ -1185,6 +1276,8 @@ export function openInkPage({ title = "", ink, onPause, onDone }) {
   drawBar(false);
   fit();
   if (image) showImage();
-  if (pictures.size) loadPictures([...pictures]).then(() => paint(true));
+  if (showing) { light(showing); paint(true); }
+  const others = items.filter((i) => i.picture && i.kind !== "page").map((i) => i.picture);
+  if (others.length) loadPictures(others).then(() => paint(true));
   return page;
 }

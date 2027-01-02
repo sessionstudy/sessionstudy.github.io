@@ -91,11 +91,11 @@ export async function readFiles(files, { onStep = () => {}, onArriving, still, b
     try {
       if (isPhoto(file)) {
         const text = await photoText(file, photos.length > 1 ? `Photo ${photos.indexOf(file) + 1} of ${photos.length}` : "", button, { onStep: onArriving, still });
-        if (text) docs.push({ id: D.uid(), title: photoName(text), type: "jpg", text: text.slice(0, FILE_ROOM), subject: "", stored: false });
+        if (text) docs.push({ id: D.uid(), title: photoName(text), type: "jpg", text: text.slice(0, FILE_ROOM), subject: "", stored: false, source: file });
         continue;
       }
       const read = await fileText(file);
-      const doc = { id: D.uid(), title: titleOf(file.name), type: typeOf(file.name), text: read.text, subject: "", stored: false };
+      const doc = { id: D.uid(), title: titleOf(file.name), type: typeOf(file.name), text: read.text, subject: "", stored: false, ...(typeOf(file.name) === "pdf" ? { source: file } : {}) };
       docs.push(doc);
       if (read.shortened) shortened.push(doc.title);
     } catch (e) { problems.push({ name: file.name, reason: Object.values(REASON).includes(e.message) ? e.message : REASON.kind }); }

@@ -43,14 +43,14 @@ export function pickFiles(accept, onPick, multiple = true, camera = false) {
 // ---------- a photo, read by itself ----------
 const SURE = 70;
 /** What to show while the reader is on its way, the first time only. */
-const arriving = (part) => (part < 1 ? `Getting ready… ${Math.round(part * 100)}%` : "");
+export const arriving = (part) => (part < 1 ? `Getting ready… ${Math.round(part * 100)}%` : "");
 // for places with nothing of their own to show that a photo is being read
-function pill() {
+export function pill(said = "Reading the photo…") {
   const el = document.createElement("div");
   el.className = "read-pill";
   el.setAttribute("role", "status");
   el.innerHTML = '<i class="cs-spin" aria-hidden="true"></i><span></span>';
-  const say = (text) => { const next = text || "Reading the photo…"; if (el.lastChild.textContent !== next) el.lastChild.textContent = next; };
+  const say = (text) => { const next = text || said; if (el.lastChild.textContent !== next) el.lastChild.textContent = next; };
   say("");
   document.body.append(el);
   return { say, close: () => el.remove() };

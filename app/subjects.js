@@ -2,18 +2,21 @@
 // SubjectEditorView: every subject with its colour and icon, one workspace per
 // subject (best next action, quick actions, materials, current work, practice
 // tests), and an editor for the icon and colour.
-import { isHandwritten, removeInk } from "./ink.js";
+import { isHandwritten } from "./ink.js";
+import { keepFile } from "./pictures.js";
 import * as D from "./data.js";
-import { esc, plural, haptic, openPage, glassAlert, glassDialog, holdMenus, addTile, SF } from "./ui.js";
+import { esc, isPad, plural, haptic, openPage, glassAlert, glassDialog, holdMenus, addTile, SF } from "./ui.js";
 import { SELECTABLE, symbolSvg, subjectStyle, setSubjectStyle, suggestIcon, isBuiltIn } from "./look.js";
 import { openReview, openCardComposer } from "./review.js";
 import { openTaskComposer, openPlanner, toggleTask, focusOn, taskKind } from "./planner.js";
-import { noteLine, openNoteEditor, openNotesPage, saveNoteFile } from "./notes.js";
+import { noteLine, openNoteEditor, openNotesPage, removeNote, saveNoteFile, writeOnFile } from "./notes.js";
 import { readFiles, uploadMessage } from "./files.js";
 import { pickFiles } from "./pagetext.js";
 import { openCards } from "./pages.js";
 
 const ICON = {
+  // pencil.tip.crop.circle
+  nibRing: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M12 6 8.9 18.2M12 6l3.1 12.2M9.8 14.6c1.3.9 3.1.9 4.4 0"/><path class="f" d="M12 5.4 11 9.3h2z"/></svg>',
   // SF Symbols' square.and.pencil, note.text and pencil.tip
   compose: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.5 4.5H6.8a2.3 2.3 0 0 0-2.3 2.3v10.4a2.3 2.3 0 0 0 2.3 2.3h10.4a2.3 2.3 0 0 0 2.3-2.3v-4.7"/><path d="M17.7 3.7a1.9 1.9 0 0 1 2.7 2.7l-7.9 7.9-3.5.8.8-3.5z"/></svg>',
   note: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" fill-rule="evenodd" d="M5.7 3.6h12.6a3 3 0 0 1 3 3v10.8a3 3 0 0 1-3 3H5.7a3 3 0 0 1-3-3V6.6a3 3 0 0 1 3-3zM5.6 8.4a.7.7 0 0 0-.7.7v8.3a.8.8 0 0 0 .8.8h12.6a.8.8 0 0 0 .8-.8V9.1a.7.7 0 0 0-.7-.7zM7.9 10.9h8.3a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5zm0 3.6h5.4a.75.75 0 0 1 0 1.5H7.9a.75.75 0 0 1 0-1.5z"/></svg>',
@@ -123,7 +126,12 @@ function addMaterial(name, done = () => document.querySelectorAll(".app-page").f
   pickFiles("", async (files) => {
     if (!files.length) return;
     const { docs, problems, shortened } = await readFiles(files, { button: `Add to ${name}` });
-    for (const d of docs) D.library.add({ id: D.uid(), title: d.title, subject: name, text: d.text, created: D.today(), file: true });
+    for (const d of docs) {
+      const id = D.uid();
+      D.library.add({ id, title: d.title, subject: name, text: d.text, created: D.today(), file: true });
+      // the file itself stays too, so its pages can be written on
+      if (d.source) keepFile(id, d.source);
+    }
     if (docs.length) { haptic(20); done(); }
     const message = [docs.length ? `Added ${docs.length} file${docs.length === 1 ? "" : "s"} to ${name}.` : "", uploadMessage(problems, shortened)].filter(Boolean).join("\n\n");
     if (message) glassAlert({ title: `${name} workspace`, message });
@@ -225,13 +233,20 @@ export function openSubjectWorkspace(name) {
 // MaterialRow: the file opens it, the arrow shares it, the bin deletes it
 const materialRow = (m) => `<div class="acard mt2-row"><button class="mt2-open" type="button" data-mt-open="${m.id}"><span class="mt2-ico">${ICON.docFill}</span>
   <span><b>${esc(m.title)}</b><small>${esc(m.createdAt ? when(m.createdAt, "short") : D.toDate(m.created || D.today()).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</small></span></button>
+  ${isPad() ? `<button class="mt2-act pen" type="button" data-mt-write="${m.id}" aria-label="Write on ${esc(m.title)}">${ICON.nibRing}</button>` : ""}
   <button class="mt2-act" type="button" data-mt-share="${m.id}" aria-label="Open or share material">${ICON.share}</button>
   <button class="mt2-act red" type="button" data-mt-del="${m.id}" aria-label="Delete material">${ICON.trash}</button></div>`;
 /** Handles a tap on a material's row. True when it was one. */
 function materialTap(d, redraw) {
+  if (d.mtWrite) {
+    const button = document.querySelector(`[data-mt-write="${CSS.escape(d.mtWrite)}"]`);
+    haptic();
+    writeOnFile(D.library.all().find((n) => n.id === d.mtWrite), (busy) => { button.disabled = busy; button.innerHTML = busy ? '<i class="cs-spin" aria-hidden="true"></i>' : ICON.nibRing; });
+    return true;
+  }
   if (d.mtOpen) openNoteEditor(d.mtOpen);
   else if (d.mtShare) saveNoteFile(D.library.all().find((n) => n.id === d.mtShare));
-  else if (d.mtDel) { D.library.remove(d.mtDel); removeInk(d.mtDel); haptic(); redraw(); }
+  else if (d.mtDel) { removeNote(d.mtDel); haptic(); redraw(); }
   else return false;
   return true;
 }

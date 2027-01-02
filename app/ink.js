@@ -3,7 +3,7 @@
 // strokes, not as a picture, so it stays sharp and every stroke can be erased,
 // moved or undone.
 import * as D from "./data.js";
-import { dropPictures, loadPictures, pictureOf } from "./pictures.js";
+import { dropPictures, forgetPage, loadPictures, pictureOf, smallOf } from "./pictures.js";
 
 // ---------- the paper ----------
 export const SHADES = ["black", "white", "cream"];
@@ -241,7 +241,7 @@ export const stickyColor = (shade, paper) => STICKY_COLORS[shade]?.[isDark(paper
 export const stickyInk = (paper) => (isDark(paper) ? "#ffffff" : "#292438");
 
 // words to rows that fit; a word wider than the note is cut
-function rowsOf(g, text, room) {
+export function rowsOf(g, text, room) {
   const rows = [];
   for (const line of text.split("\n")) {
     let row = "";
@@ -266,11 +266,12 @@ export function drawItem(g, item, paper) {
   const { x, y, w, h, kind, text, shade, picture } = item;
   g.save();
   g.beginPath();
-  g.roundRect(x, y, w, h, kind === "sticky" ? w * 0.05 : Math.min(12, w * 0.03));
-  if (kind === "picture") {
-    const image = pictureOf(picture);
+  g.roundRect(x, y, w, h, kind === "sticky" ? w * 0.05 : kind === "page" ? 0 : Math.min(12, w * 0.03));
+  if (kind !== "sticky") {
+    const image = pictureOf(picture) || smallOf(picture);
     g.clip();
     if (image) g.drawImage(image, x, y, w, h);
+    else if (kind === "page") { g.fillStyle = "#fff"; g.fill(); }
     else { g.fillStyle = PAPERS[paper.shade].gap; g.fill(); }
     g.restore();
     return;
@@ -311,6 +312,23 @@ export const removeSheet = (ink, n) => moved({
   strokes: ink.strokes.filter((s) => sheetAt(ink.paper, midOf(s)) !== n),
   items: ink.items.filter((i) => sheetAt(ink.paper, i.y + i.h / 2) !== n),
 }, (y) => (sheetAt(ink.paper, y) > n ? -pitch(ink.paper) : 0));
+
+/** The pages of a file, each on a page of its own after this one, or on it when it's empty. `first` says where they start. */
+export function insertPages(ink, pages, n) {
+  const used = ink.strokes.some((s) => sheetAt(ink.paper, midOf(s)) === n) || ink.items.some((i) => sheetAt(ink.paper, i.y + i.h / 2) === n);
+  const first = used ? n + 1 : n;
+  let next = ink;
+  for (let i = used ? 0 : 1; i < pages.length; i++) next = insertSheet(next, first);
+  const laid = pages.map(({ picture, w, h }, i) => {
+    const room = sheetArea(ink.paper, first + i), fit = Math.min(room.w / w, room.h / h), wide = Math.round(w * fit);
+    // a slide lies at the top: there's room for notes under it
+    return { id: picture, kind: "page", x: Math.round((room.w - wide) / 2), y: room.y, w: wide, h: Math.round(h * fit), picture };
+  });
+  return { ...next, items: [...laid, ...next.items], first };
+}
+/** A new page to write on, one sheet for every page of a file. */
+export const inkOfPages = (pages) => { const { first, ...ink } = insertPages({ paper: { ...defaultPaper(), shade: "white", ruling: "blank", sheets: true, width: 820 }, strokes: [], items: [], image: null }, pages, 0); return ink; };
+export const filePages = (items) => (items || []).filter((i) => i.kind === "page");
 
 // ---------- following the pen ----------
 // How far a point is evened out, in screen points: the least, the most, and how
@@ -729,27 +747,42 @@ function drawArea(ink, picture, area, { scale = 2, paper = ink.paper, sheet = tr
   return canvas;
 }
 
+/** Draws a part of the page once its pictures are there; the pages of a file don't stay in the memory. */
+async function drawReady(ink, picture, area, look) {
+  const ids = (ink.items || []).filter((i) => i.picture && i.y <= area.y + area.h && i.y + i.h >= area.y).map((i) => i.picture);
+  await loadPictures(ids);
+  const canvas = drawArea(ink, picture, area, look);
+  ids.forEach(forgetPage);
+  return canvas;
+}
+
+/** Only the words, in black on white, for reading them. */
+export function wordsPicture(strokes, area, scale = 2) {
+  const paper = { ...defaultPaper(), shade: "white", ruling: "blank" };
+  return drawArea({ paper, items: [] }, null, area, { scale, strokes: strokes.filter((s) => s.k !== "highlighter").map((s) => ({ ...s, c: 0, o: 1 })) });
+}
+/** A part of the page as it is, small: a line that was found. */
+export const pieceOfPage = async (ink, area, scale = 2) => (await drawReady(ink, await pictureInk(ink.image, ink.paper), area, { scale })).toDataURL("image/png");
+
 /** One of the separate pages, small. */
 export const sheetThumb = (ink, picture, n, width) => drawArea(ink, picture, sheetArea(ink.paper, n), { scale: width / (ink.paper.width || 820) });
 
 /** The top of the page on its own paper, for the note's card. */
 export async function inkPreview(ink) {
-  await loadPictures(picturesOf(ink));
   const picture = await pictureInk(ink.image, ink.paper);
   const box = boxOf(ink.strokes, picture, ink.items);
   const w = Math.max(240, box.x1 - box.x0 + 40);
   const h = Math.min(Math.max(90, box.y1 - box.y0 + 40), w * 0.8);
-  return drawArea(ink, picture, { x: box.x0 - 20, y: box.y0 - 20, w, h }).toDataURL("image/png");
+  return (await drawReady(ink, picture, { x: box.x0 - 20, y: box.y0 - 20, w, h })).toDataURL("image/png");
 }
 
 /** The part of the page that fills a card in the notes list, from where the writing starts. */
 export async function inkCover(ink, shape = 1.12, width = 520) {
-  await loadPictures(picturesOf(ink));
   const picture = await pictureInk(ink.image, ink.paper);
   const box = boxOf(ink.strokes, picture, ink.items);
   if (!Number.isFinite(box.x0)) return "";
   const w = Math.max(420, box.x1 - box.x0 + 44);
-  return drawArea(ink, picture, { x: Math.max(0, box.x0 - 22), y: Math.max(0, box.y0 - 22), w, h: w / shape }, { scale: Math.min(2, width / w) }).toDataURL("image/png");
+  return (await drawReady(ink, picture, { x: Math.max(0, box.x0 - 22), y: Math.max(0, box.y0 - 22), w, h: w / shape }, { scale: Math.min(2, width / w) })).toDataURL("image/png");
 }
 
 /** The whole page as a picture file. */
@@ -767,13 +800,13 @@ export async function inkFile(ink) {
 /** For a PDF, in dark ink on white: every page as it is, or a long page in parts cut between the lines of writing. */
 export async function inkParts(ink, width, height) {
   const paper = ink.paper.sheets ? { ...ink.paper, shade: "white" } : { shade: "white", ruling: "blank" };
-  await loadPictures(picturesOf(ink));
   const picture = await pictureInk(ink.image, paper);
   const items = ink.items || [];
   if (ink.paper.sheets) {
     const used = new Set([...ink.strokes.map(midOf), ...items.map((i) => i.y + i.h / 2), ...(picture ? [picture.y] : [])].map((y) => sheetAt(paper, y)));
-    return [...used].sort((a, b) => a - b).map((n) => ({ page: true, image: drawArea(ink, picture, sheetArea(paper, n), { paper }) }));
+    return [...used].sort((a, b) => a - b).map((n) => ({ page: true, image: () => drawReady(ink, picture, sheetArea(paper, n), { paper }) }));
   }
+  await loadPictures(picturesOf(ink));
   const box = boxOf(ink.strokes, picture, items);
   const x = box.x0 - 8, w = box.x1 - box.x0 + 16;
   const fit = Math.min(1, width / w);

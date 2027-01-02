@@ -185,6 +185,26 @@ export function wordsFrom(learnt, meant) {
   return { lines, sure: sureOf(rows.map(([a]) => a)) };
 }
 
+// ---------- handwriting ----------
+/** The lines of a picture of handwriting, black on white, and where they are on it: [{ text, x, y, w, h }]. */
+export function readWriting(canvas, { onPart = () => {} } = {}) {
+  const job = queue.then(async () => {
+    try {
+      const worker = await openReader(["hun", "eng"], onPart);
+      onPart(1);
+      await worker.setParameters({ tessedit_pageseg_mode: "6" });
+      const { blocks } = (await worker.recognize(canvas, {}, { text: false, blocks: true })).data;
+      return (blocks || []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines)).map(({ words, bbox }) => {
+        // handwriting is never read surely: only what's hardly a letter goes
+        const kept = words.filter((w) => LETTER.test(w.text) && (w.confidence >= 20 || /\p{L}{3}/u.test(w.text)));
+        return { text: kept.map((w) => w.text).join(" "), x: bbox.x0, y: bbox.y0, w: bbox.x1 - bbox.x0, h: bbox.y1 - bbox.y0 };
+      }).filter((l) => l.text);
+    } catch (e) { closeReader(); throw e; } finally { rest = setTimeout(closeReader, IDLE); }
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+
 // ---------- reading ----------
 let queue = Promise.resolve();
 /** The text of a photo: `{lines, sure}`, `sure` from 0 to 100. `language` is the one being learnt, for a word list: its rows come as
